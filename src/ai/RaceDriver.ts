@@ -12,6 +12,7 @@ import {
   envelope,
   followSpeed,
   pedals,
+  PEDAL_LEAD,
   type BrakeModel,
 } from './speedPlan';
 import { carToFollow, neighbours, overlapping, type Neighbour } from './traffic';
@@ -57,7 +58,6 @@ export class RaceDriver implements Driver {
   private offset: number;
   private readonly pace: number;
   private brakes: BrakeModel | null = null;
-  private braking = false;
   private pass: { id: number; side: -1 | 1 } | null = null;
   /** the car this one gave up passing and drops in behind */
   private yieldTo: number | null = null;
@@ -91,6 +91,8 @@ export class RaceDriver implements Driver {
     const own = (s: number): number => this.ownLimit(d + s);
     const horizon = Math.min(MAX_HORIZON, brakingDistance(v, 12, brakes) + 12);
     const free = envelope(own, brakes, horizon, PLAN_STEP);
+    const reach = v * PEDAL_LEAD;
+    const freeAhead = envelope((s) => own(s + reach), brakes, horizon, PLAN_STEP);
     const soon = envelope((s) => own(s + v), brakes, horizon, PLAN_STEP) < v - 1;
 
     let lead = carToFollow(around, [car.trackOffset, this.offset], LANE);
@@ -111,14 +113,21 @@ export class RaceDriver implements Driver {
         (n.gap < 0 && n.gap > -(len + 4) && Math.abs(n.offset - car.trackOffset) > 1.2),
     );
     const wanted = chooseLine({ current: car.trackOffset, home, limit, beside, pass: passing });
-    this.offset += clamp(wanted - this.offset, -LINE_SHIFT * this.dt, LINE_SHIFT * this.dt);
+    // change lines on the straights; in a bend only slowly, so the car does not swerve while turning
+    const bend = clamp(1 - Math.abs(this.track.curvatureAt(d + v * 0.5)) * 30, 0.3, 1);
+    const shift = LINE_SHIFT * bend * this.dt;
+    this.offset += clamp(wanted - this.offset, -shift, shift);
 
     const [tx, ty] = this.track.pointBeside(d + 5 + v * 0.3, this.offset);
     const steer = clamp(angDiff(Math.atan2(ty - car.y, tx - car.x), car.heading) * 3.5, -1, 1);
-    const target = Math.min(free, follow);
-    const urgent = follow < v - 8;
-    const p = pedals(target, v, car.steer, this.braking, urgent);
-    this.braking = p.brake > 0;
+    const p = pedals({
+      v,
+      target: Math.min(free, follow),
+      targetAhead: Math.min(freeAhead, follow),
+      steer: car.steer,
+      urgent: follow < v - 8,
+      spec: car.spec,
+    });
     return { steer, throttle: p.throttle, brake: p.brake };
   }
 

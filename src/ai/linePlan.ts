@@ -42,9 +42,12 @@ export function chooseLine(input: LineInput): number {
   let wanted = input.home;
   const pass = input.pass;
   if (pass) {
-    // move over only as far as it takes to clear the other car, then hold that line
+    // move over as far as it takes to clear the other car, and no further than needed
     const beside = pass.target.offset + pass.side * SIDE_GAP;
-    wanted = pass.side * (current - beside) >= 0 ? current : beside;
+    wanted =
+      pass.side > 0
+        ? clamp(input.home, beside, Math.max(current, beside))
+        : clamp(input.home, Math.min(current, beside), beside);
   }
   let lo = -limit;
   let hi = limit;

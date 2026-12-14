@@ -79,8 +79,8 @@ export function followSpeed(lead: LeadCar, m: BrakeModel, horizon: number, step:
 }
 
 export interface Pedals {
-  throttle: number;
-  brake: number;
+  readonly throttle: number;
+  readonly brake: number;
 }
 
 /** Highest pedal the AI uses below the lock-up speed, where a wheel would lock and smoke. */
@@ -89,34 +89,43 @@ const SOFT_PEDAL = 0.78;
 const LOCK_SPEED = 62;
 /** Share of the braking grip the AI plans with: below SOFT_PEDAL, so there is pedal left to catch up. */
 export const BRAKE_SHARE = 0.68;
-/** Pedal that keeps a car on the planned braking curve, before correction. */
-const BRAKE_BASE = BRAKE_SHARE - 0.02;
-const BRAKE_GAIN = 0.09;
+/** Seconds ahead the pedals aim at: the speed error is closed over this time. */
+export const PEDAL_LEAD = 0.25;
 /** Wheelspin at a standing start smokes above this throttle. */
 const LAUNCH_THROTTLE = 0.8;
 const LAUNCH_SPEED = 21;
 
+export interface PedalInput {
+  readonly v: number;
+  /** the speed wanted now and PEDAL_LEAD seconds of travel ahead */
+  readonly target: number;
+  readonly targetAhead: number;
+  readonly steer: number;
+  /** full pedal allowed at any speed: about to hit something */
+  readonly urgent: boolean;
+  readonly spec: CarSpec;
+}
+
 /**
- * Pedals to hold `target`: throttle by the speed error, brakes progressive around the pedal that holds the
- * planned braking curve. Once braking it keeps braking until clearly below the target, so the brake bite
- * is never reset by flicking between pedals. `urgent` allows the full pedal at any speed.
+ * Pedals to hold the planned speed. The brake asks for the deceleration that reaches the speed planned a
+ * moment ahead, so it builds up along a braking curve and lets off at the apex instead of switching hard
+ * on and off. It stays below the pressure that locks a wheel at low speed and lighter with lock on.
  */
-export function pedals(
-  target: number,
-  v: number,
-  steer: number,
-  wasBraking: boolean,
-  urgent: boolean,
-): Pedals {
-  const err = target - v;
-  if (err < -0.6 || (wasBraking && err < 1)) {
+export function pedals(p: PedalInput): Pedals {
+  const { v, spec } = p;
+  const goal = Math.min(p.target, p.targetAhead);
+  const drag = spec.dragCoef * v * v + spec.rolling;
+  const need = (v - goal) / PEDAL_LEAD;
+  if (need > drag + 0.5) {
+    const grip = G * (spec.gripBraking + spec.aeroGrip * (v / spec.aeroRefSpeed) ** 2);
     // braking with lock on unloads the inside front: keep the pedal lighter while turning
-    const turning = clamp(Math.abs(steer) * 1.6, 0, 1);
+    const turning = clamp(Math.abs(p.steer) * 1.6, 0, 1);
     const soft = v > LOCK_SPEED ? 1 : SOFT_PEDAL;
-    const max = urgent ? 1 : Math.min(soft, 0.95 - 0.35 * turning);
-    return { throttle: 0, brake: clamp(BRAKE_BASE - err * BRAKE_GAIN, 0.05, max) };
+    const max = p.urgent ? 1 : Math.min(soft, 1 - 0.45 * turning);
+    return { throttle: 0, brake: clamp((need - drag) / grip, 0.05, max) };
   }
-  if (err <= 0) return { throttle: 0.15, brake: 0 };
+  const err = p.target - v;
+  if (err <= 0) return { throttle: 0, brake: 0 };
   const launch = v < LAUNCH_SPEED ? LAUNCH_THROTTLE : 1;
   return { throttle: clamp(err * 0.6, 0.15, launch), brake: 0 };
 }
