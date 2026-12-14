@@ -16,10 +16,24 @@ function hasSize(canvas: HTMLCanvasElement, width: number, height: number): bool
 }
 
 /**
- * Most game pixels in the wide-open view a director may pull back to on fast straights; a screen that would
- * need more keeps the base view.
+ * Most game pixels in the wide-open view a director may pull back to on fast straights: about twice the base
+ * budget. Drawing cost grows with the pixel count (4x pixels made a frame about 4.7x slower) and so does the
+ * ground the tile cache must hold.
  */
-const MAX_FAR_PIXELS = 4_200_000;
+const MAX_FAR_PIXELS = 2_200_000;
+
+/**
+ * The widest view this screen can pull back to: (k - 1) / k when it fits the budget (every game pixel a whole
+ * number of device pixels), else 3/4 when a game pixel is 2 device pixels (1.5 device pixels each: crisp
+ * enough on a high-density screen), else 1 (no step out).
+ */
+export function farZoomFor(k: number, basePixels: number): number {
+  const fits = (z: number): boolean => basePixels / (z * z) <= MAX_FAR_PIXELS;
+  const crisp = (k - 1) / k;
+  if (k >= 2 && fits(crisp)) return crisp;
+  if (k === 2 && fits(0.75)) return 0.75;
+  return 1;
+}
 /** The closest the canvas may be magnified (the director's own limit is lower). */
 const MAX_ZOOM = 2;
 
@@ -29,7 +43,7 @@ const MAX_ZOOM = 2;
  *
  * Zoom: 1 is the base view, where a game pixel is `k` device pixels. The canvas is magnified (zoom > 1) or
  * shown smaller (zoom < 1) around the anchor, which stays at the same place on screen. Crisp zooms make a
- * game pixel a whole number of device pixels: (k + 1) / k closer, `farZoom` = (k - 1) / k wider. For a zoom
+ * game pixel a whole number of device pixels: (k + 1) / k closer, `farZoom` (see `farZoomFor`) wider. For a zoom
  * below 1 the canvas must hold more game pixels: `resize` takes the smallest zoom it must cover (`reach`).
  */
 export class GameView {
@@ -80,9 +94,7 @@ export class GameView {
     const baseW = (): number => Math.ceil((cssW * dpr) / k) + 2;
     const baseH = (): number => Math.ceil((cssH * dpr) / k) + 2;
     while (baseW() * baseH() > MAX_PIXELS) k++;
-    const far = k >= 2 ? (k - 1) / k : 1;
-    const farOk = far < 1 && (baseW() * baseH()) / (far * far) <= MAX_FAR_PIXELS;
-    const farZoom = farOk ? far : 1;
+    const farZoom = farZoomFor(k, baseW() * baseH());
     const r = Math.min(1, Math.max(farZoom, reach));
     if (
       cssW === this.cssW &&

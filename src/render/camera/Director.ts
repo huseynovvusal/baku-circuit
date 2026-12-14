@@ -101,12 +101,13 @@ const SIGHT_STAY = 1.7;
  * game pixel a whole number of device pixels, so the picture never shimmers at rest. There is at most one
  * step in, (k + 1) / k, and only where it is no closer than MAX_ZOOM: k = 3 gives 4/3, k = 4 5/4, while k = 1
  * and k = 2 have none (their step, 2 and 3/2, would be too close). `far` is the step out the screen can draw,
- * (k - 1) / k, or 1 for none (GameView.farZoom).
+ * (k - 1) / k, or 1 for none (GameView.farZoom); at k = 2 it may be 3/4, a game pixel 1.5 device pixels.
  */
 export function crispLevels(k: number, far = 1): number[] {
   const n = Math.max(1, Math.round(k));
   const near = (n + 1) / n;
-  const levels = far < 1 && Math.abs(far * n - Math.round(far * n)) < 1e-9 ? [far, 1] : [1];
+  const halves = far * n * 2;
+  const levels = far < 1 && far * n >= 1 && Math.abs(halves - Math.round(halves)) < 1e-9 ? [far, 1] : [1];
   if (near <= MAX_ZOOM) levels.push(near);
   return levels;
 }
