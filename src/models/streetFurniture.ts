@@ -334,16 +334,7 @@ export function buildAdBoard(s: Sponsor): Vox {
   const H = fx(AD_BOARD_HEIGHT_M);
   const v = new Vox(L, 6, H);
   v.box(0, 2, 2, L, 4, H, (x, _y, z) => (x % 16 === 0 || z === H - 1 ? STEEL_DARK : 0xc9c9c4));
-  v.box(
-    0,
-    4,
-    2,
-    L,
-    6,
-    H,
-    (_x, _y, z) => (z === 2 || z === H - 1 ? s.mark : s.field),
-    VoxKind.Flat,
-  );
+  v.box(0, 4, 2, L, 6, H, (_x, _y, z) => (z === 2 || z === H - 1 ? s.mark : s.field), VoxKind.Flat);
   for (let x = 6; x < L; x += 24) v.box(x, 0, 0, x + 2, 6, 2, STEEL_DARK);
   const logo = logoPixels(s, 'small');
   for (const mid of [L / 4, (3 * L) / 4])

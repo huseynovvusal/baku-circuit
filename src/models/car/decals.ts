@@ -124,7 +124,8 @@ function onPlate(v: Vox, p: Picture, x0: number, y: number, zTop: number, mirror
   for (let r = 0; r < p.h; r++)
     for (let c = 0; c < p.w; c++) {
       const colour = p.px[r * p.w + c];
-      if (colour !== undefined) repaint(v, mirrored ? x0 + p.w - 1 - c : x0 + c, y, zTop - r, colour, []);
+      if (colour !== undefined)
+        repaint(v, mirrored ? x0 + p.w - 1 - c : x0 + c, y, zTop - r, colour, []);
     }
 }
 

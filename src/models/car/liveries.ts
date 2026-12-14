@@ -54,8 +54,8 @@ export const TEAMS: readonly Team[] = [
     trim: 0xeeece6,
     accent: 0xe8b321,
     drivers: [
-      [5, 0xffd83a, 0x1f2a6e],
-      [8, 0x3fd3e6, WHITE],
+      [61, 0xffd83a, 0x1f2a6e],
+      [7, 0x3fd3e6, WHITE],
     ],
   },
   {
@@ -65,8 +65,8 @@ export const TEAMS: readonly Team[] = [
     trim: 0x182447,
     accent: 0xf2efe6,
     drivers: [
-      [11, 0xf6f4ec, 0x45237a],
-      [27, 0xb4ec3a, 0x1a1b20],
+      [40, 0xf6f4ec, 0x45237a],
+      [18, 0xb4ec3a, 0x1a1b20],
     ],
   },
   {
@@ -76,8 +76,8 @@ export const TEAMS: readonly Team[] = [
     trim: 0x18191d,
     accent: 0x1fb5a2,
     drivers: [
-      [3, 0xe8303a, WHITE],
-      [33, 0x2f6bea, WHITE],
+      [36, 0xe8303a, WHITE],
+      [21, 0x2f6bea, WHITE],
     ],
   },
   {
@@ -87,8 +87,8 @@ export const TEAMS: readonly Team[] = [
     trim: 0xd8dbcf,
     accent: 0xb4e02a,
     drivers: [
-      [9, 0xff8a1f, WHITE],
-      [19, 0xff5fa8, WHITE],
+      [41, 0xff8a1f, WHITE],
+      [81, 0xff5fa8, WHITE],
     ],
   },
   {
@@ -98,8 +98,8 @@ export const TEAMS: readonly Team[] = [
     trim: 0xc4202c,
     accent: 0xf0c020,
     drivers: [
-      [2, 0xffb52e, 0x1c2b5e],
-      [12, 0x3fe0a0, WHITE],
+      [33, 0xffb52e, 0x1c2b5e],
+      [60, 0x3fe0a0, WHITE],
     ],
   },
   {
@@ -109,8 +109,8 @@ export const TEAMS: readonly Team[] = [
     trim: 0x18191d,
     accent: 0xc8262b,
     drivers: [
-      [7, 0x1fd1a0, 0x1a1b20],
-      [70, 0xe63c8c, WHITE],
+      [13, 0x1fd1a0, 0x1a1b20],
+      [78, 0xe63c8c, WHITE],
     ],
   },
   {
@@ -120,8 +120,8 @@ export const TEAMS: readonly Team[] = [
     trim: 0x2257b5,
     accent: 0xf0eee8,
     drivers: [
-      [4, 0x7cff5a, 0x1a1b20],
-      [40, 0xffe14d, 0x2257b5],
+      [11, 0x7cff5a, 0x1a1b20],
+      [34, 0xffe14d, 0x2257b5],
     ],
   },
   {
@@ -131,8 +131,8 @@ export const TEAMS: readonly Team[] = [
     trim: 0x14286e,
     accent: 0xf3eef2,
     drivers: [
-      [6, 0xffd23a, 0xe33d8d],
-      [60, 0xff6a3a, WHITE],
+      [32, 0xffd23a, 0xe33d8d],
+      [5, 0xff6a3a, WHITE],
     ],
   },
   {
@@ -142,8 +142,8 @@ export const TEAMS: readonly Team[] = [
     trim: 0x52e33c,
     accent: 0xe8e8e0,
     drivers: [
-      [10, 0xc23cf0, WHITE],
-      [21, 0xff8f6a, WHITE],
+      [72, 0xc23cf0, WHITE],
+      [50, 0xff8f6a, WHITE],
     ],
   },
   {
@@ -153,8 +153,8 @@ export const TEAMS: readonly Team[] = [
     trim: 0xeeeeea,
     accent: 0xd2303a,
     drivers: [
-      [13, 0xff9a3a, 0x1a1b20],
-      [31, 0xff3d6e, WHITE],
+      [3, 0xff9a3a, 0x1a1b20],
+      [14, 0xff3d6e, WHITE],
     ],
   },
 ];
