@@ -62,8 +62,9 @@ class Prop<T extends PropPlacement> implements SceneItem {
     const target = this.fade === true ? FADED_ALPHA : 1;
     const now = performance.now() / 1000;
     const dt = now - this.drawnAt;
+    const stale = this.drawnAt < 0 || dt > FADE_STALE;
     this.drawnAt = now;
-    this.alpha = this.drawnAt < 0 || dt > FADE_STALE ? target : easeFade(this.alpha, target, dt);
+    this.alpha = stale ? target : easeFade(this.alpha, target, dt);
     return this.alpha;
   }
 
