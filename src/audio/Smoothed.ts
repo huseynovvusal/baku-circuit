@@ -56,8 +56,8 @@ export function oscNode(
   frequency: number,
 ): OscillatorNode {
   const o = ctx.createOscillator();
-  if (typeof type === 'string') o.type = type;
-  else o.setPeriodicWave(type);
+  if (type instanceof PeriodicWave) o.setPeriodicWave(type);
+  else o.type = type;
   o.frequency.value = frequency;
   return o;
 }

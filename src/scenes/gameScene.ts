@@ -1,3 +1,6 @@
+import { GameSound } from '@/audio/GameSound';
+import { castleSpan, SoundscapeMap } from '@/audio/soundscape';
+import { KerbMap } from '@/audio/surfaces';
 import { CarEffects } from '@/fx/CarEffects';
 import { Game, type GameOptions } from '@/game/Game';
 import { Scenery } from '@/game/Scenery';
@@ -44,7 +47,28 @@ export function runGame(
     track: bakuTrack,
   });
   for (const { car, livery } of game.entries) effects.setLivery(car.id, livery.body, livery.accent);
-  game.setEffects(effects);
+  // sound starts on the first key or click; never in frozen screenshot mode (t=)
+  const playerId = game.entries[0]?.car.id ?? 0;
+  const sound =
+    num('t') === null
+      ? new GameSound(window, () => ({
+          playerId,
+          kerbs: KerbMap.forTrack(bakuTrack),
+          soundscape: SoundscapeMap.build(bakuTrack, bakuWorld, {
+            stands: scenery.dressing.zones,
+            stone: castleSpan(bakuCorners),
+          }),
+        }))
+      : null;
+  game.setEffects({
+    update: (cars, inputs, events, dt) => {
+      effects.update(cars, inputs, events, dt);
+      sound?.update(cars, inputs, events, dt);
+    },
+    draw: (ctx, cam) => {
+      effects.draw(ctx, cam);
+    },
+  });
   game.start(onFrame);
   return game;
 }
