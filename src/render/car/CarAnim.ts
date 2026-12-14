@@ -22,7 +22,7 @@ const FULL_LOCK = 0.36;
 const STEER_STEP = 0.03;
 
 /** Brake disc heat: what a full stop from top speed adds per second, and how quickly it cools, 1/s. */
-const HEAT_GAIN = 1.1;
+const HEAT_GAIN = 2;
 const COOL_RATE = 0.45;
 const REAR_SHARE = 0.6;
 /** Reference speed for the heat that braking puts in, m/s. */

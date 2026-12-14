@@ -27,7 +27,7 @@ const DISCS = [
 ] as const;
 
 /** A glowing disc cools from yellow through orange to dull red. */
-const DISC_CORE = ['#7c1a12', '#b8301a', '#ee6a1c', '#ffb347'] as const;
+const DISC_CORE = ['#b02a14', '#e84a1a', '#ff8a2a', '#ffcf66'] as const;
 const DISC_HALO = 'rgb(255,84,24)';
 const LIGHT_CORE = '#ffd9cf';
 const LIGHT_HALO = 'rgb(255,36,30)';
