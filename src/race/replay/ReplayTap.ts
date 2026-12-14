@@ -13,7 +13,7 @@ export interface InputTap {
   /** the tap gives every car's input; the drivers are not asked */
   readonly replaying: boolean;
   /** Before the step that starts at `tick`: `inputs[i]` drives car i; read or rewrite in place. */
-  step(tick: number, inputs: CarInput[], cars: readonly Car[]): void;
+  step(tick: number, inputs: (CarInput | undefined)[], cars: readonly Car[]): void;
   /** After race control's step, what it announced; `tick` is the simulation tick after the step. */
   observe?(events: readonly RaceEvent[], tick: number): void;
   /** Extra simulation steps to run in this frame (a seek). */
@@ -59,7 +59,7 @@ export class ReplayRecorder implements InputTap {
     return this.truncated;
   }
 
-  step(tick: number, inputs: CarInput[], cars: readonly Car[]): void {
+  step(tick: number, inputs: (CarInput | undefined)[], cars: readonly Car[]): void {
     this.lastCars = cars;
     if (this.truncated) return;
     this.startTick ??= tick;
@@ -162,7 +162,7 @@ export class ReplayPlayer implements InputTap {
     return Math.min(left, this.seekChunk);
   }
 
-  step(tick: number, inputs: CarInput[], cars: readonly Car[]): void {
+  step(tick: number, inputs: (CarInput | undefined)[], cars: readonly Car[]): void {
     this.check(cars, tick);
     const next = tick === this.tick ? this.decoder.next() : null;
     for (let i = 0; i < cars.length; i++) inputs[i] = next?.[i] ?? NO_INPUT;

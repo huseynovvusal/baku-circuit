@@ -45,6 +45,7 @@ import { GroundPlan } from '@/world/GroundPlan';
 import type { Track } from '@/world/track';
 import { TrackWalls } from '@/world/TrackWalls';
 import type { WorldFile } from '@/world/types';
+import type { InputTap } from '@/race/replay/ReplayTap';
 import type { GameRules } from './GameRules';
 import { PitStops } from './PitStops';
 import { PitButtons } from '@/drivers/PitButtons';
@@ -79,6 +80,10 @@ export interface GameOptions {
   readonly grid?: readonly number[];
   /** session rules stepped with the simulation (practice, qualifying) */
   readonly rules?: GameRules;
+  /** replays: records the drivers' inputs, or plays recorded ones back (see race/replay) */
+  readonly inputs?: InputTap;
+  /** points for first, second, ... (a sprint's table); left out: the Grand Prix table */
+  readonly points?: readonly number[];
   /** every car (the demo player too) boxes at the end of these laps, instead of the tyre strategy (`?box=`) */
   readonly boxLaps?: readonly number[];
   /** the player's starting compound; left out: the strategy's choice for the grid place (soft in sessions) */
@@ -187,6 +192,14 @@ export class Game {
   private last = 0;
   /** the UI's pause: no simulation steps, the last frame stays on screen */
   paused = false;
+  /** simulation seconds per real second (a replay's 0.5x to 4x); 1 = real time */
+  timeScale = 1;
+  /** id of the car the camera follows (a replay's choice); null: the player */
+  follow: number | null = null;
+  /** a free camera (replays): looks at (x, y) metres, `angle` up the screen; null: the chase camera */
+  freeCam: { readonly x: number; readonly y: number; readonly angle: number } | null = null;
+  /** what the drivers asked this step, before the start hold and the pit lane rules */
+  private readonly rawInputs: (CarInput | undefined)[] = [];
   /** the UI's camera preference: which of the director's crisp zoom levels it may use */
   zoomFilter: (levels: number[]) => number[] = (levels) => levels;
 
@@ -271,6 +284,7 @@ export class Game {
         lights: startLights,
         formation: options.formation === true && startLights !== null,
         limits,
+        ...(options.points ? { points: options.points } : {}),
       },
       this.sim.cars,
       this.sim.tick,
@@ -410,7 +424,7 @@ export class Game {
         // nothing moves; the frame is drawn again for the overlays and resizes
       } else if (ff > 1 && this.race.forming && !this.race.holding(this.sim.tick))
         this.advance(Math.min(FAST_STEPS, Math.round((elapsed * ff) / SIM_DT)), elapsed, 1);
-      else this.advance(this.loop.advance(elapsed), elapsed, this.loop.alpha);
+      else this.advance(this.loop.advance(elapsed * this.timeScale), elapsed, this.loop.alpha);
       const t0 = performance.now();
       this.render();
       this.measure(performance.now() - t0);
@@ -439,20 +453,29 @@ export class Game {
     this.raceEvents.length = 0;
     this.pitEvents.length = 0;
     const rules = this.options.rules;
-    // a session's time skip runs extra steps in this frame
-    steps += rules?.extraSteps() ?? 0;
+    const tap = this.options.inputs;
+    // a session's time skip (or a replay's seek) runs extra steps in this frame
+    steps += (rules?.extraSteps() ?? 0) + (tap?.extraSteps?.() ?? 0);
     for (let s = 0; s < steps; s++) {
       this.cars.capture();
       // before lights out the computer cars stand still; the player can jump the start (and is penalised)
       const held = this.race.holding(this.sim.tick);
       const forming = this.formation !== null && this.race.forming && !held;
+      const raw = this.rawInputs;
+      // a replay gives every car's input itself: the drivers are not asked
+      if (!tap?.replaying)
+        this.sim.cars.forEach((car, i) => {
+          const drive = (): CarInput | undefined => this.drivers[i]?.control(car);
+          raw[i] = forming
+            ? this.formationInput(car, i)
+            : rules
+              ? rules.input(car, this.sim.tick, drive)
+              : drive();
+        });
+      // replays: the recorder keeps (and quantises) what the drivers asked, the player puts it back
+      tap?.step(this.sim.tick, raw, this.sim.cars);
       this.sim.cars.forEach((car, i) => {
-        const drive = (): CarInput | undefined => this.drivers[i]?.control(car);
-        const input = forming
-          ? this.formationInput(car, i)
-          : rules
-            ? rules.input(car, this.sim.tick, drive)
-            : drive();
+        const input = raw[i];
         if (!input) return;
         const free = car === this.player && !this.options.demo;
         // the pit lane's rules: the box hold, the limiter assist and the player's pit buttons
@@ -466,6 +489,7 @@ export class Game {
         if (e.type === 'trackLimits' && e.carId === this.player.id) this.timer.deleteLap();
       }
       this.compoundRule.observe(stepEvents, this.sim.cars, this.race);
+      tap?.observe?.(stepEvents, this.sim.tick);
       rules?.afterStep(this.sim.cars, this.sim.tick, stepEvents);
       this.pits?.afterStep(this.sim.cars, this.inputs, this.sim.tick, stepEvents);
       for (const e of this.pits?.drain() ?? []) {
@@ -482,10 +506,10 @@ export class Game {
     this.hud.observe(this.sim.cars, this.sim.time, this.events, this.raceEvents);
     for (const e of this.events) if (e.carId === this.player.id) this.cam.hit(e.nx, e.ny, e.impact);
     this.cars.blend(alpha);
-    const photo = this.options.photo;
+    const photo = this.freeCam ?? this.options.photo;
     if (photo) this.cam.lookAt(photo.x, photo.y, photo.angle);
     else this.cam.follow(this.viewOfPlayer(), this.track, dt, rules?.takeSnap() ?? false);
-    const p = this.player;
+    const p = this.followed;
     this.cam.setKerb(photo ? 0 : this.kerbs.amount(p.lapDistance, p.trackOffset), p.speed);
     this.effects?.update(this.sim.cars, this.inputs, this.events, dt);
   }
@@ -504,8 +528,14 @@ export class Game {
     return input ? this.race.limit(car, input) : undefined;
   }
 
+  /** The car the camera follows: `follow` when it names one, the player otherwise. */
+  get followed(): Car {
+    const id = this.follow;
+    return id === null ? this.player : (this.sim.cars.find((c) => c.id === id) ?? this.player);
+  }
+
   private viewOfPlayer(): CameraSubject {
-    const car = this.player;
+    const car = this.followed;
     const shown = this.cars.shownPose(car);
     const v = this.playerView;
     v.x = shown.x;
