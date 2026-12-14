@@ -283,6 +283,8 @@ export class Neutralisation {
   private released = false;
   /** a red flag's restart: the safety car is in, the field lines up on the grid for a standing start */
   private gridCalled = false;
+  /** tick of the standing restart's lights out (the start's grace for slow cars counts from it too) */
+  private standingStartTick = -Infinity;
   /** forced incidents already opened, by index */
   private readonly forcedDone = new Set<number>();
   /** release points set for the restart after the safety car */
@@ -341,6 +343,7 @@ export class Neutralisation {
     const events: FlagEvent[] = [];
     if (!this.gridCalled) return events;
     this.gridCalled = false;
+    this.standingStartTick = tick;
     for (const w of this.watch.values()) w.releaseAt = -Infinity;
     this.enter('green', tick, events);
     return events;
@@ -632,7 +635,8 @@ export class Neutralisation {
       const key = k === 0 ? 'forced' : `forced:${String(k)}`;
       this.open(key, null, 'forced', f.at, true, tick, 0, f.type, events);
     });
-    const early = ctx.raceTime < START_GRACE;
+    const early =
+      ctx.raceTime < START_GRACE || (tick - this.standingStartTick) * this.dt < START_GRACE;
     const neutral = this.stateNow === 'red' || this.stateNow === 'suspended';
     for (const r of runners) {
       const car = r.car;
