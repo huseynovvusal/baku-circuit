@@ -26,9 +26,18 @@ export function dressLamps(ctx: DressingContext): void {
   const { track } = ctx;
   for (const side of [1, -1] as const)
     for (let d = side > 0 ? 0 : LAMP_SPACING / 2; d < track.length; d += LAMP_SPACING)
-      ctx.tryBeside('lamp', d, side, LAMP_BEYOND, { length: 1.2, depth: SIZE.lamp.depth }, 'along', 0, {
-        roads: false,
-      });
+      ctx.tryBeside(
+        'lamp',
+        d,
+        side,
+        LAMP_BEYOND,
+        { length: 1.2, depth: SIZE.lamp.depth },
+        'along',
+        0,
+        {
+          roads: false,
+        },
+      );
 }
 
 /** Where a tree grows decides its species. */
@@ -150,7 +159,15 @@ interface Heritage {
   near(x: number, y: number): boolean;
 }
 
-const HERITAGE_KINDS = new Set(['historic', 'mosque', 'synagogue', 'church', 'castle', 'monument', 'ruins']);
+const HERITAGE_KINDS = new Set([
+  'historic',
+  'mosque',
+  'synagogue',
+  'church',
+  'castle',
+  'monument',
+  'ruins',
+]);
 const HERITAGE_NAMES = /Qala|Qız|Şirvanşah|türbə|Məscid|Karvansaray|Hamam|Qapı/i;
 
 function heritageIndex(buildings: readonly Building[]): Heritage {

@@ -1,4 +1,4 @@
-import { MAIDEN_TOWER } from '@/models/maidenTower';
+import { MAIDEN_TOWER_PARTS } from '@/models/maidenTower';
 import { PropCatalog, type PropId } from '@/models/PropCatalog';
 import { PropLayer, type PropPlacement } from '@/render/PropLayer';
 import { BuildingRenderer, DEFAULT_SKIP_NAMES, type RevealPoint } from '@/render/buildings';
@@ -76,7 +76,8 @@ interface Landmark extends PropPlacement {
 
 /** One-off models standing at their real positions. */
 const BAKU_LANDMARKS: readonly Landmark[] = [
-  { prop: 'maidenTower', x: MAIDEN_TOWER.anchor.x, y: MAIDEN_TOWER.anchor.y, angle: 0 },
+  { prop: 'maidenTowerBody', ...MAIDEN_TOWER_PARTS.body },
+  { prop: 'maidenTowerButtress', ...MAIDEN_TOWER_PARTS.buttress },
 ];
 
 /**
@@ -90,7 +91,8 @@ const BAKU_SKIP_IDS: readonly string[] = [];
 
 /** Big props baked while the game loads, before the first frame needs them. */
 const PRELOAD: readonly PropId[] = [
-  'maidenTower',
+  'maidenTowerBody',
+  'maidenTowerButtress',
   'pitBuilding',
   'grandstand',
   'grandstandRoof',

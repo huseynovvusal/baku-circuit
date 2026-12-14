@@ -112,7 +112,8 @@ export class SponsorPlan {
     let prev = -1;
     this.starts.forEach((_, i) => {
       let s = Math.floor(hashf(i, 7, seed) * SPONSORS.length);
-      if (s === prev) s = (s + 1 + Math.floor(hashf(i, 8, seed) * (SPONSORS.length - 1))) % SPONSORS.length;
+      if (s === prev)
+        s = (s + 1 + Math.floor(hashf(i, 8, seed) * (SPONSORS.length - 1))) % SPONSORS.length;
       if (i === this.starts.length - 1 && s === this.sponsors[0]) s = (s + 1) % SPONSORS.length;
       if (s === prev) s = (s + 1) % SPONSORS.length;
       this.sponsors.push(s);

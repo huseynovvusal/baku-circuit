@@ -11,6 +11,8 @@ import { SIZE } from './types';
 const GARAGE_APRON = 1;
 /** Gap between the back of the pit building and the first row of paddock tents, metres. */
 const PADDOCK_GAP = 4;
+/** A pit lane fence stands at least this far beyond the edge of the asphalt (behind the track wall), metres. */
+const LANE_FENCE_CLEAR = 2.6;
 
 /**
  * The start-line gantry, the pit building along the pit lane (garages open onto the lane), the paddock tents
@@ -56,13 +58,18 @@ export function dressPit(ctx: DressingContext): void {
     }
   });
 
-  // low fenced walls on both sides of the lane wherever it is not beside a garage or the track barrier
+  // low fenced walls on both sides of the lane wherever it is not beside a garage, and only where they stand
+  // well clear of the track wall: where the lane runs close to the track the track wall is the pit wall
   for (const side of [1, -1] as const) {
+    let near: number | undefined;
     walkPieces(lane, SIZE.block.length, false, (x, y, a) => {
       const nx = -Math.sin(a) * side;
       const ny = Math.cos(a) * side;
       const off = half + SIZE.block.depth / 2;
       const r: Rect = { x: x + nx * off, y: y + ny * off, angle: a, ...dims(SIZE.block) };
+      const at = track.locate(r.x, r.y, near);
+      near = at.index;
+      if (Math.abs(at.offset) < track.widthAt(at.d) / 2 + LANE_FENCE_CLEAR) return;
       if (!space.claim(r, { roads: false, pitLane: false })) return;
       // the front looks onto the lane
       ctx.add('fence', r.x, r.y, side > 0 ? a + Math.PI : a, 0);
@@ -74,7 +81,8 @@ export function dressPit(ctx: DressingContext): void {
 export function claimGantryLegs(ctx: DressingContext, d: number): boolean {
   const reach = SIZE.gantry.length / 2 - 0.5;
   const legs = ([1, -1] as const).map((side) => ctx.track.pointBeside(d, side * reach));
-  for (const [x, y] of legs) if (ctx.space.inBuilding(x, y) || ctx.space.inWater(x, y)) return false;
+  for (const [x, y] of legs)
+    if (ctx.space.inBuilding(x, y) || ctx.space.inWater(x, y)) return false;
   for (const [x, y] of legs) {
     const leg = { x, y, angle: ctx.track.headingAt(d), length: 1.2, depth: 1.2 };
     if (!ctx.space.onPitLane(x, y)) ctx.space.occupied.add(leg);

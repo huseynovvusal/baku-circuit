@@ -21,8 +21,16 @@ export class StripIndex {
   add(a: Pt, b: Pt, r: number): void {
     const s: Strip = { ax: a[0], ay: a[1], bx: b[0], by: b[1], r };
     const c = this.cell;
-    for (let cy = Math.floor((Math.min(s.ay, s.by) - r) / c); cy <= Math.floor((Math.max(s.ay, s.by) + r) / c); cy++)
-      for (let cx = Math.floor((Math.min(s.ax, s.bx) - r) / c); cx <= Math.floor((Math.max(s.ax, s.bx) + r) / c); cx++) {
+    for (
+      let cy = Math.floor((Math.min(s.ay, s.by) - r) / c);
+      cy <= Math.floor((Math.max(s.ay, s.by) + r) / c);
+      cy++
+    )
+      for (
+        let cx = Math.floor((Math.min(s.ax, s.bx) - r) / c);
+        cx <= Math.floor((Math.max(s.ax, s.bx) + r) / c);
+        cx++
+      ) {
         const key = cellKey(cx, cy);
         const list = this.cells.get(key);
         if (list) list.push(s);
@@ -46,7 +54,8 @@ export class StripIndex {
       const dx = s.bx - s.ax;
       const dy = s.by - s.ay;
       const len2 = dx * dx + dy * dy;
-      const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - s.ax) * dx + (y - s.ay) * dy) / len2));
+      const t =
+        len2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - s.ax) * dx + (y - s.ay) * dy) / len2));
       const ex = x - s.ax - dx * t;
       const ey = y - s.ay - dy * t;
       if (ex * ex + ey * ey < s.r * s.r) return true;
@@ -175,7 +184,9 @@ export class FreeSpace {
     readonly world: WorldFile,
     replaced: ReadonlySet<Building> = new Set(),
   ) {
-    this.buildings = new PolygonIndex(world.buildings.filter((b) => !replaced.has(b)).map((b) => b.poly));
+    this.buildings = new PolygonIndex(
+      world.buildings.filter((b) => !replaced.has(b)).map((b) => b.poly),
+    );
     this.water = new PolygonIndex([...world.sea, ...world.water]);
     this.parks = new PolygonIndex(world.parks);
     // the asphalt, the barrier blocks and a little room for the fence that leans over
@@ -227,7 +238,8 @@ export class FreeSpace {
       const px = (cx + 0.5) * COAST_CELL;
       const py = (cy + 0.5) * COAST_CELL;
       dist = Infinity;
-      for (const line of this.world.coastline) dist = Math.min(dist, distanceToPolyline(px, py, line));
+      for (const line of this.world.coastline)
+        dist = Math.min(dist, distanceToPolyline(px, py, line));
       this.coastCache.set(key, dist);
     }
     return dist;
@@ -255,7 +267,11 @@ export class FreeSpace {
 
   /** Can something stand on this point? */
   freeAt(x: number, y: number, avoid: Avoid = {}): boolean {
-    if (this.buildings.contains(x, y) || this.water.contains(x, y) || this.trackStrip.contains(x, y))
+    if (
+      this.buildings.contains(x, y) ||
+      this.water.contains(x, y) ||
+      this.trackStrip.contains(x, y)
+    )
       return false;
     if ((avoid.pitLane ?? true) && this.pitStrip.contains(x, y)) return false;
     if ((avoid.roads ?? true) && this.roadStrip.contains(x, y)) return false;

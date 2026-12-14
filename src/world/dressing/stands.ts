@@ -39,7 +39,13 @@ export function spectatorZones(ctx: DressingContext): SpectatorZone[] {
   if (pit) zones.push({ side: 1, from: pit.wallFrom, to: pit.wallTo, roofed: true, name: 'start' });
   for (const c of ctx.corners)
     if (STAND_CORNERS.includes(c.number))
-      zones.push({ side: c.outside, from: c.at - 110, to: c.at + 60, roofed: false, name: `T${String(c.number)}` });
+      zones.push({
+        side: c.outside,
+        from: c.at - 110,
+        to: c.at + 60,
+        roofed: false,
+        name: `T${String(c.number)}`,
+      });
   // seafront: runs of the lap where one side is close to the shore
   for (const side of [1, -1] as const) {
     let start = -1;
@@ -47,11 +53,20 @@ export function spectatorZones(ctx: DressingContext): SpectatorZone[] {
       const p = ctx.beside(d, side, 20);
       const other = ctx.beside(d, side === 1 ? -1 : 1, 20);
       const here = ctx.space.coastDistance(p[0], p[1]);
-      const seaward = d < track.length && here < SEAFRONT_REACH && here < ctx.space.coastDistance(other[0], other[1]);
+      const seaward =
+        d < track.length &&
+        here < SEAFRONT_REACH &&
+        here < ctx.space.coastDistance(other[0], other[1]);
       if (seaward && start < 0) start = d;
       if (!seaward && start >= 0) {
         for (let g = start + 40; g + 60 <= d; g += SEAFRONT_PERIOD)
-          zones.push({ side, from: g, to: Math.min(d, g + SEAFRONT_GROUP), roofed: false, name: 'seafront' });
+          zones.push({
+            side,
+            from: g,
+            to: Math.min(d, g + SEAFRONT_GROUP),
+            roofed: false,
+            name: 'seafront',
+          });
         start = -1;
       }
     }
@@ -80,10 +95,11 @@ function standRun(ctx: DressingContext, z: SpectatorZone, avoid: Avoid): number 
     let groupTo = -1;
     let modules = 0;
     const closeGroup = (): void => {
-      if (groupFrom >= 0 && groupTo - groupFrom >= 30) placeScreen(ctx, (groupFrom + groupTo) / 2, -z.side as 1 | -1);
+      if (groupFrom >= 0 && groupTo - groupFrom >= 30)
+        placeScreen(ctx, (groupFrom + groupTo) / 2, -z.side as 1 | -1);
       groupFrom = -1;
     };
-    for (let s = 0; s <= len; ) {
+    for (let s = 0; s <= len;) {
       const d = track.wrap(z.from + s);
       const placed = tryStand(ctx, d, z.side, z.roofed, modules, avoid);
       if (placed > 0) {
@@ -136,7 +152,12 @@ function placeScreen(ctx: DressingContext, d: number, side: 1 | -1): void {
   for (let k = 0; k <= 12; k++) {
     const shift = (k % 2 === 0 ? 1 : -1) * Math.ceil(k / 2) * 6;
     for (const beyond of [2.6, 6, 10])
-      if (ctx.tryBeside('bigScreen', d + shift, side, beyond, SIZE.bigScreen, 'track', 0, { roads: false })) return;
+      if (
+        ctx.tryBeside('bigScreen', d + shift, side, beyond, SIZE.bigScreen, 'track', 0, {
+          roads: false,
+        })
+      )
+        return;
   }
 }
 
@@ -156,6 +177,8 @@ export function dressCrowd(ctx: DressingContext, zones: readonly SpectatorZone[]
       if (!zone && !park) continue;
       const h = hashf(Math.round(d), side, ctx.seed + 61);
       if (h > (zone ? 0.85 : 0.45)) continue;
-      ctx.tryBeside('crowd', d, side, beyond, SIZE.crowd, 'track', Math.floor(h * 1000), { roads: false });
+      ctx.tryBeside('crowd', d, side, beyond, SIZE.crowd, 'track', Math.floor(h * 1000), {
+        roads: false,
+      });
     }
 }

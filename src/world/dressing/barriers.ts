@@ -1,13 +1,14 @@
 import type { TrackWalls } from '../TrackWalls';
 import type { Pt } from '../types';
 import type { DressingContext } from './context';
-import { PIT_LANE_HALF_WIDTH, StripIndex } from './FreeSpace';
 import { BIG_CORNER_DEG, inLapRange, lapDistance, lapGap, previousMajor, walkPieces } from './lap';
 import type { Opening } from './officials';
 import { SIZE } from './types';
 
 /** Length of one barrier block, metres. */
 export const BARRIER_LENGTH = SIZE.block.length;
+/** Half the opening in the left wall where the pit lane leaves or joins the track, metres. */
+const PIT_MOUTH = 10;
 /** Where TecPro stands in front of the wall, the concrete stands this much further out, metres. */
 const TECPRO_SETBACK = SIZE.tecpro.depth + 0.05;
 /** A corner that ends a straight at least this long has TecPro on the outside of its braking zone. */
@@ -53,8 +54,12 @@ export function dressBarriers(
   impacts: readonly ImpactZone[],
 ): void {
   const { track } = ctx;
-  const lane = new StripIndex();
-  lane.addLine(track.pitLane, PIT_LANE_HALF_WIDTH - 0.5);
+  // the barrier follows the collision wall the whole way; it opens only where the pit lane leaves and joins
+  const pit = ctx.pit;
+  const mouth = (d: number): boolean =>
+    pit !== null &&
+    (lapDistance(d, pit.entry, track.length) < PIT_MOUTH ||
+      lapDistance(d, pit.exit, track.length) < PIT_MOUTH);
   const length = track.length;
 
   for (const side of [-1, 1] as const) {
@@ -72,15 +77,21 @@ export function dressBarriers(
     const inImpact = (d: number): boolean => zones.some((z) => inLapRange(d, z.from, z.to, length));
 
     walkBlocks(line, BARRIER_LENGTH, (x, y, a) => {
-      if (side < 0 && lane.contains(x, y)) return;
       const d = lapAt(x, y);
+      if (side < 0 && mouth(d)) return;
       const angle = a + turn;
       if (inImpact(d)) {
         // outward = away from the track
         const ox = -Math.sin(a) * side * TECPRO_SETBACK;
         const oy = Math.cos(a) * side * TECPRO_SETBACK;
         ctx.add('adBarrier', x + ox, y + oy, angle, ctx.sponsors.at(d));
-        ctx.space.occupied.add({ x: x + ox, y: y + oy, angle: a, length: BARRIER_LENGTH, depth: SIZE.block.depth });
+        ctx.space.occupied.add({
+          x: x + ox,
+          y: y + oy,
+          angle: a,
+          length: BARRIER_LENGTH,
+          depth: SIZE.block.depth,
+        });
         return;
       }
       if (gaps.some((g) => lapDistance(g.d, d, length) < BARRIER_LENGTH * 0.6))
@@ -90,13 +101,17 @@ export function dressBarriers(
 
     hint = undefined;
     walkBlocks(line, SIZE.tecpro.length, (x, y, a) => {
-      if (side < 0 && lane.contains(x, y)) return;
       const d = lapAt(x, y);
+      if (side < 0 && mouth(d)) return;
       if (inImpact(d)) ctx.add('tecpro', x, y, a + turn, ctx.sponsors.at(d));
     });
   }
 }
 
-const walkBlocks = (line: readonly Pt[], step: number, each: (x: number, y: number, a: number) => void): void => {
+const walkBlocks = (
+  line: readonly Pt[],
+  step: number,
+  each: (x: number, y: number, a: number) => void,
+): void => {
   walkPieces(line, step, true, each);
 };

@@ -78,11 +78,16 @@ describe('TrackDressing on Baku', () => {
   it('puts nothing inside a building or in the water', () => {
     // barrier blocks follow the wall line; where a mapped building touches the kerb a block or two cut into it
     const walled = new Set<DressingKind>(['adBarrier', 'barrierOpen', 'tecpro']);
-    const cut = dressing.placements.filter((p) => walled.has(p.kind) && buildings.contains(p.x, p.y));
+    const cut = dressing.placements.filter(
+      (p) => walled.has(p.kind) && buildings.contains(p.x, p.y),
+    );
     expect(cut.length).toBeLessThan(6);
     for (const p of dressing.placements) {
       if (overTrack.has(p.kind) || walled.has(p.kind)) continue;
-      expect(buildings.contains(p.x, p.y), `${p.kind} at ${String(Math.round(p.x))}, ${String(Math.round(p.y))}`).toBe(false);
+      expect(
+        buildings.contains(p.x, p.y),
+        `${p.kind} at ${String(Math.round(p.x))}, ${String(Math.round(p.y))}`,
+      ).toBe(false);
       expect(water.contains(p.x, p.y)).toBe(false);
     }
   });
@@ -90,7 +95,8 @@ describe('TrackDressing on Baku', () => {
   it('runs one sponsor per stretch: long runs of one banner colour', () => {
     const banners = of('adBarrier');
     let changes = 0;
-    for (let i = 1; i < banners.length; i++) if (banners[i]?.variant !== banners[i - 1]?.variant) changes++;
+    for (let i = 1; i < banners.length; i++)
+      if (banners[i]?.variant !== banners[i - 1]?.variant) changes++;
     expect(new Set(banners.map((b) => b.variant)).size).toBeGreaterThan(3);
     // a run is on average at least 60 m (15 blocks), openings and TecPro zones included
     expect(banners.length / Math.max(1, changes)).toBeGreaterThan(15);
@@ -101,11 +107,17 @@ describe('TrackDressing on Baku', () => {
     expect(of('startLights')).toHaveLength(1);
     expect(of('grandstandRoof').length).toBeGreaterThan(5);
     for (const p of of('pitBuilding')) expect(bakuTrack.locate(p.x, p.y).offset).toBeLessThan(0);
-    for (const p of of('grandstandRoof')) expect(bakuTrack.locate(p.x, p.y).offset).toBeGreaterThan(0);
+    for (const p of of('grandstandRoof'))
+      expect(bakuTrack.locate(p.x, p.y).offset).toBeGreaterThan(0);
   });
 
   it('turns every stand and screen to face the track', () => {
-    for (const p of [...of('grandstand'), ...of('grandstandRoof'), ...of('crowdStand'), ...of('bigScreen')]) {
+    for (const p of [
+      ...of('grandstand'),
+      ...of('grandstandRoof'),
+      ...of('crowdStand'),
+      ...of('bigScreen'),
+    ]) {
       // the front (+y in the model) looks to the right of the angle
       const fx = p.x - Math.sin(p.angle) * 3;
       const fy = p.y + Math.cos(p.angle) * 3;
@@ -133,7 +145,9 @@ describe('TrackDressing on Baku', () => {
     expect(palms.length).toBeGreaterThan(20);
     expect(palms.length).toBeLessThan(trees.length * 0.1);
     for (const p of palms) {
-      const shore = Math.min(...bakuWorld.coastline.map((line) => distanceToPolyline(p.x, p.y, line)));
+      const shore = Math.min(
+        ...bakuWorld.coastline.map((line) => distanceToPolyline(p.x, p.y, line)),
+      );
       expect(shore).toBeLessThan(PALM_BELT + 10);
     }
   });

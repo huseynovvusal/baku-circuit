@@ -35,7 +35,11 @@ export function dressOfficials(ctx: DressingContext): Opening[] {
     for (const shift of [0, -6, 6, -12, 12, -20, 20])
       for (const s of [side, -side as 1 | -1]) {
         const at = track.wrap(d + shift);
-        if (!ctx.tryBeside('marshalPost', at, s, POST_BEYOND, SIZE.marshalPost, 'oncoming', 0, { roads: false }))
+        if (
+          !ctx.tryBeside('marshalPost', at, s, POST_BEYOND, SIZE.marshalPost, 'oncoming', 0, {
+            roads: false,
+          })
+        )
           continue;
         posts.push({ d: at, side: s });
         openings.push({ side: s, d: at });
@@ -67,7 +71,8 @@ export function dressOfficials(ctx: DressingContext): Opening[] {
     const gap = lapGap(a.d, b.d, track.length) || track.length;
     if (gap <= MAX_POST_GAP) continue;
     const n = Math.ceil(gap / POST_SPACING);
-    for (let k = 1; k < n; k++) post(a.d + (gap * k) / n, k % 2 === 0 ? a.side : (-a.side as 1 | -1));
+    for (let k = 1; k < n; k++)
+      post(a.d + (gap * k) / n, k % 2 === 0 ? a.side : (-a.side as 1 | -1));
   }
 
   // photographers at the exit of the bigger corners, in an opening of their own
@@ -107,7 +112,18 @@ export function dressSigns(ctx: DressingContext): void {
     ] as const) {
       const d = track.wrap(c.from - before);
       for (const shift of [0, 3, -3, 6])
-        if (ctx.tryBeside(kind, d + shift, c.outside, 1.35 + SIZE.board.length / 2, SIZE.board, 'oncoming', 0, { roads: false }))
+        if (
+          ctx.tryBeside(
+            kind,
+            d + shift,
+            c.outside,
+            1.35 + SIZE.board.length / 2,
+            SIZE.board,
+            'oncoming',
+            0,
+            { roads: false },
+          )
+        )
           break;
     }
   }
@@ -124,7 +140,13 @@ export function dressSigns(ctx: DressingContext): void {
       if (Math.min(d, track.length - d) < 80) continue;
       if (!claimGantryLegs(ctx, d)) continue;
       const p = track.pointAt(d);
-      ctx.add('bannerGantry', p[0], p[1], ctx.angleFor(d, 1, 'oncoming'), GANTRY_SPONSORS[k++ % GANTRY_SPONSORS.length]);
+      ctx.add(
+        'bannerGantry',
+        p[0],
+        p[1],
+        ctx.angleFor(d, 1, 'oncoming'),
+        GANTRY_SPONSORS[k++ % GANTRY_SPONSORS.length],
+      );
     }
   }
 }
