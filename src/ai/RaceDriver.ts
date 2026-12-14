@@ -31,6 +31,7 @@ export interface DriverStyle {
 const WALL_MARGIN = 1.7;
 /** Extra room kept from a barrier that backs onto another stretch of the lap, metres. */
 const BACK_TO_BACK_MARGIN = 0.9;
+const BACK_TO_BACK_PACE = 0.95;
 /** How fast the wanted line moves across the track, m/s. */
 const LINE_SHIFT = 3.2;
 /** Cars closer than this across the track share a lane, metres. */
@@ -58,11 +59,6 @@ const NARROW_LIMIT = 2.3;
 /** Air a follower keeps to the car in front: metres plus seconds of travel. */
 const FOLLOW_AIR = 1.2;
 const FOLLOW_TIME = 0.1;
-/** Sideways speed at which the driver lifts to catch a slide, m/s. */
-const SLIDE_LIFT = 3;
-/** Stopped this long against a barrier, a car backs out for REVERSE_TIME, seconds. */
-const STUCK_TIME = 1.5;
-const REVERSE_TIME = 1.6;
 /** Sampling of the plan up the road, metres. */
 const PLAN_STEP = 4;
 const MAX_HORIZON = 260;
@@ -91,9 +87,6 @@ export class RaceDriver implements Driver {
   /** speed and deceleration of the cars around, from the previous call */
   private readonly seen = new Map<number, { speed: number; decel: number; call: number }>();
   private calls = 0;
-  /** seconds stopped against something, and seconds left backing out */
-  private stopped = 0;
-  private reversing = 0;
   private readonly barriers: BackToBack;
 
   constructor(
@@ -173,37 +166,15 @@ export class RaceDriver implements Driver {
     this.offset += clamp(wanted - this.offset, -shift, shift);
 
     const steer = steerAlong(this.track, car, this.offset);
-    const stuck = this.recover(car, lead);
-    if (stuck) return stuck;
-    // sliding wide: ease off until the tyres bite again
-    const slide = Math.abs(car.sideSpeed) > SLIDE_LIFT ? v - 2 : Infinity;
     const p = pedals({
       v,
-      target: Math.min(free, follow, slide),
-      targetAhead: Math.min(freeAhead, follow, slide),
+      target: Math.min(free, follow),
+      targetAhead: Math.min(freeAhead, follow),
       steer: car.steer,
       urgent: follow < v - 8,
       spec: car.spec,
     });
     return { steer, throttle: Math.min(p.throttle, this.power), brake: p.brake };
-  }
-
-  /**
-   * A car stopped against a barrier with nobody in front backs out for a moment, steering the other way,
-   * then drives on. Returns the input while backing out, null when driving normally.
-   */
-  private recover(car: Car, lead: Neighbour | null): CarInput | null {
-    const blocked = lead !== null && lead.gap < 15 && lead.speed < 3;
-    this.stopped = car.speed < 1 && !blocked && this.travelled > 50 ? this.stopped + this.dt : 0;
-    if (this.stopped > STUCK_TIME) {
-      this.reversing = REVERSE_TIME;
-      this.stopped = 0;
-    }
-    if (this.reversing <= 0) return null;
-    this.reversing -= this.dt;
-    // backing up turns the nose the other way: steer away from the barrier the car is pointing at
-    const side = car.trackOffset > 0 ? 1 : -1;
-    return { steer: side, throttle: 0, brake: 1 };
   }
 
   /** Keep track of how hard the cars around are slowing. */
@@ -263,7 +234,13 @@ export class RaceDriver implements Driver {
     // the inside of a bend is a tighter radius than the centre line the profile was made for
     const k = this.track.curvatureAt(at) * this.offset;
     const narrow = this.track.widthAt(at) < NARROW_WIDTH ? NARROW_PACE : 1;
-    const corner = this.pace * narrow * this.profile.at(at) * Math.sqrt(clamp(1 - k, 0.5, 1));
+    // a little in hand where the barrier on the outside of the bend backs onto another stretch
+    const curve = this.track.curvatureAt(at);
+    const i = Math.round(this.track.wrap(at) / this.track.step) % this.track.points.length;
+    const outside = curve > 0 ? this.barriers.left[i] : this.barriers.right[i];
+    const care = outside && Math.abs(curve) > 0.005 ? BACK_TO_BACK_PACE : 1;
+    const corner =
+      this.pace * narrow * care * this.profile.at(at) * Math.sqrt(clamp(1 - k, 0.5, 1));
     return Math.min(corner, this.topSpeed);
   }
 

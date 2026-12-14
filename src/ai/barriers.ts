@@ -18,6 +18,20 @@ const CLOSE = 3.5;
 const SAME_ROAD = 80;
 const CELL = 25;
 
+/** Flags are spread this far along the lap both ways: a car sliding wide gets there from before, metres. */
+const WIDEN = 40;
+
+/** Spread every set flag `reach` samples both ways round the lap. */
+function widen(flags: Uint8Array, reach: number): Uint8Array {
+  const n = flags.length;
+  const out = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    if (!flags[i]) continue;
+    for (let k = -reach; k <= reach; k++) out[(i + k + n) % n] = 1;
+  }
+  return out;
+}
+
 const cache = new WeakMap<Track, BackToBack>();
 
 export function backToBack(track: Track): BackToBack {
@@ -57,7 +71,10 @@ export function backToBack(track: Track): BackToBack {
     }
     return out;
   };
-  const result = { left: side(-1), right: side(1) };
+  const result = {
+    left: widen(side(-1), Math.round(WIDEN / track.step)),
+    right: widen(side(1), Math.round(WIDEN / track.step)),
+  };
   cache.set(track, result);
   return result;
 }
