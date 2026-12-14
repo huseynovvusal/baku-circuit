@@ -28,11 +28,14 @@ const REACH = 110;
  * follower's nose along the leader's heading, at the speed of the follower.
  */
 export function wakeOf(leader: Car, follower: Car): number {
+  return wakeAlong(leader, Math.cos(leader.heading), Math.sin(leader.heading), follower);
+}
+
+/** wakeOf with the leader's heading as cosine and sine, worked out once per leader. */
+function wakeAlong(leader: Car, ca: number, sa: number, follower: Car): number {
   const dx = follower.x - leader.x;
   const dy = follower.y - leader.y;
   if (dx * dx + dy * dy > REACH * REACH) return 0;
-  const ca = Math.cos(leader.heading);
-  const sa = Math.sin(leader.heading);
   // behind the leader's centre along its heading, and across it
   const back = -(dx * ca + dy * sa);
   const across = -dx * sa + dy * ca;
@@ -58,13 +61,16 @@ export function towDragFactor(tow: number): number {
 
 /** Set every car's `tow` to the strongest wake it sits in. */
 export function updateSlipstream(cars: readonly Car[]): void {
-  for (const follower of cars) {
-    let tow = 0;
-    for (const leader of cars) {
-      if (leader === follower) continue;
-      const w = wakeOf(leader, follower);
-      if (w > tow) tow = w;
+  for (const car of cars) car.tow = 0;
+  for (const leader of cars) {
+    // no wake to speak of behind a slow car
+    if (leader.speed <= WAKE_FROM) continue;
+    const ca = Math.cos(leader.heading);
+    const sa = Math.sin(leader.heading);
+    for (const follower of cars) {
+      if (follower === leader) continue;
+      const w = wakeAlong(leader, ca, sa, follower);
+      if (w > follower.tow) follower.tow = w;
     }
-    follower.tow = tow;
   }
 }

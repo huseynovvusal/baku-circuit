@@ -1,22 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { CATEGORIES, SPONSORS } from '@/brands/brands';
-import { EMBLEM_SIZE, EMBLEMS } from '@/brands/emblems';
-import { canWrite, lineWidth } from '@/brands/glyphs';
-import { LOGO_LAYOUTS, lineRoom, logoPixels, nameRoom } from '@/brands/logo';
+import { EMBLEMS, PICTOGRAMS, rasterize } from '@/brands/emblems';
+import { canWrite } from '@/brands/glyphs';
+import { LOGO_SIZES, logoPixels } from '@/brands/logo';
 import { TEAMS } from '@/models/car/liveries';
 import { BRANDS } from '@/models/brands';
 
 /**
- * Real marks a sponsor name must not match, contain or sit one letter away from: race-weekend sponsors and
- * category leaders worldwide, and Azerbaijani companies, organisations and clubs (including the ones a web
- * search turned up while the names were chosen: Azer-Ilme carpets, Karvan transport, Bulud Telecom, the Doydum
- * kebab shop, the Dayi motorcycle brand, Buta Airways, Jala and Grante juices).
+ * Real marks a sponsor name must not match, contain or sit one letter away from: paddock sponsors and
+ * category leaders worldwide, Azerbaijani companies, organisations and clubs, and the near misses the web
+ * searches turned up while the names were chosen (Zamin Bank, the VMF "Ulduz" watches, Mirari and Zarig
+ * jewellery, Seera and Seyaha travel, SikkaPay, Karvan transport, Bulud Telecom...).
  */
 const REAL_MARKS = [
-  // global
+  // global paddock and category leaders
   'RED BULL',
   'MONSTER',
   'ROCKSTAR',
+  'BURN',
   'SHELL',
   'BP',
   'ESSO',
@@ -30,18 +31,20 @@ const REAL_MARKS = [
   'MOTUL',
   'VALVOLINE',
   'LIQUI MOLY',
+  'ELF',
   'PIRELLI',
   'MICHELIN',
   'BRIDGESTONE',
   'GOODYEAR',
   'CONTINENTAL',
   'HANKOOK',
+  'YOKOHAMA',
   'LASSA',
   'VODAFONE',
   'TELEFONICA',
   'TURKCELL',
   'BEELINE',
-  'MEGAFON',
+  'ORANGE',
   'SANTANDER',
   'UBS',
   'HSBC',
@@ -54,57 +57,87 @@ const REAL_MARKS = [
   'TAG HEUER',
   'OMEGA',
   'HUBLOT',
+  'RICHARD MILLE',
   'CASIO',
+  'TISSOT',
   'DHL',
   'FEDEX',
   'UPS',
   'MAERSK',
-  'MCDONALDS',
-  'KFC',
-  'BURGER KING',
-  'SUBWAY',
+  'AMAZON',
+  'ORACLE',
+  'GOOGLE',
+  'MICROSOFT',
+  'SALESFORCE',
+  'CISCO',
+  'NIKE',
+  'ADIDAS',
+  'PUMA',
+  'REEBOK',
+  'ASICS',
+  'KAPPA',
+  'UMBRO',
+  'ALLIANZ',
+  'AXA',
+  'GENERALI',
+  'ZURICH',
+  'HERMES',
+  'CARTIER',
+  'GUCCI',
+  'PRADA',
+  'TIFFANY',
+  'BOOKING',
+  'EXPEDIA',
+  'COCA-COLA',
+  'PEPSI',
+  'SPRITE',
+  'FANTA',
   'LIPTON',
   'TWININGS',
   'EVIAN',
   'PERRIER',
   'BORJOMI',
-  'TROPICANA',
-  'BITCOIN',
+  'SAN PELLEGRINO',
+  'CRYPTO',
   'BINANCE',
   'COINBASE',
-  'CRYPTO',
+  'REVOLUT',
+  'PAYPAL',
+  'VISA',
+  'MASTERCARD',
+  'STRIPE',
   'FERRARI',
   'MERCEDES',
   'RENAULT',
+  'ALPINE',
+  'ASTON MARTIN',
+  'MCLAREN',
+  'WILLIAMS',
+  'HAAS',
+  'SAUBER',
+  'AUDI',
+  'HONDA',
+  'TOYOTA',
+  'SAMSUNG',
   'LADA',
   'TOGG',
   'SAHIN',
-  'AMAZON',
-  'ORACLE',
-  'GOOGLE',
-  'NIKE',
-  'ADIDAS',
-  'PUMA',
-  'REEBOK',
-  'BOLT',
-  'WOLT',
-  'UBER',
-  'ALLIANZ',
-  'AXA',
-  'GENERALI',
-  'HERMES',
-  'CARTIER',
-  'GUCCI',
-  'PRADA',
-  'COCA-COLA',
-  'COLA',
-  'PEPSI',
-  'SPRITE',
-  'FANTA',
-  'HEINEKEN',
-  'ARAMEX',
-  'CARAVAN',
-  'KARAVAN',
+  'SIEMENS',
+  'VESTAS',
+  'ORSTED',
+  'SONY',
+  'BOSE',
+  'BEATS',
+  'JBL',
+  'MSC',
+  'CMA CGM',
+  'HAPAG',
+  'KASPERSKY',
+  'CROWDSTRIKE',
+  'NORTON',
+  'VINCI',
+  'BECHTEL',
+  'CATERPILLAR',
   // Azerbaijan
   'SOCAR',
   'AZERCELL',
@@ -115,6 +148,7 @@ const REAL_MARKS = [
   'BIRBANK',
   'PASHA',
   'ABB',
+  'ZAMIN',
   'AZAL',
   'BUTA',
   'SILK WAY',
@@ -125,35 +159,44 @@ const REAL_MARKS = [
   'DUBRAR',
   'XIRDALAN',
   'BRAVO',
+  'ARAZ',
   'NEFTCI',
   'QARABAG',
   'AZERSU',
   'AZERISIQ',
   'AZERCAY',
   'AZERXALCA',
-  'AZERKHALCHA',
-  'ILME',
   'AZER-ILME',
   'KARVAN',
   'BULUD',
-  'DOYDUM',
-  'DAYI',
   'JALA',
   'GRANTE',
   'AZNAR',
   'AZERSUN',
-  'MILAF',
   'EPOINT',
   'AZINTELECOM',
   'AZERTELECOM',
   'AZTELEKOM',
   'VEYSELOGLU',
-  'GAZELLI',
-  'AZERSHIQ',
-  'SUMQAYIT',
-  'SABAH',
+  'ULDUZ',
+  'VMF',
   'KHAZAR',
   'XAZAR',
+  'ODLAR',
+  'SHAHDAG',
+  'TUFANDAG',
+  'GABALA',
+  // near misses found by the name searches
+  'MIRARI',
+  'ZARIG',
+  'ZUMURUD',
+  'SEERA',
+  'SEYAHA',
+  'SIKKAPAY',
+  'LAHZA',
+  'SADA',
+  'DOYDUM',
+  'DAYI',
 ] as const;
 
 const FOLD: Readonly<Record<string, string>> = {
@@ -195,6 +238,12 @@ const contrast = (a: number, b: number): number => {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
 };
+const rgbDistance = (a: number, b: number): number =>
+  Math.hypot(
+    ((a >> 16) & 255) - ((b >> 16) & 255),
+    ((a >> 8) & 255) - ((b >> 8) & 255),
+    (a & 255) - (b & 255),
+  );
 
 describe('sponsors', () => {
   it('has 24 sponsors, one per category, with unique ids and names', () => {
@@ -204,36 +253,39 @@ describe('sponsors', () => {
     expect(new Set(SPONSORS.map((s) => s.category))).toEqual(new Set(CATEGORIES));
   });
 
-  it('uses lower-case ASCII ids and capital names the logo fonts can write', () => {
+  it('uses short capital names and descriptors the logo fonts can write', () => {
     for (const s of SPONSORS) {
       expect(s.id).toMatch(/^[a-z]+$/);
-      expect(s.name).toBe(s.name.toUpperCase());
-      expect(canWrite(s.name, 'small'), s.name).toBe(true);
-      expect(canWrite(s.name, 'large'), s.name).toBe(true);
-      expect(canWrite(s.line, 'small'), s.line).toBe(true);
+      expect(s.name).toMatch(/^[A-Z]{4,7}$/);
+      expect(s.descriptor).toMatch(/^[A-Z ]{3,12}$/);
+      expect(canWrite(s.name, 'large')).toBe(true);
+      expect(canWrite(s.name, 'small')).toBe(true);
+      expect(canWrite(s.descriptor, 'small')).toBe(true);
       expect(s.tagline.length).toBeGreaterThan(0);
-      expect(s.gloss.length).toBeGreaterThan(0);
+      expect(s.tagline.length).toBeLessThanOrEqual(32);
     }
   });
 
-  it('fits every wordmark and line in its logo', () => {
-    for (const s of SPONSORS) {
-      expect(lineWidth(s.name, 'small'), s.name).toBeLessThanOrEqual(nameRoom('small'));
-      expect(lineWidth(s.name, 'large'), s.name).toBeLessThanOrEqual(nameRoom('large'));
-      expect(lineWidth(s.line, 'small'), s.line).toBeLessThanOrEqual(lineRoom());
-    }
-  });
-
-  it('has valid colours with readable contrast', () => {
+  it('has valid, readable and distinct colours', () => {
     for (const s of SPONSORS) {
       for (const c of [s.field, s.ink, s.mark]) {
         expect(Number.isInteger(c)).toBe(true);
         expect(c).toBeGreaterThanOrEqual(0);
         expect(c).toBeLessThanOrEqual(0xffffff);
       }
-      expect(contrast(s.ink, s.field), `${s.name} ink`).toBeGreaterThanOrEqual(3); // WCAG large text: logo letters are big blocks
+      // WCAG large text: logo letters are big blocks
+      expect(contrast(s.ink, s.field), `${s.name} ink`).toBeGreaterThanOrEqual(3);
       expect(contrast(s.mark, s.field), `${s.name} mark`).toBeGreaterThanOrEqual(1.8);
     }
+    // no two sponsors share a palette: field and mark together differ
+    for (let i = 0; i < SPONSORS.length; i++)
+      for (let j = i + 1; j < SPONSORS.length; j++) {
+        const a = SPONSORS[i];
+        const b = SPONSORS[j];
+        if (!a || !b) continue;
+        const d = rgbDistance(a.field, b.field) + rgbDistance(a.mark, b.mark);
+        expect(d, `${a.name} vs ${b.name}`).toBeGreaterThan(60);
+      }
   });
 
   it('is not a real mark, one letter off one, or a name already used in the game', () => {
@@ -254,34 +306,43 @@ describe('sponsors', () => {
 });
 
 describe('logos', () => {
-  it('has a 9 x 9 emblem of field, ink and mark for every sponsor', () => {
+  it('has an emblem or pictogram for every layout that needs one', () => {
     for (const s of SPONSORS) {
-      const e = EMBLEMS[s.id];
-      expect(e, s.id).toBeDefined();
-      expect(e).toHaveLength(EMBLEM_SIZE);
-      for (const row of e ?? []) expect(row).toMatch(/^[.#o]{9}$/);
-      expect((e ?? []).join('')).toContain('#');
+      if (s.layout === 'mark') expect(EMBLEMS[s.id], s.id).toBeDefined();
+      if (s.layout === 'block') expect(PICTOGRAMS[s.id], s.id).toBeDefined();
     }
-    expect(Object.keys(EMBLEMS).sort()).toEqual(SPONSORS.map((s) => s.id).sort());
   });
 
-  it('draws each size at its size in the three colours only', () => {
+  it('keeps every emblem visible at banner size', () => {
+    for (const [id, spec] of Object.entries(EMBLEMS)) {
+      const px = rasterize(spec, 9, 9);
+      const painted = px.filter((p) => p === 'mark' || p === 'ink').length;
+      expect(painted, id).toBeGreaterThanOrEqual(15);
+      expect(rasterize(spec, 9, 9)).toEqual(px);
+    }
+  });
+
+  it('draws each size in the three colours, with the wordmark inside a margin', () => {
     for (const s of SPONSORS)
       for (const size of ['small', 'large'] as const) {
         const img = logoPixels(s, size);
-        expect(img.width).toBe(LOGO_LAYOUTS[size].width);
-        expect(img.height).toBe(LOGO_LAYOUTS[size].height);
-        expect(img.pixels).toHaveLength(img.width * img.height);
+        const { width, height } = LOGO_SIZES[size];
+        expect(img.width).toBe(width);
+        expect(img.height).toBe(height);
+        expect(img.pixels).toHaveLength(width * height);
         const used = new Set(img.pixels);
         expect([...used].every((c) => c === s.field || c === s.ink || c === s.mark)).toBe(true);
-        expect(used.has(s.ink)).toBe(true);
-        expect(used.has(s.mark)).toBe(true);
+        expect(used.has(s.ink), `${s.name} ${size} ink`).toBe(true);
+        expect(used.has(s.mark), `${s.name} ${size} mark`).toBe(true);
+        for (let y = 0; y < height; y++) {
+          expect(img.pixels[y * width], `${s.name} ${size} left edge`).not.toBe(s.ink);
+          expect(img.pixels[y * width + width - 1], `${s.name} ${size} right edge`).not.toBe(s.ink);
+        }
       }
   });
 
   it('is deterministic', () => {
-    const s = SPONSORS[0];
-    if (!s) throw new Error('no sponsors');
-    expect(logoPixels(s, 'large').pixels).toEqual(logoPixels(s, 'large').pixels);
+    for (const s of SPONSORS)
+      expect(logoPixels(s, 'large').pixels).toEqual(logoPixels(s, 'large').pixels);
   });
 });

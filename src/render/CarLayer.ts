@@ -74,7 +74,7 @@ const ROLL_GAIN = 1.15;
  * separate pieces (five models stacked together instead of one). The rest are drawn whole: still wheels, or
  * smeared ones when they are fast.
  */
-const DETAILED_CARS = 3;
+const DETAILED_CARS = 2;
 
 /** What a car is drawn with: one still model, or a rig whose wheels, flap and lights move. */
 export type CarLook = VoxelModel | CarRig;

@@ -64,10 +64,10 @@ const zigzag = (y: number, t: number): Layer => {
 
 const BLADE: readonly Point[] = [
   [0.5, 0.5],
-  [0.6, 0.4],
-  [0.56, 0.04],
-  [0.44, 0.08],
-  [0.43, 0.44],
+  [0.66, 0.4],
+  [0.62, 0.02],
+  [0.42, 0.04],
+  [0.38, 0.44],
 ];
 
 /** Emblems of the 'mark' layout, by sponsor id. */
@@ -76,10 +76,16 @@ export const EMBLEMS: Readonly<Record<string, EmblemSpec>> = {
   dalga: {
     layers: [rect(0.02, 0.02, 0.98, 0.98, 'mark', 0.22), ...[0.2, 0.5].map((y) => zigzag(y, 0.13))],
   },
-  // rounded tile with the initial cut out of it
-  aran: {
-    layers: [rect(0.02, 0.02, 0.98, 0.98, 'mark', 0.2)],
-    monogram: { ch: 'A', paint: 'field' },
+  // rounded tile with three columns cut out of it: a pillar of the community
+  sutun: {
+    layers: [
+      rect(0.02, 0.02, 0.98, 0.98, 'mark', 0.2),
+      rect(0.16, 0.18, 0.84, 0.28, 'field'),
+      rect(0.2, 0.34, 0.32, 0.72, 'field'),
+      rect(0.44, 0.34, 0.56, 0.72, 'field'),
+      rect(0.68, 0.34, 0.8, 0.72, 'field'),
+      rect(0.16, 0.76, 0.84, 0.84, 'field'),
+    ],
   },
   // roundel with a pair of wings seen head-on
   durna: {

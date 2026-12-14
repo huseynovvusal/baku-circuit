@@ -147,8 +147,6 @@ function fitting(text: string, room: number, styles: readonly TextStyle[]): Text
 }
 
 const DESC: TextStyle = { font: 'small', scale: 1, tracking: 2 };
-const DESC_ITALIC: TextStyle = { ...DESC, italic: true };
-const DESC_SPEED: TextStyle = { font: 'small', scale: 1, bold: true, italic: true, tracking: 1 };
 
 function large(g: Grid, s: Sponsor): void {
   const W = g.width;
@@ -159,13 +157,13 @@ function large(g: Grid, s: Sponsor): void {
         { font: 'large', scale: 2, bold: true, italic: s.italic, tracking: 2 },
         { font: 'large', scale: 2, bold: false, italic: s.italic, tracking: 2 },
       ]);
-      const desc = s.italic ? DESC_ITALIC : DESC;
+      const desc = DESC;
       const textW = Math.max(textWidth(s.name, name), textWidth(s.descriptor, desc));
       const x0 = Math.floor((W - (E + 7 + textW)) / 2);
       const spec = EMBLEMS[s.id];
       if (spec) drawEmblem(g, spec, s, x0, 4, E, E);
       drawText(g, s.name, name, x0 + E + 7, 5, s.ink);
-      drawText(g, s.descriptor, desc, x0 + E + 7 + (s.italic ? 1 : 0), 23, s.mark);
+      drawText(g, s.descriptor, desc, x0 + E + 7, 23, s.mark);
       return;
     }
     case 'speed':
@@ -184,15 +182,13 @@ function large(g: Grid, s: Sponsor): void {
             for (let x = 0; x < len; x++) g.set(x0 + 14 - len + x + shift(r), top + r, s.mark);
         });
       } else {
-        // a slanted flag: a wide stripe in mark and a narrow one in ink
-        for (let r = 0; r < h; r++) {
-          for (let x = 0; x < 10; x++) g.set(x0 + x + shift(r), top + r, s.mark);
-          for (let x = 13; x < 16; x++) g.set(x0 + x + shift(r), top + r, s.ink);
-        }
+        // a slanted flag in the mark colour
+        for (let r = 0; r < h; r++)
+          for (let x = 0; x < 13; x++) g.set(x0 + x + shift(r), top + r, s.mark);
       }
       drawText(g, s.name, name, x0 + lead, top, s.ink);
-      const dw = textWidth(s.descriptor, DESC_SPEED);
-      drawText(g, s.descriptor, DESC_SPEED, x0 + lead + nw - dw - 2, 26, s.mark);
+      const dw = textWidth(s.descriptor, DESC);
+      drawText(g, s.descriptor, DESC, x0 + lead + nw - dw - 2, 26, s.mark);
       return;
     }
     case 'block': {
@@ -264,12 +260,9 @@ function small(g: Grid, s: Sponsor): void {
     }
     case 'speed':
     case 'flag': {
-      const name = fitting(s.name, W - 6, [
-        { font: 'large', scale: 1, bold: true, italic: true, tracking: 1 },
-        { font: 'large', scale: 1, italic: true, tracking: 1 },
-      ]);
+      const name: TextStyle = { font: 'large', scale: 1, italic: true, tracking: 1 };
       const nw = textWidth(s.name, name);
-      const x0 = Math.floor((W - (nw + 5)) / 2);
+      const x0 = Math.floor((W - (nw + 4)) / 2);
       const top = 3;
       for (let r = 0; r < 7; r++) {
         const sh = Math.floor((6 - r) / SLANT);
@@ -277,8 +270,8 @@ function small(g: Grid, s: Sponsor): void {
         else if (r % 3 !== 2)
           for (let x = r < 3 ? 0 : r < 6 ? 1 : 2; x < 3; x++) g.set(x0 + x + sh, top + r, s.mark);
       }
-      drawText(g, s.name, name, x0 + 5, top, s.ink);
-      for (let x = 0; x < nw - 2; x++) g.set(x0 + 5 + x, 11, s.mark);
+      drawText(g, s.name, name, x0 + 4, top, s.ink);
+      for (let x = 0; x < nw - 2; x++) g.set(x0 + 4 + x, 11, s.mark);
       return;
     }
     case 'block': {

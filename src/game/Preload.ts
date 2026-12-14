@@ -85,12 +85,17 @@ export function startWhenLoaded(
     const route: number[] = [];
     let frames = 0;
     let topSpeed = 0;
+    let routeAt = NaN;
     game.start(() => {
       if (player) {
         const d = player.lapDistance;
         topSpeed = Math.max(topSpeed, player.speed);
-        lapRoute(track, d - ROUTE_STEP, d + aheadMetres(player.speed), route);
-        game.ground.want(route, GROUND_REACH);
+        // the route moves on once the car has covered half a step
+        if (!(Math.abs(d - routeAt) < ROUTE_STEP / 2)) {
+          routeAt = d;
+          lapRoute(track, d - ROUTE_STEP, d + aheadMetres(player.speed), route);
+          game.ground.want(route, GROUND_REACH);
+        }
         scenery.buildings.paintAlong(route, BUILDING_REACH, BUILDING_MS);
       }
       if (++frames % 30 === 0)
