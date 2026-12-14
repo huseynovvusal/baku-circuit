@@ -212,12 +212,15 @@ export const GANTRY_SPAN_M = 18;
 export const START_LIGHT_PODS = 5;
 const LIGHT_ON: Rgb = 0xff2a1c;
 const LIGHT_OFF: Rgb = 0x4a1614;
+const GREEN_ON: Rgb = 0x22e870;
 
 export interface StartGantryOptions {
   /** clear span between the legs, metres */
   spanM?: number;
   /** how many of the five pods are lit, counted from the left as the grid sees them */
   lit?: number;
+  /** the green lights of the formation lap: the lower lamp of every pod lit green */
+  green?: boolean;
 }
 
 /** The frame both gantries share: two lattice legs and a truss beam across the track, along model x. */
@@ -259,7 +262,7 @@ export function buildStartGantry(opts: StartGantryOptions = {}): Vox {
     (x, _y, z) => (((x >> 1) + (z >> 1)) % 2 === 0 ? BLACK : WHITE),
     VoxKind.Flat,
   );
-  lightPods(v, L / 2, D, beam, opts.lit ?? START_LIGHT_PODS);
+  lightPods(v, L / 2, D, beam, opts.lit ?? START_LIGHT_PODS, opts.green ?? false);
   // the official timekeeper's banner hangs under the beam either side of the lights, on both faces
   const logo = logoPixels(sponsor(TITLE_SPONSOR), 'small');
   const w = LOGO_SIZES.small.width;
@@ -294,16 +297,26 @@ export function buildBannerGantry(s: Sponsor, spanM: number = GANTRY_SPAN_M): Vo
   return v;
 }
 
-/** Five pods hung under the beam. Each is a black housing with two lights on the front. */
-function lightPods(v: Vox, cx: number, depth: number, beam: number, lit: number): void {
+/**
+ * Five pods hung under the beam. Each is a black housing with two lights on the front: red above and below
+ * for the start, or the lower one green for the formation lap.
+ */
+function lightPods(
+  v: Vox,
+  cx: number,
+  depth: number,
+  beam: number,
+  lit: number,
+  green: boolean,
+): void {
   const pitch = 9;
   const z0 = beam - 12;
   v.box(cx - 22, depth - 4, beam - 2, cx + 22, depth - 2, beam, BLACK);
   for (let i = 0; i < START_LIGHT_PODS; i++) {
     const x0 = Math.round(cx + (i - (START_LIGHT_PODS - 1) / 2) * pitch) - 3;
     v.box(x0, depth - 6, z0, x0 + 6, depth - 2, beam - 2, BLACK);
-    const on = i < lit;
-    for (const z of [z0 + 1, z0 + 6])
+    for (const z of [z0 + 1, z0 + 6]) {
+      const colour = green ? (z === z0 + 1 ? GREEN_ON : null) : i < lit ? LIGHT_ON : null;
       v.box(
         x0 + 1,
         depth - 2,
@@ -311,9 +324,10 @@ function lightPods(v: Vox, cx: number, depth: number, beam: number, lit: number)
         x0 + 5,
         depth,
         z + 4,
-        on ? LIGHT_ON : LIGHT_OFF,
-        on ? VoxKind.Emissive : VoxKind.Flat,
+        colour ?? LIGHT_OFF,
+        colour === null ? VoxKind.Flat : VoxKind.Emissive,
       );
+    }
   }
 }
 

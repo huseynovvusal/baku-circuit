@@ -1,5 +1,5 @@
-import { formatGap, hex } from './format';
-import type { Standing } from './RaceBoard';
+import { formatGap, hex, type SectorColour } from './format';
+import { SECTORS, type Standing } from './RaceBoard';
 
 /** What the tower shows of one car that does not change during the race. */
 export interface TowerEntry {
@@ -27,6 +27,9 @@ interface Row {
   readonly el: HTMLDivElement;
   readonly pos: HTMLSpanElement;
   readonly gap: HTMLSpanElement;
+  /** the mini-sector bars under the code and gap */
+  readonly secs: HTMLElement[];
+  secText: string;
   slot: number;
   position: number;
   gapText: string;
@@ -97,12 +100,18 @@ export class TimingTower {
       const tyre = document.createElement('span');
       tyre.className = `tyre ${e.tyre}`;
       tyre.textContent = e.tyre;
-      el.append(pos, arrow, stripe, code, gap, badge, tyre);
+      const sectors = document.createElement('div');
+      sectors.className = 'secs';
+      const secs = Array.from({ length: SECTORS }, () => document.createElement('i'));
+      sectors.append(...secs);
+      el.append(pos, arrow, stripe, code, gap, badge, tyre, sectors);
       body.append(el);
       this.rows.set(e.id, {
         el,
         pos,
         gap,
+        secs,
+        secText: '',
         slot: -1,
         position: 0,
         gapText: '\u0000',
@@ -130,6 +139,8 @@ export class TimingTower {
     fastestId: number | null,
     time: number,
     final = false,
+    /** colour of each car's latest time in every sector (purple, green, yellow), null before the first */
+    sectors: (id: number) => readonly (SectorColour | null)[] = () => [],
   ): void {
     // slide only once the first order is on screen: a still screenshot shows rows in place
     if (++this.updates === 2) this.root.classList.add('live');
@@ -175,6 +186,12 @@ export class TimingTower {
             ? formatGap(s.interval, s.lapsDownAhead)
             : formatGap(s.gap, s.lapsDown);
       if (text !== r.gapText) r.gap.textContent = r.gapText = text;
+      const colours = sectors(s.id);
+      const secText = colours.join();
+      if (secText !== r.secText) {
+        r.secText = secText;
+        r.secs.forEach((el, i) => (el.className = colours[i] ?? ''));
+      }
     }
   }
 

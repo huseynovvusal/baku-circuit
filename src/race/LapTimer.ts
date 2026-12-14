@@ -9,6 +9,8 @@ export interface LapTimes {
   /** sector times of the lap being driven, as far as they are done */
   readonly sectors: readonly number[];
   readonly bestSectors: readonly (number | null)[];
+  /** the last completed lap was deleted (track limits): it is not a best */
+  readonly lastDeleted: boolean;
 }
 
 /**
@@ -29,6 +31,9 @@ export class LapTimer {
   private sectors: number[] = [];
   private readonly bestSectors: (number | null)[];
   private now = 0;
+  /** the lap being driven is deleted, and the last completed one was */
+  private deleting = false;
+  private lastDeleted = false;
 
   /**
    * @param trackLength lap length in metres
@@ -67,6 +72,11 @@ export class LapTimer {
     }
   }
 
+  /** The lap being driven does not count (track limits): its time is shown but never a best. */
+  deleteLap(): void {
+    this.deleting = true;
+  }
+
   get times(): LapTimes {
     return {
       laps: this.laps,
@@ -75,6 +85,7 @@ export class LapTimer {
       best: this.best,
       sectors: this.sectors,
       bestSectors: this.bestSectors,
+      lastDeleted: this.lastDeleted,
     };
   }
 
@@ -88,13 +99,15 @@ export class LapTimer {
         this.bestSectors[this.nextGate] = split;
       if (isLine) {
         this.last = at - this.lapStart;
-        if (this.best === null || this.last < this.best) this.best = this.last;
+        this.lastDeleted = this.deleting;
+        if (!this.deleting && (this.best === null || this.last < this.best)) this.best = this.last;
         this.laps++;
       }
     }
     if (isLine) {
       this.lapStart = at;
       this.sectors = [];
+      this.deleting = false;
     }
     this.splitStart = at;
     this.nextGate = (this.nextGate + 1) % this.gates.length;

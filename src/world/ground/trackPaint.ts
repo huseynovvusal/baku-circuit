@@ -17,13 +17,13 @@ export const GRID_FIRST_LINE = -6;
 export const GRID_SLOTS = 20;
 
 /** Edge line: centre this far in from the edge of the racing surface, and its width. */
-const EDGE_IN = 0.3;
-const EDGE_W = 0.25;
+export const EDGE_IN = 0.3;
+export const EDGE_W = 0.25;
 /** Kerbs reach from this far inside the edge out to the barrier. */
 const KERB_IN = 0.6;
 const KERB_BLOCK = 1;
 /** How far the outside edge line moves in where run-off is painted beside it. */
-const RUNOFF_INSET = 2.4;
+export const RUNOFF_INSET = 2.4;
 
 interface Interval {
   from: number;
@@ -79,10 +79,10 @@ export function addTrackPaint(
 }
 
 /** Zone of a run-off corner on its outside, lap metres relative to the corner. */
-const runoffZone = (c: CornerSpan): Interval => ({ from: c.from - 30, to: c.to + 30 });
+export const runoffZone = (c: CornerSpan): Interval => ({ from: c.from - 30, to: c.to + 30 });
 
 /** How far the outside edge is moved in at lap distance d on side k (smooth in and out over 8 m). */
-function runoffInset(
+export function runoffInset(
   runoffs: readonly CornerSpan[],
   length: number,
 ): (d: number, k: -1 | 1) => number {

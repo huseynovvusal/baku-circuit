@@ -144,6 +144,7 @@ export const PROP_IDS = [
   'startGantry3',
   'startGantry4',
   'startGantry5',
+  'startGantryGreen',
   'adBoard0',
   'adBoard1',
   'adBoard2',
@@ -330,11 +331,11 @@ const marshalPost = (signal: Parameters<typeof buildMarshalPost>[0]): PropSpec =
     { ...FULL, angles: 32 },
   );
 
-const startGantry = (lit: number): PropSpec =>
+const startGantry = (lit: number, green = false): PropSpec =>
   aligned(
     { length: GANTRY_SPAN_M + 1.25, width: GANTRY_DEPTH_M, height: GANTRY_HEIGHT_M },
     'oncoming',
-    () => buildStartGantry({ lit }),
+    () => buildStartGantry({ lit, green }),
     { outline: 'soft' },
   );
 
@@ -469,6 +470,7 @@ export const PROP_SPECS: Readonly<Record<PropId, PropSpec>> = {
   startGantry3: startGantry(3),
   startGantry4: startGantry(4),
   startGantry5: startGantry(5),
+  startGantryGreen: startGantry(0, true),
   adBoard0: adBoard(AD_SPONSORS[0]),
   adBoard1: adBoard(AD_SPONSORS[1]),
   adBoard2: adBoard(AD_SPONSORS[2]),

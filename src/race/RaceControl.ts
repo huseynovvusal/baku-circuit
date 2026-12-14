@@ -1,18 +1,31 @@
 import type { Car } from '@/sim/Car';
-import { classify, type CarRecord, type CarStatus, type ResultRow } from './classification';
+import type { CarInput } from '@/sim/types';
+import {
+  classify,
+  lapTimes,
+  type CarRecord,
+  type CarStatus,
+  type ResultRow,
+} from './classification';
 import type { StartLights } from './StartLights';
+import type { LimitsCheck } from './TrackLimits';
 
 /**
- * grid: cars wait in their boxes before the first red light; lights: the five lights run; racing: from
- * lights out; finishing: the leader has taken the chequered flag and the others finish their lap;
- * classified: results are final.
+ * formation: the formation lap, from the green lights until every car stands in its box again; grid: cars
+ * wait in their boxes before the first red light; lights: the five lights run; racing: from lights out;
+ * finishing: the leader has taken the chequered flag and the others finish their lap; classified: results
+ * are final.
  */
-export type RacePhase = 'grid' | 'lights' | 'racing' | 'finishing' | 'classified';
+export type RacePhase = 'formation' | 'grid' | 'lights' | 'racing' | 'finishing' | 'classified';
 
-export type PenaltyReason = 'jumpStart' | 'stewards';
+export type PenaltyReason = 'jumpStart' | 'trackLimits' | 'stewards';
 
 /** What race control announces. `tick` is the simulation tick after the step that made it happen. */
 export type RaceEvent =
+  /** the green lights: the formation lap starts */
+  | { readonly type: 'formation'; readonly tick: number }
+  /** every car is back in its box (or the wait is over): the red lights follow */
+  | { readonly type: 'gridReady'; readonly tick: number }
   | { readonly type: 'lightsOut'; readonly tick: number }
   | {
       readonly type: 'lap';
@@ -38,6 +51,27 @@ export type RaceEvent =
       readonly reason: PenaltyReason;
       readonly tick: number;
     }
+  | {
+      /** all four wheels beyond the white line at a marked corner: the lap time is deleted */
+      readonly type: 'trackLimits';
+      readonly carId: number;
+      /** 'T1' */
+      readonly corner: string;
+      /** offences so far, this one included: 1..LIMIT_WARNINGS are warnings */
+      readonly count: number;
+      /** the lap whose time is deleted, 1-based */
+      readonly lap: number;
+      readonly tick: number;
+    }
+  | {
+      /** a new fastest lap of the race (deleted laps do not count) */
+      readonly type: 'fastestLap';
+      readonly carId: number;
+      readonly lap: number;
+      /** seconds */
+      readonly time: number;
+      readonly tick: number;
+    }
   | { readonly type: 'retired'; readonly carId: number; readonly tick: number }
   | { readonly type: 'classified'; readonly tick: number };
 
@@ -56,6 +90,13 @@ export interface RaceConfig {
   readonly jumpThreshold?: number;
   /** time penalty for a jump start, seconds */
   readonly jumpPenalty?: number;
+  /**
+   * a formation lap before the start: green lights, one lap in grid order at FORMATION_SPEED, every car
+   * back in its box, then the red lights. Needs `lights`.
+   */
+  readonly formation?: boolean;
+  /** track limits at the marked corners; null or left out: not policed */
+  readonly limits?: LimitsCheck | null;
 }
 
 /** A car's place in the running order. */
@@ -76,6 +117,24 @@ export interface Standing {
 
 export const JUMP_THRESHOLD = 0.5;
 export const JUMP_PENALTY = 5;
+/** Cars wait this long in their boxes before the green lights of the formation lap, seconds. */
+export const FORMATION_GREEN_AT = 1;
+/** The green lights stay on this long, seconds. */
+export const GREEN_SECONDS = 5;
+/** Speed cap on the formation lap, m/s (about 230 km/h). */
+export const FORMATION_SPEED = 65;
+/** A car counts as parked within this many metres of its box centre and below PARKED_SPEED. */
+export const PARK_TOLERANCE = 1;
+export const PARKED_SPEED = 0.3;
+/** After the first car parks the others have this long before the red lights start anyway, seconds. */
+export const FORMATION_WAIT = 90;
+/** No overtaking on the formation lap: a car this close behind the car ahead in grid order gets no throttle. */
+export const FORMATION_CLOSE = 9;
+/** Track-limits offences that are only warnings; the next one costs LIMITS_PENALTY. */
+export const LIMIT_WARNINGS = 3;
+export const LIMITS_PENALTY = 5;
+/** After the first penalty, every this many further offences cost another LIMITS_PENALTY. */
+const LIMITS_REPEAT = 2;
 /** After the winner's flag the results close at the latest this many of the winner's average laps later. */
 const CLOSE_LAPS = 1.5;
 const CLOSE_MIN_SECONDS = 30;
@@ -85,7 +144,8 @@ interface Runner {
   /** race distance from the line, metres: negative on the grid, one lap per track length */
   progress: number;
   last: number;
-  readonly grid: number;
+  /** progress in the box: where the car stands at the start */
+  grid: number;
   laps: number;
   readonly lineTimes: number[];
   penalty: number;
@@ -94,6 +154,15 @@ interface Runner {
   /** tick of the flag, for the order among finished cars */
   finishTick: number;
   finishTime: number;
+  /** track-limits offences, and the laps whose times were deleted (1-based) */
+  offences: number;
+  readonly deleted: number[];
+  /** the last offence, so one excursion counts once: zone and lap */
+  lastOffence: string;
+  /** standing in its box after the formation lap */
+  parked: boolean;
+  /** the car that starts one place ahead on the grid; null on pole */
+  ahead: Runner | null;
 }
 
 /**
@@ -106,7 +175,16 @@ export class RaceControl {
   readonly laps: number;
   private readonly length: number;
   private readonly dt: number;
-  private readonly lights: StartLights | null;
+  private lightsNow: StartLights | null;
+  /** the lights sequence to use once the formation lap is over */
+  private readonly pendingLights: StartLights | null;
+  private readonly limits: LimitsCheck | null;
+  /** formation lap: tick of the green lights; null without a formation lap */
+  private readonly greenTick: number | null;
+  /** tick every car stood in its box again (null while the formation lap runs), and the first car's */
+  private formationEnd: number | null = null;
+  private firstParked: number | null = null;
+  private fastest: { carId: number; time: number } | null = null;
   private readonly jumpThreshold: number;
   private readonly jumpPenalty: number;
   private readonly runners: Runner[];
@@ -128,7 +206,12 @@ export class RaceControl {
     this.laps = Math.max(1, Math.round(config.laps));
     this.length = config.trackLength;
     this.dt = config.dt;
-    this.lights = config.lights;
+    this.limits = config.limits ?? null;
+    const formation = config.formation === true;
+    this.greenTick = formation ? tick + Math.round(FORMATION_GREEN_AT / config.dt) : null;
+    // with a formation lap the red lights wait until the cars are back in their boxes
+    this.lightsNow = formation ? null : config.lights;
+    this.pendingLights = config.lights;
     this.jumpThreshold = config.jumpThreshold ?? JUMP_THRESHOLD;
     this.jumpPenalty = config.jumpPenalty ?? JUMP_PENALTY;
     this.tick = tick;
@@ -148,20 +231,43 @@ export class RaceControl {
           status: 'running',
           finishTick: 0,
           finishTime: 0,
+          offences: 0,
+          deleted: [],
+          lastOffence: '',
+          parked: false,
+          ahead: null,
         };
       });
     for (const r of this.runners) this.byId.set(r.carId, r);
+    // grid order: furthest up the road first
+    const grid = [...this.runners].sort((a, b) => b.grid - a.grid || a.carId - b.carId);
+    grid.forEach((r, i) => (r.ahead = grid[i - 1] ?? null));
+  }
+
+  /**
+   * The red lights as scheduled now: null while a formation lap runs (they are timed from when the last car
+   * stops in its box) and in a race without a start sequence.
+   */
+  get lights(): StartLights | null {
+    return this.lightsNow;
   }
 
   /** Tick of lights out; without lights the race started at the tick RaceControl was made. */
   get startTick(): number {
-    return this.lights?.lightsOutTick ?? 0;
+    if (this.forming) return Infinity;
+    return this.lightsNow?.lightsOutTick ?? this.formationEnd ?? 0;
+  }
+
+  /** The formation lap is on (or about to be: cars wait for the green lights). */
+  get forming(): boolean {
+    return this.greenTick !== null && this.formationEnd === null;
   }
 
   get phase(): RacePhase {
     if (this.final) return 'classified';
     if (this.chequerTick !== null) return 'finishing';
-    const lights = this.lights;
+    if (this.forming) return 'formation';
+    const lights = this.lightsNow;
     if (lights && this.tick < lights.lightsOutTick)
       return this.tick < (lights.onTicks[0] ?? 0) ? 'grid' : 'lights';
     return 'racing';
@@ -169,7 +275,51 @@ export class RaceControl {
 
   /** Must the cars stand still in the step that starts at this tick? */
   holding(tick: number): boolean {
-    return this.lights?.holding(tick) ?? false;
+    if (this.greenTick !== null && tick < this.greenTick) return true;
+    if (this.forming) return false;
+    return this.lightsNow?.holding(tick) ?? false;
+  }
+
+  /** What the start gantry shows at a tick: red lights on (0..5) and whether the green lights are on. */
+  lamps(tick: number): { readonly red: number; readonly green: boolean } {
+    const g = this.greenTick;
+    const green = g !== null && tick >= g && tick < g + Math.round(GREEN_SECONDS / this.dt);
+    return { red: this.lightsNow?.litAt(tick) ?? 0, green };
+  }
+
+  /**
+   * Metres still to drive on the formation lap to the centre of the car's own box (negative: past it), or
+   * null when there is no formation lap running.
+   */
+  formationRemaining(carId: number): number | null {
+    const r = this.byId.get(carId);
+    if (!r || !this.forming) return null;
+    return r.grid + this.length - r.progress;
+  }
+
+  /** The car stands in its box after the formation lap. */
+  parked(carId: number): boolean {
+    return this.byId.get(carId)?.parked ?? false;
+  }
+
+  /**
+   * The formation-lap rules applied to what a driver asks: no throttle above FORMATION_SPEED (and brakes
+   * well above it), none when close behind the car ahead in grid order (no overtaking), none once parked.
+   * Any other time the input passes unchanged. Pure in the race state and the car: lockstep.
+   */
+  limit(car: Car, input: CarInput): CarInput {
+    if (!this.forming) return input;
+    const r = this.byId.get(car.id);
+    if (!r) return input;
+    const v = car.speed;
+    let { throttle, brake } = input;
+    const ahead = r.ahead;
+    const close = ahead !== null && ahead.progress - r.progress < FORMATION_CLOSE;
+    if (r.parked || v > FORMATION_SPEED || close) throttle = 0;
+    if (v > FORMATION_SPEED + 4) brake = Math.max(brake, 0.4);
+    return throttle === input.throttle && brake === input.brake
+      ? input
+      : { steer: input.steer, throttle, brake };
   }
 
   /** Race time at a tick, seconds from lights out (negative before). */
@@ -248,8 +398,11 @@ export class RaceControl {
     const before = this.tick;
     this.tick = tick;
     if (this.final) return events;
+    if (this.greenTick !== null && before < this.greenTick && tick >= this.greenTick)
+      events.push({ type: 'formation', tick });
+    const forming = this.forming;
     const start = this.startTick;
-    if (this.lights && before < start && tick >= start) events.push({ type: 'lightsOut', tick });
+    if (this.lightsNow && before < start && tick >= start) events.push({ type: 'lightsOut', tick });
     const racing = tick > start;
     const crossings: { runner: Runner; at: number }[] = [];
     for (const car of cars) {
@@ -262,6 +415,11 @@ export class RaceControl {
       if (r.status !== 'running') continue;
       const from = r.progress;
       r.progress += moved;
+      if (forming) {
+        this.followFormation(r, car, tick);
+        continue;
+      }
+      if (racing) this.policeLimits(r, car, tick, events);
       // the step that starts at the lights-out tick is the first free one
       if (tick <= start && !r.jumped && r.progress - r.grid > this.jumpThreshold) {
         r.jumped = true;
@@ -288,6 +446,15 @@ export class RaceControl {
       r.laps++;
       r.lineTimes.push(at);
       events.push({ type: 'lap', carId: r.carId, lap: r.laps, time: at, tick });
+      const lap = lapTimes(r.lineTimes).at(-1);
+      if (
+        lap !== undefined &&
+        !r.deleted.includes(r.laps) &&
+        (!this.fastest || lap < this.fastest.time)
+      ) {
+        this.fastest = { carId: r.carId, time: lap };
+        events.push({ type: 'fastestLap', carId: r.carId, lap: r.laps, time: lap, tick });
+      }
       if (this.chequerTick === null && r.laps >= this.laps) {
         this.chequerTick = tick;
         this.winnerId = r.carId;
@@ -311,6 +478,7 @@ export class RaceControl {
         events.push({ type: 'finished', carId: r.carId, position, tick });
       }
     }
+    if (forming) this.endFormation(tick, events);
     if (this.chequerTick !== null) {
       const running = this.runners.some((r) => r.status === 'running');
       if (!running || tick >= this.closeTick) {
@@ -326,6 +494,83 @@ export class RaceControl {
     return this.finishedCount;
   }
 
+  /** The fastest lap of the race so far (deleted laps left out). */
+  get fastestLap(): { readonly carId: number; readonly time: number } | null {
+    return this.fastest;
+  }
+
+  /** Track-limits offences of a car so far. */
+  offences(carId: number): number {
+    return this.byId.get(carId)?.offences ?? 0;
+  }
+
+  /** Laps of a car whose times were deleted, 1-based. */
+  deletedLaps(carId: number): readonly number[] {
+    return this.byId.get(carId)?.deleted ?? [];
+  }
+
+  /** A car is parked once it is back at its box, slow, after most of a lap. */
+  private followFormation(r: Runner, car: Car, tick: number): void {
+    if (r.parked || r.status !== 'running') return;
+    const remaining = r.grid + this.length - r.progress;
+    if (
+      r.progress - r.grid > this.length / 2 &&
+      Math.abs(remaining) <= PARK_TOLERANCE &&
+      car.speed < PARKED_SPEED
+    ) {
+      r.parked = true;
+      this.firstParked ??= tick;
+    }
+  }
+
+  /**
+   * The formation lap is over when every running car is parked, or FORMATION_WAIT after the first one
+   * parked. The lap driven does not count: distances go back one lap and the boxes are where the cars
+   * stand now (for the jump-start check). The red lights are timed from here.
+   */
+  private endFormation(tick: number, events: RaceEvent[]): void {
+    const all = this.runners.every((r) => r.parked || r.status !== 'running');
+    const waited =
+      this.firstParked !== null && tick - this.firstParked >= Math.round(FORMATION_WAIT / this.dt);
+    if (!all && !waited) return;
+    this.formationEnd = tick;
+    for (const r of this.runners) {
+      r.progress -= this.length;
+      r.grid = r.progress;
+    }
+    this.lightsNow = this.pendingLights?.startingAt(tick) ?? null;
+    events.push({ type: 'gridReady', tick });
+  }
+
+  /**
+   * All four wheels beyond the white line at a marked corner: the lap's time is deleted; after
+   * LIMIT_WARNINGS warnings a time penalty, and another every LIMITS_REPEAT offences after that. One
+   * excursion counts once (one offence per corner per lap).
+   */
+  private policeLimits(r: Runner, car: Car, tick: number, events: RaceEvent[]): void {
+    if (!this.limits || r.status !== 'running') return;
+    const corner = this.limits.check(car.lapDistance, car.trackOffset);
+    if (corner === null) return;
+    const lap = r.laps + 1;
+    const key = `${corner}@${String(lap)}`;
+    if (key === r.lastOffence) return;
+    r.lastOffence = key;
+    r.offences++;
+    if (!r.deleted.includes(lap)) r.deleted.push(lap);
+    events.push({ type: 'trackLimits', carId: r.carId, corner, count: r.offences, lap, tick });
+    const over = r.offences - LIMIT_WARNINGS - 1;
+    if (over >= 0 && over % LIMITS_REPEAT === 0) {
+      r.penalty += LIMITS_PENALTY;
+      events.push({
+        type: 'penalty',
+        carId: r.carId,
+        seconds: LIMITS_PENALTY,
+        reason: 'trackLimits',
+        tick,
+      });
+    }
+  }
+
   private record(r: Runner): CarRecord {
     return {
       carId: r.carId,
@@ -334,6 +579,7 @@ export class RaceControl {
       penalty: r.penalty,
       status: r.status,
       progress: r.progress,
+      deleted: r.deleted,
     };
   }
 

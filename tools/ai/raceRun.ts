@@ -1,6 +1,6 @@
 import { AutoDriver } from '@/ai/AutoDriver';
 import { RaceDriver, type DriverStyle } from '@/ai/RaceDriver';
-import { SpeedProfile } from '@/ai/SpeedProfile';
+import { rollingSpeed, SpeedProfile } from '@/ai/SpeedProfile';
 import { slotCentre, startGrid } from '@/race/StartGrid';
 import { FORMULA_SPEC } from '@/sim/CarSpec';
 import { SIM_DT, Simulation } from '@/sim/Simulation';
@@ -41,6 +41,8 @@ export interface RaceSetup {
   readonly maxTime?: number;
   /** race with the probe copy of the wall collider that does not push cars through back-to-back walls */
   readonly fixedWalls?: boolean;
+  /** start on the move at this share of the speed profile, as the game does without a grid start */
+  readonly rolling?: number;
   /** called after every step, for debugging */
   readonly onStep?: (
     sim: Simulation,
@@ -99,6 +101,13 @@ export function runRace(track: Track, setup: RaceSetup): RaceResult {
     drivers.push(new RaceDriver(track, profile, sim.cars, style, SIM_DT));
   }
 
+  if (setup.rolling !== undefined)
+    for (const car of sim.cars) {
+      const v = setup.rolling * rollingSpeed(profile, car.lapDistance);
+      car.vx = Math.cos(car.heading) * v;
+      car.vy = Math.sin(car.heading) * v;
+      car.forwardSpeed = v;
+    }
   const n = sim.cars.length;
   const minImpact = setup.minImpact ?? 3;
   const maxTime = setup.maxTime ?? setup.laps * 160;

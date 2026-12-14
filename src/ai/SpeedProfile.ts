@@ -76,3 +76,16 @@ export class SpeedProfile {
     return Math.max(Math.abs(mean), 0.8 * peak);
   }
 }
+
+/** Metres up the road a car starting on the move must be able to handle at its starting speed. */
+const ROLLING_LOOKAHEAD = 150;
+
+/**
+ * Speed for a car that starts on the move at a lap distance: the profile's lowest over the next
+ * ROLLING_LOOKAHEAD metres, so a car placed just before a bend does not start too fast for it.
+ */
+export function rollingSpeed(profile: SpeedProfile, lapDistance: number): number {
+  let v = Infinity;
+  for (let s = 0; s <= ROLLING_LOOKAHEAD; s += 5) v = Math.min(v, profile.at(lapDistance + s));
+  return v;
+}

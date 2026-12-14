@@ -8,6 +8,7 @@ import { startWhenLoaded } from '@/game/Preload';
 import { Scenery } from '@/game/Scenery';
 import { raceLaps } from '@/race/raceDistance';
 import { bakuCorners, bakuPitLane, bakuTrack, bakuWorld } from '@/world/baku';
+import { weekendSetup } from './weekendScene';
 
 /** Where the Maiden Tower stands, metres. The default drive starts a little before it. */
 const MAIDEN_TOWER = [-491, 317] as const;
@@ -16,7 +17,9 @@ const MAIDEN_TOWER = [-491, 317] as const;
  * The game itself. URL parameters: demo=1 (autopilot), at=<lap distance in metres>, cars=<cars on track, 1..20>, t=<seconds> (simulate
  * that long, draw one frame and stop), h=<screen height in game pixels>, px/py/pa=<fixed camera: metres and
  * degrees, pa is the world direction that points up the screen>, rec=<seconds> (recording mode: a tool steps
- * the frames and takes the sound, see audio/capture.ts and tools/perf/recordAv.mjs).
+ * the frames and takes the sound, see audio/capture.ts and tools/perf/recordAv.mjs), formation=1 (a formation
+ * lap before the start lights; puts the grid at at=0), ff=1 or ff=<n> (the formation lap runs 8 or n times
+ * faster), wide=1 with demo=1 (the autopilot runs wide at the marked corners: track-limits test).
  */
 export function runGame(
   canvas: HTMLCanvasElement,
@@ -33,26 +36,38 @@ export function runGame(
   // before the game asks for its first frame: in recording mode the tool owns the frame clock
   const capture = rec !== null && rec > 0 ? new FrameCapture(window, rec) : null;
   const nearTower = bakuTrack.locate(MAIDEN_TOWER[0], MAIDEN_TOWER[1]).d;
+  const formation = q.get('formation') === '1';
+  // a formation lap starts from the real grid
+  const at = num('at') ?? (formation ? 0 : null);
+  const ff = num('ff');
+  // session=menu|practice|quali|race (see weekendScene.ts): its options replace the plain game's
+  const weekend = weekendSetup(q, bakuTrack, bakuPitLane);
   const game = new Game(canvas, overlay, bakuWorld, bakuTrack, {
     demo: q.get('demo') === '1',
-    startAt: num('at') ?? nearTower - 320,
+    startAt: at ?? nearTower - 320,
     opponents: Math.max(0, Math.min(19, Math.round(num('cars') ?? 10) - 1)),
     freezeAt: num('t'),
     photo: photoView(num('px'), num('py'), num('pa')),
     viewHeight: num('h'),
     // start lights only on the real grid (at=0); lights=0 skips them, seed=<n> fixes the hold
     startSeed:
-      num('at') === 0 && num('lights') !== 0
+      at === 0 && num('lights') !== 0
         ? (num('seed') ?? (num('t') === null ? Date.now() % 100000 : 1))
         : null,
     // race distance: laps=<n> or dist=10|25|50|100 (percent of the 51-lap Grand Prix)
     laps: raceLaps(num('laps'), num('dist')),
+    formation,
+    fastForward: ff === null ? 1 : ff === 1 ? 8 : ff,
+    wide: q.get('wide') === '1',
+    ...weekend.options,
   });
   const scenery = new Scenery(bakuTrack, game.walls, bakuWorld, game.sim.cars, {
     corners: bakuCorners,
     pitLane: bakuPitLane,
   });
   for (const layer of scenery.layers) game.addLayer(layer);
+  // the gantry over the start line shows the race's lights: green for the formation lap, then the reds
+  scenery.showLamps(() => game.race.lamps(game.sim.tick));
   const effects = new CarEffects({
     seed: 1,
     stamp: (x, y, size, colour) => {
@@ -103,7 +118,7 @@ export function runGame(
     scenery,
     bakuTrack,
     { frozen: num('t') !== null, warmMetres: num('warm') },
-    onFrame,
+    weekend.attach(game, onFrame),
   );
   return game;
 }

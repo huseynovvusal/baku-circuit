@@ -1,9 +1,13 @@
 import { formatLapTime, type LapTimes } from '@/race/LapTimer';
 import { formatSplit, hex, sectorColour, type SectorColour } from './format';
+import { MessageQueue, type RadioLine } from './radio';
 import { SECTORS, type RaceBoard } from './RaceBoard';
 
 /** Seconds a finished lap and the fastest-lap banner stay up. */
 const HOLD = 6;
+/** Seconds each radio and race-control message stays up, and the longest one may wait for its turn. */
+const MESSAGE_SECONDS = 4.5;
+const MESSAGE_DELAY = 8;
 
 /** Name tag of a car for the banner. */
 export interface Tag {
@@ -43,6 +47,9 @@ export class Popups {
   private bannerUntil = 0;
   private shown = '';
   private shownFoot = '';
+  /** team radio (engineer) and race-control messages, each in its own strip above the banner */
+  private readonly radio = new Strip('radio', 'RADİO');
+  private readonly control = new Strip('control', 'YARIŞ NƏZARƏTİ');
 
   constructor(
     parent: HTMLElement,
@@ -83,11 +90,19 @@ export class Popups {
     this.banner.append(watch, title, this.bannerBar, this.bannerTag, this.bannerTime);
     const column = document.createElement('div');
     column.className = 'left-col';
-    column.append(this.banner, this.box);
+    column.append(this.control.el, this.radio.el, this.banner, this.box);
     parent.append(column);
   }
 
+  /** Queue lines to show, said at simulation time `time`. */
+  say(lines: readonly RadioLine[], time: number): void {
+    for (const line of lines)
+      (line.from === 'engineer' ? this.radio : this.control).push(line, time);
+  }
+
   update(t: LapTimes, board: RaceBoard, time: number): void {
+    this.radio.update(time);
+    this.control.update(time);
     this.followSectors(t, board, time);
     this.showBanner(board, time);
     const finished = time < this.finishedUntil;
@@ -97,16 +112,19 @@ export class Popups {
       : t.current === null
         ? 'START' // before the first crossing of the line: short, so the lap number keeps its room
         : formatLapTime(t.current).slice(0, -2);
-    const key = `${lapNo}|${running}|${String(finished)}|${this.colours.join()}`;
+    const deleted = finished && t.lastDeleted;
+    const key = `${lapNo}|${running}|${String(finished)}|${String(deleted)}|${this.colours.join()}`;
     if (key !== this.shown) {
       this.shown = key;
       this.lapNo.textContent = lapNo;
       this.running.textContent = running;
-      this.running.className = finished
-        ? `lb-time ${this.colours[SECTORS] ?? ''}`
-        : t.current === null
-          ? 'lb-time out'
-          : 'lb-time';
+      this.running.className = deleted
+        ? 'lb-time deleted'
+        : finished
+          ? `lb-time ${this.colours[SECTORS] ?? ''}`
+          : t.current === null
+            ? 'lb-time out'
+            : 'lb-time';
       this.chips.forEach((c, i) => {
         const split = this.splits[i];
         c.time.textContent = split === undefined ? '' : formatSplit(split);
@@ -170,5 +188,33 @@ export class Popups {
       this.bannerUntil = 0;
       this.banner.classList.remove('on');
     }
+  }
+}
+
+/** One message strip: a coloured label and the text, shown while its queue has something on. */
+class Strip {
+  readonly el = document.createElement('div');
+  private readonly text = document.createElement('span');
+  private readonly queue = new MessageQueue<RadioLine>(MESSAGE_SECONDS, MESSAGE_DELAY);
+  private shown: RadioLine | null = null;
+
+  constructor(kind: string, label: string) {
+    this.el.className = `msg ${kind}`;
+    const tag = document.createElement('b');
+    tag.textContent = label;
+    this.text.className = 'msg-text';
+    this.el.append(tag, this.text);
+  }
+
+  push(line: RadioLine, time: number): void {
+    this.queue.push(line, time);
+  }
+
+  update(time: number): void {
+    const line = this.queue.at(time);
+    if (line === this.shown) return;
+    this.shown = line;
+    if (line) this.text.textContent = line.text;
+    this.el.classList.toggle('on', line !== null);
   }
 }

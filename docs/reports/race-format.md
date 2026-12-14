@@ -397,3 +397,24 @@ Fetched through web search summaries (fia.com and formula1.com are blocked in th
     https://www.formula1.com/en/latest/article/fia-clarifies-new-virtual-safety-car-procedures.3kAXqSlWzpv5DRXo8eW8Nf
 21. Formula 1, "Fastest lap point to be scrapped in 2025",
     https://www.formula1.com/en/latest/article/fastest-lap-point-to-be-scrapped-in-2025-after-latest-fia-world-motor-sport.4pUjDzWnGRN7KVWENLc1BY
+
+## Phase 2B: formation lap, track limits, sector colours, radio (2026-12-14)
+
+| Item | Where | What it does |
+|---|---|---|
+| Formation lap | `RaceControl` (`formation: true`), `ai/FormationDriver.ts` | Phase `formation` before `grid`/`lights`. Cars held 1 s, green lights 5 s, one lap in grid order at `FORMATION_SPEED` 65 m/s (`RaceControl.limit`: no throttle above the cap, none within 9 m of the car ahead in grid order), single file on the centre line, back into the own box (target = box centre from `slotCentre`, `formationRemaining`). Parked = within 1 m and < 0.3 m/s. When all are parked (or 90 s after the first) `gridReady`; the red lights are `StartLights.startingAt(tick)` (same seed, same hold). Distances go back one lap, boxes re-baselined for the jump-start check. Player: keyboard plus the same cap; auto-park takes over 60 m before the box. |
+| Gantry | `Scenery` `GantryLayer`, `startGantryGreen` | The gantry prop now shows the race's lamps (green, then 0 to 5 red). Broadcast lights turn green; "FORMASİYA DÖVRƏSİ" banner and flag. |
+| Track limits | `race/TrackLimits.ts`, `RaceControl` | Marked corners = the painted run-off corners (T1, T3, T15, T16; elsewhere a barrier stands 0.6 m off the asphalt). Off = car centre more than 1.0 m beyond the outer edge of the white line. One offence per corner per lap; the lap time is deleted (`deleted` in `CarRecord`, `LapTimer.deleteLap`, `RaceBoard.deleteLap`); offences 1 to 3 warnings, the 4th 5 s, then 5 s every second offence (6th, 8th). |
+| Fastest lap | `RaceControl` `fastestLap` event | Deleted laps never count. |
+| Sector colours | `RaceBoard.sectorColours`, `TimingTower`, `SessionInfo` | Three mini-sector bars per tower row and the player's S1-S3 in the session box: purple session best, green personal best, yellow otherwise. Hidden on the formation lap. |
+| Radio v1 | `ui/radio.ts`, `Popups` | Rule-based lines from race events: race-control strip (formation, grid ready, lap deleted) and the engineer's radio for the player (formation, warnings, penalty, fastest lap, flag). `MessageQueue` timed in sim seconds. |
+| Rolling start | `Game` | Without a start sequence (`at` not 0, or `lights=0`) cars start at 0.9 x the lowest profile speed over the next 150 m (`rollingSpeed`); laps and sectors are timed from the moved line, so the lap box runs at once. |
+
+URLs: `?formation=1` (grid at 0, lights on), `&ff=1` (8x) or `&ff=<n>` speeds up the formation lap in the live
+game; `?demo=1&wide=1` test driver that runs wide at the marked corners. Probe:
+`CARS=20 npx vitest run --config tools/ai/vitest.config.ts tools/ai/formation.test.ts` (20 cars: no contact,
+boxes within 0.3 m, red lights at ~200 s; 10 cars ~185 s). `raceRun` has a `rolling` option.
+
+Open: the formation lap takes ~3 min at Baku (pole car ~160 s, the grid fills ~2.5 s per car); no weaving
+or practice starts; a player who overtakes on the formation lap is only throttled, not penalised; the frozen
+screenshot mode still shows empty sector chips in the lap box (Popups sees only the last frame).

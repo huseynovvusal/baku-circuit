@@ -1,5 +1,7 @@
+import { FormationDriver } from '@/ai/FormationDriver';
 import { RaceDriver, type DriverStyle } from '@/ai/RaceDriver';
-import { SpeedProfile } from '@/ai/SpeedProfile';
+import { rollingSpeed, SpeedProfile } from '@/ai/SpeedProfile';
+import { WideDriver } from '@/ai/WideDriver';
 import { FixedLoop } from '@/core/FixedLoop';
 import { KerbMap } from '@/audio/surfaces';
 import { mulberry32 } from '@/core/rng';
@@ -21,11 +23,13 @@ import { GameView } from '@/render/GameView';
 import { GroundRenderer } from '@/render/GroundRenderer';
 import { Scene, type SceneLayer } from '@/render/Scene';
 import { LapTimer } from '@/race/LapTimer';
-import { RaceControl, type RaceEvent } from '@/race/RaceControl';
+import { FORMATION_SPEED, RaceControl, type RaceEvent } from '@/race/RaceControl';
 import { FULL_RACE_LAPS } from '@/race/raceDistance';
 import { RaceOrder } from '@/race/RaceOrder';
+import { raceGridOrder } from '@/race/Session';
 import { slotCentre, startGrid, type GridSlot } from '@/race/StartGrid';
 import { StartLights } from '@/race/StartLights';
+import { TrackLimits } from '@/race/TrackLimits';
 import type { Car } from '@/sim/Car';
 import { FORMULA_SPEC } from '@/sim/CarSpec';
 import { SIM_DT, Simulation } from '@/sim/Simulation';
@@ -36,6 +40,7 @@ import { GroundPlan } from '@/world/GroundPlan';
 import type { Track } from '@/world/track';
 import { TrackWalls } from '@/world/TrackWalls';
 import type { WorldFile } from '@/world/types';
+import type { GameRules } from './GameRules';
 
 export interface GameOptions {
   /** the autopilot drives instead of the keyboard */
@@ -54,6 +59,16 @@ export interface GameOptions {
   readonly startSeed: number | null;
   /** race distance in laps; the full Grand Prix when left out */
   readonly laps?: number;
+  /** a formation lap before the start lights (needs `startSeed`) */
+  readonly formation?: boolean;
+  /** the formation lap runs this many times faster than real time (live game only); 1 = real time */
+  readonly fastForward?: number;
+  /** test driver for track limits: the autopilot runs wide at every marked corner (with `demo`) */
+  readonly wide?: boolean;
+  /** race grid: seats (car id = livery index) pole first; left out: the standard grid, player 5th */
+  readonly grid?: readonly number[];
+  /** session rules stepped with the simulation (practice, qualifying) */
+  readonly rules?: GameRules;
 }
 
 /**
@@ -64,6 +79,12 @@ const HELD: Readonly<CarInput> = { steer: 0, throttle: 0, brake: 0 };
 
 /** Where the player lines up among the opponents, counted from the front (0 = pole). */
 const PLAYER_GRID_PLACE = 4;
+/** Without a grid start the cars start rolling at this share of the speed profile. */
+const ROLLING_SHARE = 0.9;
+/** On the formation lap the auto-park takes the player's car this far before its box, metres. */
+const PARK_ASSIST = 60;
+/** Most simulation steps per frame while the formation lap is fast-forwarded. */
+const FAST_STEPS = 120;
 
 /** A car in the race with the colours it wears. */
 export interface Entry {
@@ -105,8 +126,8 @@ export class Game {
   private readonly events: SimEvent[] = [];
   private readonly loop = new FixedLoop(SIM_DT);
   private readonly hud: Hud;
-  /** the start sequence; read `startLights.stateAt(sim.tick)` / `eventsIn(from, to)` for sound */
-  readonly startLights: StartLights | null;
+  /** formation-lap drivers, one per car in `sim.cars` order; null without a formation lap */
+  private readonly formation: FormationDriver[] | null;
   /** the race rules (phases, laps, flag, penalties, results), stepped with the simulation */
   readonly race: RaceControl;
   /** what race control announced during the latest advance(), for the graphics and the sound */
@@ -120,6 +141,7 @@ export class Game {
   private readonly player: Car;
   private readonly timer: LapTimer;
   private readonly order: RaceOrder;
+  private readonly lineAt: number;
   /** the player as drawn this frame (between two simulation steps), for the camera */
   private readonly playerView = {
     x: 0,
@@ -157,28 +179,56 @@ export class Game {
     const place = Math.min(PLAYER_GRID_PLACE, options.opponents);
     const mine = grid[place] ?? { back: 0, offset: 0 };
     const profile = new SpeedProfile(track, FORMULA_SPEC);
+    const limits = TrackLimits.forTrack(track);
+    this.lineAt = options.startAt;
+    /** grid place of each car, in sim.cars order */
+    const places: number[] = [place];
     // every car stands in its painted grid box; startAt moves the whole grid along the lap (0 = the real grid)
     const boxAt = (slot: GridSlot): number =>
       options.startAt + slotCentre(slot, FORMULA_SPEC.length);
-    this.player = this.addCar(0, boxAt(mine), mine.offset);
-    this.drivers.push(
-      options.demo
-        ? new RaceDriver(track, profile, this.sim.cars, { pace: 1, line: 0 }, SIM_DT)
-        : new KeyboardDriver(window),
-    );
-    grid.forEach((slot, i) => {
-      if (i === place) return;
-      // liveries 1, 2, ... in grid order, skipping the player's place: every car wears its own paint
-      this.addCar(i < place ? i + 1 : i, boxAt(slot), slot.offset);
-      this.drivers.push(new RaceDriver(track, profile, this.sim.cars, styleOf(i), SIM_DT));
-    });
+    if (options.grid) {
+      // the grid from qualifying: seat s keeps livery s, driver s and car id s, in the box it qualified for
+      const order = raceGridOrder(options.grid, grid.length);
+      places.length = 0;
+      let player: Car | null = null;
+      for (let seat = 0; seat < grid.length; seat++) {
+        const p = order.indexOf(seat);
+        const slot = grid[p] ?? mine;
+        const car = this.addCar(seat, boxAt(slot), slot.offset);
+        places.push(p);
+        if (seat === 0) {
+          player = car;
+          this.drivers.push(this.playerDriver(profile, limits));
+        } else {
+          // the style of the seat's place on the standard grid: a driver races the same way from anywhere
+          const style = styleOf(seat <= place ? seat - 1 : seat);
+          this.drivers.push(new RaceDriver(track, profile, this.sim.cars, style, SIM_DT));
+        }
+      }
+      if (!player) throw new Error('The grid has no player');
+      this.player = player;
+    } else {
+      this.player = this.addCar(0, boxAt(mine), mine.offset);
+      this.drivers.push(this.playerDriver(profile, limits));
+      grid.forEach((slot, i) => {
+        if (i === place) return;
+        // liveries 1, 2, ... in grid order, skipping the player's place: every car wears its own paint
+        this.addCar(i < place ? i + 1 : i, boxAt(slot), slot.offset);
+        this.drivers.push(new RaceDriver(track, profile, this.sim.cars, styleOf(i), SIM_DT));
+        places.push(i);
+      });
+    }
+    const startLights =
+      options.startSeed === null ? null : new StartLights(options.startSeed, SIM_DT);
+    // without a start sequence the race is on at once: the cars start rolling, not from a standstill
+    if (!startLights)
+      for (const car of this.sim.cars)
+        rollAt(car, ROLLING_SHARE * rollingSpeed(profile, car.lapDistance));
     this.order = new RaceOrder(track.length);
     this.order.update(this.sim.cars);
     this.scene.add(this.cars);
     // three equal sectors until the official timing lines are placed
     this.timer = new LapTimer(track.length, [track.length / 3, (2 * track.length) / 3]);
-    this.startLights =
-      options.startSeed === null ? null : new StartLights(options.startSeed, SIM_DT);
     // the line moves with the grid (startAt), so a race from anywhere is still whole laps
     this.race = new RaceControl(
       {
@@ -186,20 +236,59 @@ export class Game {
         trackLength: track.length,
         lineAt: options.startAt,
         dt: SIM_DT,
-        lights: this.startLights,
+        lights: startLights,
+        formation: options.formation === true && startLights !== null,
+        limits,
       },
       this.sim.cars,
       this.sim.tick,
     );
+    this.formation = this.race.forming ? this.formationDrivers(profile, grid, places) : null;
     this.hud = new Hud(
       overlay,
       options.demo ? 'demo' : 'ox düymələri və ya WASD · boşluq: əyləc',
       track,
       this.entries,
       this.player.id,
-      this.startLights,
+      options.startAt,
       this.race,
     );
+  }
+
+  /** The red lights as scheduled now (null during a formation lap and without a start sequence), for sound. */
+  get startLights(): StartLights | null {
+    return this.race.lights;
+  }
+
+  /** The player's driver: the keyboard, or the autopilot in demo mode. */
+  private playerDriver(profile: SpeedProfile, limits: TrackLimits): Driver {
+    const o = this.options;
+    if (!o.demo) return new KeyboardDriver(window);
+    return o.wide
+      ? new WideDriver(this.track, profile, limits.zones, FORMULA_SPEC)
+      : new RaceDriver(this.track, profile, this.sim.cars, { pace: 1, line: 0 }, SIM_DT);
+  }
+
+  /** One formation driver per car: it follows the car one grid place ahead and parks in its own box. */
+  private formationDrivers(
+    profile: SpeedProfile,
+    grid: readonly GridSlot[],
+    places: readonly number[],
+  ): FormationDriver[] {
+    const byPlace = new Map<number, Car>();
+    this.sim.cars.forEach((car, i) => byPlace.set(places[i] ?? i, car));
+    const remaining = (car: Car): number | null => this.race.formationRemaining(car.id);
+    return this.sim.cars.map((car, i) => {
+      const p = places[i] ?? i;
+      return new FormationDriver(
+        this.track,
+        profile,
+        byPlace.get(p - 1) ?? null,
+        { offset: grid[p]?.offset ?? 0, remaining },
+        FORMATION_SPEED,
+        car.spec,
+      );
+    });
   }
 
   /** Add scenery (buildings, props) to the sorted scene. */
@@ -228,10 +317,13 @@ export class Game {
       });
       return;
     }
+    const ff = Math.max(1, this.options.fastForward ?? 1);
     const frame = (now: number): void => {
       const elapsed = this.last === 0 ? 0 : Math.min(0.1, (now - this.last) / 1000);
       this.last = now;
-      this.advance(this.loop.advance(elapsed), elapsed, this.loop.alpha);
+      if (ff > 1 && this.race.forming && !this.race.holding(this.sim.tick))
+        this.advance(Math.min(FAST_STEPS, Math.round((elapsed * ff) / SIM_DT)), elapsed, 1);
+      else this.advance(this.loop.advance(elapsed), elapsed, this.loop.alpha);
       const t0 = performance.now();
       this.render();
       this.measure(performance.now() - t0);
@@ -258,19 +350,35 @@ export class Game {
   private advance(steps: number, dt: number, alpha: number): void {
     this.events.length = 0;
     this.raceEvents.length = 0;
+    const rules = this.options.rules;
+    // a session's time skip runs extra steps in this frame
+    steps += rules?.extraSteps() ?? 0;
     for (let s = 0; s < steps; s++) {
       this.cars.capture();
       // before lights out the computer cars stand still; the player can jump the start (and is penalised)
       const held = this.race.holding(this.sim.tick);
+      const forming = this.formation !== null && this.race.forming && !held;
       this.sim.cars.forEach((car, i) => {
-        const input = this.drivers[i]?.control(car);
+        const drive = (): CarInput | undefined => this.drivers[i]?.control(car);
+        const input = forming
+          ? this.formationInput(car, i)
+          : rules
+            ? rules.input(car, this.sim.tick, drive)
+            : drive();
         if (!input) return;
         const free = car === this.player && !this.options.demo;
         this.inputs[i] = !held ? input : free ? { ...input, brake: 0 } : HELD;
       });
       for (const e of this.sim.step(this.inputs)) this.events.push(e);
-      for (const e of this.race.step(this.sim.cars, this.sim.tick)) this.raceEvents.push(e);
-      this.timer.update(this.player.lapDistance, this.sim.time);
+      const stepEvents = this.race.step(this.sim.cars, this.sim.tick);
+      for (const e of stepEvents) {
+        this.raceEvents.push(e);
+        if (e.type === 'trackLimits' && e.carId === this.player.id) this.timer.deleteLap();
+      }
+      rules?.afterStep(this.sim.cars, this.sim.tick, stepEvents);
+      // the formation lap is not timed; laps are timed from the race's line
+      if (!this.race.forming)
+        this.timer.update(this.track.wrap(this.player.lapDistance - this.lineAt), this.sim.time);
       this.order.update(this.sim.cars);
     }
     this.hud.observe(this.sim.cars, this.sim.time, this.events, this.raceEvents);
@@ -278,10 +386,24 @@ export class Game {
     this.cars.blend(alpha);
     const photo = this.options.photo;
     if (photo) this.cam.lookAt(photo.x, photo.y, photo.angle);
-    else this.cam.follow(this.viewOfPlayer(), this.track, dt);
+    else this.cam.follow(this.viewOfPlayer(), this.track, dt, rules?.takeSnap() ?? false);
     const p = this.player;
     this.cam.setKerb(photo ? 0 : this.kerbs.amount(p.lapDistance, p.trackOffset), p.speed);
     this.effects?.update(this.sim.cars, this.inputs, this.events, dt);
+  }
+
+  /**
+   * What a car does on the formation lap: the formation driver for the computer cars (and the demo), the
+   * keyboard for the player until the auto-park takes over near the box; race control's cap on top.
+   */
+  private formationInput(car: Car, i: number): CarInput | undefined {
+    const formation = this.formation?.[i];
+    if (!formation) return undefined;
+    const keyboard = car === this.player && !this.options.demo;
+    const remaining = this.race.formationRemaining(car.id) ?? 0;
+    const input =
+      keyboard && remaining > PARK_ASSIST ? this.drivers[i]?.control(car) : formation.control(car);
+    return input ? this.race.limit(car, input) : undefined;
   }
 
   private viewOfPlayer(): CameraSubject {
@@ -331,4 +453,11 @@ export class Game {
     this.effects?.draw(v.ctx, this.cam);
     this.hud.update(this.player, this.timer.times, this.sim.time, this.sim.tick);
   }
+}
+
+/** Set a car rolling straight ahead at `speed` m/s (a race that starts on the move). */
+function rollAt(car: Car, speed: number): void {
+  car.vx = Math.cos(car.heading) * speed;
+  car.vy = Math.sin(car.heading) * speed;
+  car.forwardSpeed = speed;
 }

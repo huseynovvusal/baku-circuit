@@ -4,7 +4,6 @@ import { DRIVERS, driverFor, type DriverInfo } from '@/race/drivers';
 import type { LapTimes } from '@/race/LapTimer';
 import type { ResultRow } from '@/race/classification';
 import type { RaceControl, RaceEvent } from '@/race/RaceControl';
-import type { StartLights } from '@/race/StartLights';
 import type { Car } from '@/sim/Car';
 import { SIM_DT } from '@/sim/Simulation';
 import type { SimEvent } from '@/sim/types';
@@ -12,6 +11,8 @@ import type { Pt } from '@/world/types';
 import { compoundLetter, hex, teamColour } from './format';
 import { Minimap } from './Minimap';
 import { Popups, type Tag } from './Popups';
+import { radioLines, type RadioContext } from './radio';
+import './raceRules.css';
 import { RaceResult } from './RaceResult';
 import { RaceBoard } from './RaceBoard';
 import { SessionInfo, type FlagState } from './SessionInfo';
@@ -48,7 +49,9 @@ export class Hud {
   private readonly root = document.createElement('div');
   /** frames drawn; from the second one the graphics animate (a frozen screenshot shows them at rest) */
   private frames = 0;
-  private readonly board: RaceBoard;
+  /** live timing; started afresh when the formation lap is over, so that lap never counts */
+  private board: RaceBoard;
+  private readonly radio: RadioContext;
   private readonly tower: TimingTower;
   private readonly session: SessionInfo;
   private readonly map: Minimap;
@@ -66,10 +69,11 @@ export class Hud {
   constructor(
     parent: HTMLElement,
     hint: string,
-    track: { readonly points: readonly Pt[]; readonly length: number },
+    private readonly track: { readonly points: readonly Pt[]; readonly length: number },
     entries: readonly HudEntry[],
     private readonly playerId: number,
-    private readonly start: StartLights | null,
+    /** lap metre of the race's start/finish line */
+    private readonly lineAt: number,
     private readonly race: RaceControl | null = null,
   ) {
     this.totalLaps = race?.laps ?? RACE_LAPS;
@@ -102,7 +106,8 @@ export class Hud {
       if (car.id === playerId)
         plate = { first: driver.first, last: driver.last, number: driver.number, team };
     });
-    this.board = new RaceBoard(track.length);
+    this.board = new RaceBoard(track.length, lineAt);
+    this.radio = { playerId, code: (id) => tags.get(id)?.code ?? '???' };
     this.tower = new TimingTower(root, towerEntries, playerId, this.totalLaps);
     const right = document.createElement('div');
     right.className = 'right-col';
@@ -129,6 +134,11 @@ export class Hud {
   ): void {
     this.cars = cars;
     this.result.observe(raceEvents, time);
+    for (const e of raceEvents) {
+      if (e.type === 'gridReady') this.board = new RaceBoard(this.track.length, this.lineAt);
+      if (e.type === 'trackLimits') this.board.deleteLap(e.carId);
+      this.popups.say(radioLines(e, this.radio), time);
+    }
     const results = this.race?.results;
     if (results) this.result.showResults(results);
     this.board.observe(cars, time);
@@ -143,7 +153,9 @@ export class Hud {
   /** Draw the graphics for this frame. `time` and `tick` are the simulation's. */
   update(player: Car, times: LapTimes, time: number, tick: number): void {
     if (++this.frames === 2) this.root.classList.add('live');
-    const holding = this.start?.holding(tick) ?? false;
+    const race = this.race;
+    const holding = race?.holding(tick) ?? false;
+    const forming = race?.forming ?? false;
     if (time - this.towerAt >= TOWER_EVERY || time < this.towerAt) {
       this.towerAt = time;
       const phase = this.race?.phase;
@@ -156,27 +168,37 @@ export class Hud {
         this.board.fastestId,
         time,
         final,
+        // the formation lap is not timed
+        forming ? undefined : (id) => this.board.sectorColours(id),
       );
       const flag: FlagState =
         phase === 'finishing' || phase === 'classified'
           ? 'chequered'
-          : holding
-            ? 'start'
-            : time < this.yellowUntil
-              ? 'yellow'
-              : 'green';
+          : forming
+            ? 'formation'
+            : holding
+              ? 'start'
+              : time < this.yellowUntil
+                ? 'yellow'
+                : 'green';
       const lap = this.race?.leaderLap ?? this.board.leaderLap();
-      this.session.update(lap, this.totalLaps, flag);
+      this.session.update(
+        lap,
+        this.totalLaps,
+        flag,
+        forming ? undefined : this.board.sectorColours(this.playerId),
+      );
     }
     const leader = this.standings[0]?.id ?? null;
     this.map.update(this.cars, leader, this.playerId);
     const me = this.standings.find((s) => s.id === this.playerId);
     this.telemetry.update(player, me?.position ?? 1, this.standings.length, time);
     this.popups.update(times, this.board, time);
-    const start = this.start;
-    if (start) {
-      const sinceOut = holding ? null : (tick - start.lightsOutTick) * SIM_DT;
-      this.lights.update(start.litAt(tick), sinceOut);
+    // the gantry: green for the formation lap, then the red lights (there is none without a start sequence)
+    const start = race?.lights ?? null;
+    if (race && (start || forming)) {
+      const sinceOut = start && !holding ? (tick - start.lightsOutTick) * SIM_DT : null;
+      this.lights.update(race.lamps(tick), sinceOut, forming);
     } else this.lights.update(null, null);
   }
 }

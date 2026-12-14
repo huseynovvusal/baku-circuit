@@ -1,0 +1,304 @@
+/*
+ * Practice and qualifying graphics (SessionHud, SessionTower) and the session menu (SessionMenu). Same
+ * world-feed look as style.css: near-black panels, white Saira, purple / green / red for times and cuts.
+ */
+
+/* a timed session hides the race tower, the race's lap box and the race place on the plate */
+#race-hud.ss-timed .tower:not(.ss-tower),
+#race-hud.ss-timed .session:not(.ss-session),
+#race-hud.ss-timed .left-col {
+  display: none;
+}
+#race-hud.ss-timed .tm-plate .place {
+  visibility: hidden;
+}
+
+#race-hud .ss-tower .row {
+  grid-template-columns: 1.65em 0.2em 1fr auto 2.1em;
+}
+#race-hud .ss-tower .row.p1 .gap,
+#race-hud .ss-tower .row.elim .gap {
+  font-size: 0.92em;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: inherit;
+}
+#race-hud .ss-tower .row.me.p1 .gap {
+  color: #1c1c24;
+}
+#race-hud .ss-tower .row .ss-status {
+  justify-self: end;
+  font-size: 0.62em;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--dim);
+}
+#race-hud .ss-tower .row.flying .ss-status::before {
+  content: '';
+  display: inline-block;
+  width: 0.55em;
+  height: 0.55em;
+  border-radius: 50%;
+  background: var(--green);
+}
+/* the drop zone: red places, a red line above the first car in it */
+#race-hud .ss-tower .row.drop .pos {
+  color: var(--red);
+}
+#race-hud .ss-tower .row.drop-first {
+  box-shadow:
+    inset 0 2px 0 var(--red),
+    inset 0 -1px 0 var(--line);
+}
+#race-hud .ss-tower .row.elim {
+  color: #6f6f7a;
+}
+#race-hud .ss-tower .row.elim .stripe {
+  opacity: 0.4;
+}
+
+#race-hud .flag.start.ss-break::before,
+#race-hud .ss-session .flag.start::before {
+  background: var(--yellow);
+}
+
+/* lap and session notices, top centre */
+#race-hud .ss-notice {
+  position: absolute;
+  left: 50%;
+  top: 6.5em;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  height: 2.2em;
+  padding: 0 1em 0 0;
+  background: #000;
+  border-radius: 0.25em;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+#race-hud .ss-notice::before {
+  content: '';
+  align-self: stretch;
+  width: 2.2em;
+  background: #fff;
+}
+#race-hud .ss-notice.on {
+  opacity: 1;
+}
+#race-hud .ss-notice.purple::before {
+  background: var(--purple);
+}
+#race-hud .ss-notice.pb::before,
+#race-hud .ss-notice.green::before {
+  background: var(--green);
+}
+#race-hud .ss-notice.deleted::before {
+  background: var(--red);
+}
+#race-hud .ss-notice.chequered::before {
+  background: repeating-conic-gradient(#fff 0 25%, #111 0 50%) 0 0 / 0.55em 0.55em;
+}
+
+/* time skip, bottom centre */
+#race-hud .ss-skip {
+  position: absolute;
+  left: 50%;
+  bottom: var(--gap);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  pointer-events: auto;
+  filter: drop-shadow(0 0.2em 0.5em rgba(0, 0, 0, 0.35));
+}
+#race-hud .ss-skip.over {
+  display: none;
+}
+#race-hud .ss-skip .ss-bar {
+  display: none;
+  width: 12em;
+  height: 0.45em;
+  background: var(--panel);
+  border-radius: 0.2em;
+  overflow: hidden;
+}
+#race-hud .ss-skip .ss-bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--purple);
+}
+#race-hud .ss-skip.run .ss-bar {
+  display: block;
+}
+#race-hud .ss-skip > span:last-child {
+  font-size: 0.68em;
+  letter-spacing: 0.14em;
+  color: #d8d8de;
+  text-shadow: 0 1px 2px #000;
+}
+#race-hud button,
+.ss-menu button {
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #fff;
+  background: #000;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 0.25em;
+  padding: 0.45em 1em;
+  cursor: pointer;
+  pointer-events: auto;
+}
+#race-hud button:hover,
+.ss-menu button:hover {
+  border-color: #fff;
+}
+#race-hud .ss-skip button {
+  font-size: 0.8em;
+}
+
+/* end of a segment or of the session */
+#race-hud .ss-result {
+  width: 34em;
+  pointer-events: auto;
+}
+#race-hud .ss-row {
+  grid-template-columns: 1.9em 0.2em 1fr 6.2em 2.2em 5.4em 4.4em;
+}
+#race-hud .ss-row .pen {
+  color: #ececf1;
+}
+#race-hud .ss-row.me {
+  background: rgba(255, 255, 255, 0.12);
+}
+#race-hud .ss-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6em;
+  padding: 0.6em 0.9em;
+  background: var(--panel-2);
+}
+#race-hud .ss-actions button:first-child {
+  background: #fff;
+  color: #000;
+}
+
+/* the session menu */
+.ss-menu {
+  --panel: rgba(10, 10, 15, 0.92);
+  --panel-2: rgba(28, 28, 36, 0.95);
+  --line: rgba(255, 255, 255, 0.08);
+  --dim: #9c9ca8;
+  --flag-az: linear-gradient(180deg, #00b5e2 0 33.3%, #ef3340 33.3% 66.6%, #509e2f 66.6%);
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at center, rgba(8, 8, 12, 0.35), rgba(8, 8, 12, 0.8));
+  font-family: 'Saira', 'Arial Narrow', Arial, sans-serif;
+  font-weight: 600;
+  font-size: clamp(12px, 1.8vh, 19px);
+  color: #fff;
+  z-index: 20;
+  -webkit-font-smoothing: antialiased;
+}
+.ss-menu .ss-card {
+  width: 30em;
+  border-radius: 0.3em;
+  overflow: hidden;
+  box-shadow: 0 0.5em 2em rgba(0, 0, 0, 0.6);
+}
+.ss-menu .ss-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  height: 2.8em;
+  padding: 0 1em;
+  background: #000;
+  font-size: 1.1em;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+}
+.ss-menu .ss-brand .mark {
+  width: 1.6em;
+  height: 1em;
+  background: var(--flag-az);
+  transform: skewX(-20deg);
+  border-radius: 0.1em;
+}
+.ss-menu .ss-brand small {
+  margin-left: auto;
+  font-size: 0.55em;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--dim);
+}
+.ss-menu .ss-body {
+  background: var(--panel);
+  padding: 0.4em 1em 0.9em;
+}
+.ss-menu .ss-group {
+  padding: 0.6em 0 0.2em;
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+.ss-menu .ss-group:last-child {
+  box-shadow: none;
+}
+.ss-menu .ss-label {
+  font-size: 0.62em;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--dim);
+  margin-bottom: 0.45em;
+}
+.ss-menu .ss-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em;
+  padding-bottom: 0.5em;
+}
+.ss-menu .ss-options button {
+  flex: 1 1 0;
+  font-size: 0.78em;
+  padding: 0.55em 0.6em;
+  background: var(--panel-2);
+  white-space: nowrap;
+}
+.ss-menu .ss-options button.on {
+  background: #fff;
+  color: #000;
+  border-color: #fff;
+}
+.ss-menu .ss-options button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.ss-menu .ss-go {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.8em;
+  padding: 0.7em 1em;
+  background: var(--panel-2);
+}
+.ss-menu .ss-go span {
+  font-size: 0.62em;
+  letter-spacing: 0.14em;
+  color: var(--dim);
+}
+.ss-menu .ss-go button {
+  background: #d81e28;
+  border-color: #d81e28;
+  font-size: 0.95em;
+  padding: 0.5em 1.6em;
+}
+.ss-menu .ss-go button:hover {
+  border-color: #fff;
+}

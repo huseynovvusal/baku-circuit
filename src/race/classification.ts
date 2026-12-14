@@ -28,6 +28,8 @@ export interface CarRecord {
   readonly status: CarStatus;
   /** lap distance covered in the race, metres; orders cars that stopped on the same lap */
   readonly progress: number;
+  /** laps whose times were deleted for track limits (1-based): they never count as the best lap */
+  readonly deleted?: readonly number[];
 }
 
 export type Gap =
@@ -52,15 +54,20 @@ export interface ResultRow {
   readonly bestLap: number | null;
 }
 
-/** Fastest lap from the line times; the first lap starts at race time 0. */
-export function bestLap(lineTimes: readonly number[]): number | null {
+/** Lap times from the line times; the first lap starts at race time 0. */
+export function lapTimes(lineTimes: readonly number[]): number[] {
+  return lineTimes.map((t, i) => t - (lineTimes[i - 1] ?? 0));
+}
+
+/** Fastest lap from the line times, leaving out deleted laps (1-based). */
+export function bestLap(
+  lineTimes: readonly number[],
+  deleted: readonly number[] = [],
+): number | null {
   let best: number | null = null;
-  let prev = 0;
-  for (const t of lineTimes) {
-    const lap = t - prev;
-    if (best === null || lap < best) best = lap;
-    prev = t;
-  }
+  lapTimes(lineTimes).forEach((lap, i) => {
+    if (!deleted.includes(i + 1) && (best === null || lap < best)) best = lap;
+  });
   return best;
 }
 
@@ -110,7 +117,7 @@ export function classify(records: readonly CarRecord[]): ResultRow[] {
       status: r.status,
       classified,
       points: classified ? (POINTS[i] ?? 0) : 0,
-      bestLap: bestLap(r.lineTimes.slice(0, r.laps)),
+      bestLap: bestLap(r.lineTimes.slice(0, r.laps), r.deleted),
     };
   });
 }

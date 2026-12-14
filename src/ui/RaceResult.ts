@@ -56,7 +56,12 @@ export class RaceResult {
   observe(events: readonly RaceEvent[], time: number): void {
     for (const e of events) {
       if (e.type === 'penalty') {
-        const why = e.reason === 'jumpStart' ? 'ERKƏN START' : 'STÜARDLAR';
+        const why =
+          e.reason === 'jumpStart'
+            ? 'ERKƏN START'
+            : e.reason === 'trackLimits'
+              ? 'TREK LİMİTİ'
+              : 'STÜARDLAR';
         this.show(
           `${this.code(e.carId)} · ${String(e.seconds)} SAN. CƏRİMƏ · ${why}`,
           'penalty',

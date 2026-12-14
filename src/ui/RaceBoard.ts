@@ -1,3 +1,5 @@
+import { sectorColour, type SectorColour } from './format';
+
 /** Timing lines per lap: the gaps are measured at each (about every 50 m in Baku). Divisible by SECTORS. */
 const GATES_PER_LAP = 120;
 /** Lap timing uses three equal sectors until the official sector lines are placed. */
@@ -25,7 +27,13 @@ interface Timing {
   lastLap: number | null;
   bestLap: number | null;
   readonly bestSectors: (number | null)[];
+  /** colour of the latest time in each sector; null before the first */
+  readonly colours: (SectorColour | null)[];
+  /** the lap being driven was deleted (track limits): its time never counts as a best */
+  deleted: boolean;
 }
+
+const NO_COLOURS: readonly (SectorColour | null)[] = Array.from({ length: SECTORS }, () => null);
 
 /** One line of the timing tower. */
 export interface Standing {
@@ -58,8 +66,23 @@ export class RaceBoard {
   fastestId: number | null = null;
   fastestSerial = 0;
 
-  constructor(private readonly trackLength: number) {
+  constructor(
+    private readonly trackLength: number,
+    /** lap metre of the start/finish line the laps are timed from (the race's line) */
+    private readonly lineAt = 0,
+  ) {
     this.gateLength = trackLength / GATES_PER_LAP;
+  }
+
+  /** The lap a car is driving no longer counts (track limits). */
+  deleteLap(id: number): void {
+    const t = this.cars.get(id);
+    if (t) t.deleted = true;
+  }
+
+  /** Colour of each car's latest time in every sector: purple, green, yellow; null before the first. */
+  sectorColours(id: number): readonly (SectorColour | null)[] {
+    return this.cars.get(id)?.colours ?? NO_COLOURS;
   }
 
   /** Feed every car's lap distance, at least several times per second. */
@@ -73,7 +96,7 @@ export class RaceBoard {
       if (!t) {
         // a new car is placed within half a lap of the first car, so a grid across the line stays in order
         reference ??= this.cars.values().next().value?.progress ?? car.lapDistance;
-        let p = car.lapDistance;
+        let p = car.lapDistance - this.lineAt;
         while (p - reference > half) p -= this.trackLength;
         while (p - reference < -half) p += this.trackLength;
         this.cars.set(car.id, {
@@ -87,6 +110,8 @@ export class RaceBoard {
           lastLap: null,
           bestLap: null,
           bestSectors: Array.from({ length: SECTORS }, () => null),
+          colours: Array.from({ length: SECTORS }, () => null),
+          deleted: false,
         });
         // the car already stands past the timing lines behind it: a car further back that crosses one of
         // them later is that much behind, not the first there (which made mid-field gaps read +0.000)
@@ -121,13 +146,22 @@ export class RaceBoard {
       const split = at - t.sectorStart;
       const best = t.bestSectors[sector];
       if (best === null || best === undefined || split < best) t.bestSectors[sector] = split;
+      const own = t.bestSectors[sector] ?? split;
+      const field = Math.min(own, this.fieldBestSector(sector, id) ?? own);
+      t.colours[sector] = sectorColour(split, own, field);
     }
     t.sectorStart = at;
     if (gate % GATES_PER_LAP !== 0) return;
     t.crossings++;
+    const deleted = t.deleted;
+    t.deleted = false;
     if (t.lapStart !== null) {
       const lap = at - t.lapStart;
       t.lastLap = lap;
+      if (deleted) {
+        t.lapStart = at;
+        return;
+      }
       if (t.bestLap === null || lap < t.bestLap) t.bestLap = lap;
       if (this.fastestLap === null || lap < this.fastestLap) {
         this.fastestLap = lap;

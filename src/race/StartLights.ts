@@ -35,13 +35,27 @@ export class StartLights {
   /** seconds from the fifth light to lights out, before rounding to a tick */
   readonly hold: number;
 
-  constructor(seed: number, dt: number) {
+  /**
+   * @param base tick the sequence starts from: the first light comes on LIGHT_GAP later (0 = the start of the
+   *   simulation; after a formation lap, the tick the last car stopped in its box)
+   */
+  constructor(
+    private readonly seed: number,
+    private readonly dt: number,
+    readonly base = 0,
+  ) {
     this.hold = HOLD_MIN + mulberry32(seed)() * (HOLD_MAX - HOLD_MIN);
-    this.onTicks = Array.from({ length: START_LIGHTS }, (_, i) =>
-      Math.round(((i + 1) * LIGHT_GAP) / dt),
+    this.onTicks = Array.from(
+      { length: START_LIGHTS },
+      (_, i) => base + Math.round(((i + 1) * LIGHT_GAP) / dt),
     );
     const fifth = this.onTicks[START_LIGHTS - 1] ?? 0;
     this.lightsOutTick = fifth + Math.max(1, Math.round(this.hold / dt));
+  }
+
+  /** The same sequence (same seed, same hold) starting from another tick. */
+  startingAt(base: number): StartLights {
+    return new StartLights(this.seed, this.dt, base);
   }
 
   /** Are the cars still held on the grid before the step that starts at this tick? */

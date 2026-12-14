@@ -4,7 +4,7 @@ import { PropCatalog, type PropId } from '@/models/PropCatalog';
 import { PropLayer, type PropPlacement } from '@/render/PropLayer';
 import { BuildingRenderer, DEFAULT_SKIP_NAMES, type RevealPoint } from '@/render/buildings';
 import type { FollowCamera } from '@/render/FollowCamera';
-import type { SceneLayer } from '@/render/Scene';
+import type { SceneItem, SceneLayer } from '@/render/Scene';
 import type { Track } from '@/world/track';
 import {
   TrackDressing,
@@ -132,17 +132,80 @@ export class Scenery {
     });
     this.buildings.setReveal(cars);
     catalog.preload([...PRELOAD, ...BAKU_LANDMARKS.map((l) => l.prop)]);
+    // the start gantry is drawn by its own layer: its lights follow the race
+    const placements = this.dressing.placements;
+    this.gantry = new GantryLayer(
+      catalog,
+      placements.filter((p) => p.kind === 'startLights'),
+    );
     this.layers = [
-      new PropWarmer(catalog, this.dressing.placements),
-      new PropLayer(this.dressing.placements, (p) => catalog.get(modelFor(p))),
+      new PropWarmer(catalog, placements),
+      new PropLayer(
+        placements.filter((p) => p.kind !== 'startLights'),
+        (p) => catalog.get(modelFor(p)),
+      ),
+      this.gantry,
       new PropLayer(BAKU_LANDMARKS, (p) => catalog.get(p.prop)),
       this.buildings,
     ];
   }
 
+  private readonly gantry: GantryLayer;
+
+  /** What the start gantry shows, read every frame (red lights 0..5, green for the formation lap). */
+  showLamps(read: () => GantryLamps): void {
+    this.gantry.lamps = read;
+  }
+
   /** Points the buildings must not hide from now on (they fade when standing in front of one). */
   reveal(points: readonly RevealPoint[]): void {
     this.buildings.setReveal(points);
+  }
+}
+
+/** What the start gantry shows. */
+export interface GantryLamps {
+  readonly red: number;
+  readonly green: boolean;
+}
+
+const GANTRY_MODELS: readonly PropId[] = [
+  'startGantry0',
+  'startGantry1',
+  'startGantry2',
+  'startGantry3',
+  'startGantry4',
+  'startGantry5',
+  'startGantryGreen',
+];
+
+/** The start gantry with its lights as the race has them: one prop layer per lamp state, the right one drawn. */
+class GantryLayer implements SceneLayer {
+  lamps: () => GantryLamps = () => ({ red: 0, green: false });
+  private readonly layers = new Map<PropId, PropLayer<Placement>>();
+  private warmed = false;
+
+  constructor(
+    private readonly catalog: PropCatalog,
+    private readonly placements: readonly Placement[],
+  ) {}
+
+  collect(cam: FollowCamera, width: number, height: number, out: SceneItem[]): void {
+    if (this.placements.length === 0) return;
+    if (!this.warmed) {
+      this.warmed = true;
+      this.catalog.warm(GANTRY_MODELS, 0);
+    }
+    const { red, green } = this.lamps();
+    const id = green
+      ? 'startGantryGreen'
+      : (GANTRY_MODELS[Math.max(0, Math.min(5, red))] ?? 'startGantry0');
+    let layer = this.layers.get(id);
+    if (!layer) {
+      layer = new PropLayer(this.placements, () => this.catalog.get(id));
+      this.layers.set(id, layer);
+    }
+    layer.collect(cam, width, height, out);
   }
 }
 
