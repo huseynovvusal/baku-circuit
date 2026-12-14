@@ -35,6 +35,14 @@ export class CarFxState {
   floorSparksDue = 0;
   lastBrake = 0;
 
+  /** the exhaust: gear and throttle at the previous update, and the seconds of flame pops still to come */
+  seenGear = false;
+  gear = 0;
+  lastThrottle = 0;
+  popLeft = 0;
+  flamesDue = 0;
+  brakeDustDue = 0;
+
   /**
    * The stretch of barrier the car last hit, as a point on it and its normal (pointing onto the track).
    * While the car stays against that line it is taken to be grinding along the barrier.

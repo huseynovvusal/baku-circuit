@@ -4,6 +4,7 @@ import type { FollowCamera } from '@/render/FollowCamera';
 import type { Car } from '@/sim/Car';
 import type { CarInput, SimEvent, WallHitEvent } from '@/sim/types';
 import { CarFxState } from './CarFxState';
+import { ExhaustFx } from './ExhaustFx';
 import { FloorSparks } from './FloorSparks';
 import type { StampFn } from './MarkTrail';
 import { ParticleEmitter } from './ParticleEmitter';
@@ -32,7 +33,8 @@ const MAX_DT = 0.1;
 const MAX_MOVE = 12;
 
 /**
- * Everything cosmetic that cars cause: tyre smoke, skid marks, sparks, crash debris and camera shake.
+ * Everything cosmetic that cars cause: tyre smoke, skid marks, sparks, exhaust flames and hot air, brake
+ * dust, crash debris and camera shake.
  * It reads car state and simulation events and never writes to either, so it can be left out, run at any
  * frame rate or differ between machines without touching the race.
  *
@@ -45,6 +47,7 @@ export class CarEffects {
   private readonly states: CarFxState[] = [];
   private readonly tyreSmoke: TyreSmoke;
   private readonly floorSparks: FloorSparks;
+  private readonly exhaust: ExhaustFx;
   private readonly walls: WallEffects;
 
   constructor(options: CarEffectsOptions) {
@@ -54,6 +57,7 @@ export class CarEffects {
     this.skidMarks = new SkidMarks(options.stamp, wheels);
     this.tyreSmoke = new TyreSmoke(emitter, wheels, options.track ?? null);
     this.floorSparks = new FloorSparks(emitter, options.seed);
+    this.exhaust = new ExhaustFx(emitter, wheels);
     this.walls = new WallEffects(emitter, options.stamp);
   }
 
@@ -96,6 +100,7 @@ export class CarEffects {
         this.skidMarks.update(car, st.tyres);
         this.tyreSmoke.update(car, st, h);
         this.floorSparks.update(car, st, input.brake, h);
+        this.exhaust.update(car, st, input, h);
         this.walls.scrape(car, st, h);
       }
     this.particles.update(h);

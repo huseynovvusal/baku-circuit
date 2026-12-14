@@ -10,7 +10,7 @@ const SMOKE_LIFT_DRAG = 1.1;
 const SPARK_DRAG = 1.2;
 const DUST_DRAG = 2.5;
 const CHIP_AIR_DRAG = 0.4;
-/** flames and hot air are slowed hard by the air they burst into */
+/** flames are slowed hard by the air they burst into */
 const FLAME_DRAG = 7;
 const SPARK_BOUNCE = 0.45;
 const CHIP_BOUNCE = 0.38;
@@ -166,7 +166,7 @@ export class ParticleSystem {
       let vz = this.vz[i] ?? 0;
       let z = this.z[i] ?? 0;
       const kind = this.kind[i] as ParticleKind;
-      if (kind === ParticleKind.Flame || kind === ParticleKind.Haze) {
+      if (kind === ParticleKind.Flame) {
         vx *= flameDrag;
         vy *= flameDrag;
         z = Math.max(0, z + vz * dt);

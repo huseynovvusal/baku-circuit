@@ -10,7 +10,5 @@ export const enum ParticleKind {
   Dust,
   /** a tongue of exhaust flame: bright, gone in a tenth of a second, floats without falling */
   Flame,
-  /** a fleck of shimmering hot air behind the exhaust: faint, short-lived, floats */
-  Haze,
 }
-export const PARTICLE_KINDS = 6;
+export const PARTICLE_KINDS = 5;

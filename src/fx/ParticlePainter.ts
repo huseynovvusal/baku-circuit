@@ -2,7 +2,7 @@ import { css, shade, type Rgb } from '@/core/color';
 import { PX_PER_M } from '@/core/units';
 import { makeSurface } from '@/render/canvas';
 import type { FollowCamera } from '@/render/FollowCamera';
-import { FLAME, FLAME_BLUE, HAZE, SPARK_HEAT } from './palette';
+import { FLAME, FLAME_BLUE, SPARK_HEAT } from './palette';
 import { ParticleKind } from './ParticleKind';
 import type { ParticleSystem } from './ParticleSystem';
 
@@ -164,7 +164,7 @@ export class ParticlePainter {
     }
   }
 
-  /** Exhaust flames as hard bright pixels that cool and shrink; hot air as faint flecks that jitter. */
+  /** Exhaust flames as hard bright pixels that cool and shrink. */
   private flames(
     ctx: CanvasRenderingContext2D,
     cam: FollowCamera,
@@ -174,8 +174,7 @@ export class ParticlePainter {
   ): void {
     const last = FLAME.length - 1;
     for (let i = 0; i < p.count; i++) {
-      const kind = p.kind[i] as ParticleKind;
-      if (kind !== ParticleKind.Flame && kind !== ParticleKind.Haze) continue;
+      if (p.kind[i] !== ParticleKind.Flame) continue;
       const wx = p.x[i] ?? 0;
       const wy = p.y[i] ?? 0;
       const sx = Math.floor(cam.screenX(wx, wy));
@@ -183,14 +182,6 @@ export class ParticlePainter {
       if (sx < -CULL || sx > W + CULL || sy < -CULL || sy > H + CULL) continue;
       const life = p.life[i] ?? 0;
       const variant = p.variant[i] ?? 0;
-      if (kind === ParticleKind.Haze) {
-        // the fleck hops a pixel now and then, like air bending the light behind it
-        const hop = (Math.floor(life * 50) + variant) & 3;
-        ctx.globalAlpha = 0.16;
-        ctx.fillStyle = HAZE;
-        ctx.fillRect(sx + (hop === 1 ? 1 : hop === 3 ? -1 : 0), sy, 2, 1);
-        continue;
-      }
       const age = 1 - life / (p.maxLife[i] ?? 1);
       const step = Math.min(last, Math.floor(age * (last + 1)));
       const colours = (variant & 1) === 1 ? FLAME_BLUE : FLAME;

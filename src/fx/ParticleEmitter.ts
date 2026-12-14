@@ -153,24 +153,6 @@ export class ParticleEmitter {
     );
   }
 
-  /** A fleck of hot air behind the exhaust, drifting with the car. */
-  haze(x: number, y: number, z: number, vx: number, vy: number): void {
-    this.particles.spawn(
-      ParticleKind.Haze,
-      x + this.range(-0.15, 0.15),
-      y + this.range(-0.15, 0.15),
-      z,
-      vx,
-      vy,
-      this.range(0.1, 0.35),
-      this.range(0.12, 0.26),
-      M_PER_VOX,
-      0,
-      0,
-      this.byte(),
-    );
-  }
-
   /** A small dark puff of brake dust from a wheel under a very hard stop. */
   brakeDust(x: number, y: number, vx: number, vy: number): void {
     const a = this.rng() * TAU;

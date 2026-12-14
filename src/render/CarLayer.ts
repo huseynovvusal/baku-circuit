@@ -134,8 +134,7 @@ class CarSprite implements SceneItem {
     const angle = this.shown.heading + cam.phi;
     const pose = this.pose(true);
     this.stack.draw(ctx, this.rig?.body ?? this.model, sx, sy, angle, pose);
-    if (this.rig)
-      drawCarLights(ctx, this.anim, sx, sy, angle, pose.roll ?? 0, pose.pitch ?? 0);
+    if (this.rig) drawCarLights(ctx, this.anim, sx, sy, angle, pose.roll ?? 0, pose.pitch ?? 0);
   }
 
   drawShadow(ctx: CanvasRenderingContext2D, cam: FollowCamera): void {

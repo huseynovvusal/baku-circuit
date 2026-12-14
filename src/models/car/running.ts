@@ -81,7 +81,15 @@ export function buildRearAxle(compound: Rgb, pattern: WheelPattern): Vox {
   const v = new Vox(2 * TYRE_R, CAR_WIDTH_VOX, 2 * TYRE_R);
   v.stepShadow = false;
   wheelAt(v, TYRE_R, 0, 0, REAR_TYRE_W, compound, pattern);
-  wheelAt(v, TYRE_R, CAR_WIDTH_VOX - 1, CAR_WIDTH_VOX - REAR_TYRE_W, REAR_TYRE_W, compound, pattern);
+  wheelAt(
+    v,
+    TYRE_R,
+    CAR_WIDTH_VOX - 1,
+    CAR_WIDTH_VOX - REAR_TYRE_W,
+    REAR_TYRE_W,
+    compound,
+    pattern,
+  );
   return v;
 }
 
@@ -112,7 +120,8 @@ function wheelAt(
     for (let dx = -TYRE_R; dx < TYRE_R; dx++) {
       const r = Math.hypot(dx + 0.5, dz + 0.5 - TYRE_R);
       if (r > TYRE_R) continue;
-      const turn = pattern === null || pattern === WHEEL_BLUR ? null : quarterTurns(dx, dz, pattern);
+      const turn =
+        pattern === null || pattern === WHEEL_BLUR ? null : quarterTurns(dx, dz, pattern);
       // the tread: slick, but a scrubbed tyre shows faint lines across it that give the turning away
       const tread = turn !== null && r > TYRE_R - 1.6 && frac(2 * turn) < 0.5 ? TYRE_TREAD : TYRE;
       v.box(axle + dx, y0, dz, axle + dx + 1, y0 + width, dz + 1, tread);
@@ -128,7 +137,7 @@ function wheelAt(
 /** Angle of a voxel round the axle in quarter turns, moved on by `step` of WHEEL_PHASES. */
 function quarterTurns(dx: number, dz: number, step: number): number {
   const a = Math.atan2(dz + 0.5 - TYRE_R, dx + 0.5);
-  return (a / (Math.PI / 2)) + step / WHEEL_PHASES;
+  return a / (Math.PI / 2) + step / WHEEL_PHASES;
 }
 
 function frac(t: number): number {
