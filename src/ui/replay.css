@@ -101,3 +101,12 @@ html.pg-menus .rp-bar {
 .rp-status.bad {
   color: #ff2b2b;
 }
+
+/* while a replay plays the race graphics end above the bar (ReplayViewer sets --rp-h to the room it takes),
+   so nothing anchored to the bottom (lap box, limiter, stop panel, cards, telemetry) sits under it */
+html.pg-replay #race-hud {
+  bottom: var(--rp-h, 0px);
+}
+html.pg-replay #credit {
+  bottom: calc(var(--rp-h, 0px) + 6px);
+}

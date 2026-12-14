@@ -42,119 +42,120 @@ const CAMERA_FIRST = 0x1a1b20;
 const CAMERA_SECOND = 0xf5d22c;
 
 /*
- * Paint after the colour families of a modern grid: deep, slightly muted, matte, two body colours and one
- * sharp accent, with a lot of bare carbon (floor, wing elements, halo, nose tip) left black. No team copies a
- * real livery: the split between body and trim and where the accent goes are all different.
+ * Every scheme comes from the team's namesake, not from any real grid: deep, slightly muted, matte, two body
+ * colours and one sharp accent, with a lot of bare carbon (floor, wing elements, halo, nose tip) left black.
+ * The ten body colours are spread over the colour wheel so that each car reads at race-camera zoom, and the
+ * tests keep them apart from each other and from a list of real team palettes.
  */
 export const TEAMS: readonly Team[] = [
   {
-    // deep rosso, a white spine, gold details
+    // Alov, the flame: ember maroon, a flame-orange spine, yellow tips like the top of a fire
     name: 'Alov',
-    body: 0xb3191f,
-    trim: 0xeeece6,
-    accent: 0xe8b321,
+    body: 0x9a1b2f,
+    trim: 0xff7a1a,
+    accent: 0xffd23a,
     drivers: [
-      [61, 0xffd83a, 0x1f2a6e],
-      [7, 0x3fd3e6, WHITE],
+      [61, 0x3fd3e6, WHITE],
+      [7, 0xb4ec3a, 0x1a1b20],
     ],
   },
   {
-    // papaya over a dark navy spine
+    // Qobustan, the rock carvings: warm limestone, a rust-red spine, the yellow ochre of old rock paint
     name: 'Qobustan',
-    body: 0xe8761e,
-    trim: 0x182447,
-    accent: 0xf2efe6,
+    body: 0x9b9083,
+    trim: 0x8e3220,
+    accent: 0xf0b43c,
     drivers: [
-      [40, 0xf6f4ec, 0x45237a],
-      [18, 0xb4ec3a, 0x1a1b20],
+      [40, 0x2f6bea, WHITE],
+      [18, 0xffd83a, 0x1a1b20],
     ],
   },
   {
-    // silver with a black spine and teal details
+    // Naftalan, the healing oil: crude black, a copper spine like oil in the light, violet sheen on the tips
     name: 'Naftalan',
-    body: 0xa7abb3,
-    trim: 0x18191d,
-    accent: 0x1fb5a2,
+    body: 0x17161b,
+    trim: 0xd4692c,
+    accent: 0x9a7bff,
     drivers: [
-      [36, 0xe8303a, WHITE],
-      [21, 0x2f6bea, WHITE],
+      [36, 0xffe14d, 0x1a1b20],
+      [21, 0x3fe0a0, 0x1a1b20],
     ],
   },
   {
-    // deep racing green, a pale spine, lime details
+    // Şirvan, steppe and carpets: dry-grass olive, an ivory spine like a carpet ground, madder-red details
     name: 'Şirvan',
-    body: 0x005c38,
-    trim: 0xd8dbcf,
-    accent: 0xb4e02a,
+    body: 0xa8b03a,
+    trim: 0xece2c6,
+    accent: 0xc42a3c,
     drivers: [
-      [41, 0xff8a1f, WHITE],
-      [81, 0xff5fa8, WHITE],
+      [41, 0xe63c8c, WHITE],
+      [81, 0x2fb5ff, WHITE],
     ],
   },
   {
-    // dark navy with a red spine and yellow details
+    // Xəzər, the Caspian: deep sea teal, a sea-foam spine, coral details
     name: 'Xəzər',
-    body: 0x0f1b74,
-    trim: 0xc4202c,
-    accent: 0xf0c020,
+    body: 0x10889a,
+    trim: 0xa8ead8,
+    accent: 0xff6a55,
     drivers: [
       [33, 0xffb52e, 0x1c2b5e],
-      [60, 0x3fe0a0, WHITE],
+      [60, 0xff5fa8, WHITE],
     ],
   },
   {
-    // white with a black spine, red details
+    // Abşeron, beaches and saffron: pale sand, a turquoise sea spine, saffron-red details
     name: 'Abşeron',
-    body: 0xeceae4,
-    trim: 0x18191d,
-    accent: 0xc8262b,
+    body: 0xf0c98c,
+    trim: 0x14918c,
+    accent: 0xd8431f,
     drivers: [
-      [13, 0x1fd1a0, 0x1a1b20],
-      [78, 0xe63c8c, WHITE],
+      [13, 0xe8303a, WHITE],
+      [78, 0x9b5cf0, WHITE],
     ],
   },
   {
-    // pink with a French blue spine
+    // Qəbələ, the mountains: snow white, a dusk-violet spine, spruce-green details
     name: 'Qəbələ',
-    body: 0xe0629f,
-    trim: 0x2257b5,
-    accent: 0xf0eee8,
+    body: 0xf0f0f2,
+    trim: 0x5c3a8a,
+    accent: 0x2e9a5c,
     drivers: [
-      [11, 0x7cff5a, 0x1a1b20],
-      [34, 0xffe14d, 0x2257b5],
+      [11, 0xff8a1f, 0x1a1b20],
+      [34, 0x1fd1a0, 0x1a1b20],
     ],
   },
   {
-    // cyan with a royal navy spine
+    // Lənkəran, tea and citrus: tea-leaf green, a tangerine spine, cream details
     name: 'Lənkəran',
-    body: 0x22c0c8,
-    trim: 0x14286e,
-    accent: 0xf3eef2,
+    body: 0x45ad3c,
+    trim: 0xf28c28,
+    accent: 0xfff4d6,
     drivers: [
-      [32, 0xffd23a, 0xe33d8d],
-      [5, 0xff6a3a, WHITE],
+      [32, 0xc23cf0, WHITE],
+      [5, 0x3a8cff, WHITE],
     ],
   },
   {
-    // black with a neon green spine
+    // Gəncə, the Bottle House: rose-pink walls, a bottle-glass green spine, pale glass-aqua details
     name: 'Gəncə',
-    body: 0x131417,
-    trim: 0x52e33c,
-    accent: 0xe8e8e0,
+    body: 0xd63384,
+    trim: 0x14402e,
+    accent: 0x8fe3e0,
     drivers: [
-      [72, 0xc23cf0, WHITE],
-      [50, 0xff8f6a, WHITE],
+      [72, 0xfff06a, 0x1a1b20],
+      [50, 0x7cff5a, 0x1a1b20],
     ],
   },
   {
-    // royal blue with a white spine, red details
+    // Şuşa, the xarı bülbül flower: velvet violet petals, a chartreuse spine like its stem, white details
     name: 'Şuşa',
-    body: 0x2a63c4,
-    trim: 0xeeeeea,
-    accent: 0xd2303a,
+    body: 0x7a46c0,
+    trim: 0xc6dc3a,
+    accent: 0xf3eef6,
     drivers: [
-      [3, 0xff9a3a, 0x1a1b20],
-      [14, 0xff3d6e, WHITE],
+      [3, 0xff6a3a, 0x1a1b20],
+      [14, 0x22c0c8, 0x1a1b20],
     ],
   },
 ];

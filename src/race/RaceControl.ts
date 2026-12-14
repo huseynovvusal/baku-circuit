@@ -29,7 +29,11 @@ export type PenaltyReason =
   /** overtaking under a yellow flag */
   | 'yellowFlag'
   /** overtaking under the VSC, behind the safety car or under the red flag */
-  | 'safetyCar';
+  | 'safetyCar'
+  /** a dry race finished without running two different dry compounds */
+  | 'compoundRule'
+  /** overtaking on the formation lap and not giving the place back */
+  | 'formationPass';
 
 /** What race control announces. `tick` is the simulation tick after the step that made it happen. */
 export type RaceEvent =
@@ -659,7 +663,7 @@ export class RaceControl {
           type: 'penalty',
           carId: a.carId,
           seconds: FORMATION_PASS_PENALTY,
-          reason: 'stewards',
+          reason: 'formationPass',
           tick,
         });
       }

@@ -128,6 +128,7 @@ function playback(q: URLSearchParams, replay: Replay): RaceExtras {
             if (!snap) return false;
             snap.restore();
             game.rewound();
+            cards?.rewound();
             document.documentElement.dataset.rewind = `${String(snap.tick)}/${String(rewind.count)}/${String(rewind.objects)}`;
             return true;
           },

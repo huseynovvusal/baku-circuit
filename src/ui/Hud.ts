@@ -185,6 +185,7 @@ export class Hud {
   rewound(tick: number, classified: boolean): void {
     this.result.rewind(tick, classified);
     this.popups.rewound(this.board);
+    this.tower.reset();
     this.towerAt = -Infinity;
     this.yellowUntil = -Infinity;
     this.lastObserved = null;

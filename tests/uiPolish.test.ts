@@ -17,6 +17,8 @@ const REASONS: readonly PenaltyReason[] = [
   'pitExitLine',
   'yellowFlag',
   'safetyCar',
+  'compoundRule',
+  'formationPass',
 ];
 
 function standing(over: Partial<TowerStanding>): TowerStanding {
@@ -84,6 +86,29 @@ describe('RaceBoard gaps', () => {
     expect(moving.standings()[1]?.gap).toBeNull();
     run(moving, [5990, 5900], [50, 50], 1.95, 2.5);
     expect(moving.standings()[1]?.gap).toBeCloseTo(1.8, 2);
+  });
+
+  it('times the cars behind from the first line after a standing start', () => {
+    const board = new RaceBoard(L);
+    const at = (t: number, d: number): number => d + 50 * Math.max(0, t - 2);
+    // a standing grid for 2 s, then the lights: car 1 stands 90 m behind car 0
+    for (let i = 0; i <= 60 * 5; i++) {
+      const t = i / 60;
+      board.observe(
+        [
+          { id: 0, lapDistance: at(t, 5990) % L },
+          { id: 1, lapDistance: at(t, 5900) % L },
+        ],
+        t,
+      );
+      // nothing before car 1 reaches its first line at 5950 m (t = 3)
+      if (t < 2.99) expect(board.standings()[1]?.gap).toBeNull();
+      // from there: the time since car 0 moved off, never a made-up +0.000
+      if (t > 3.01 && t < 3.99) expect(board.standings()[1]?.gap).toBeCloseTo(1, 1);
+    }
+    // at the start line both crossed for real: the 90 m at 50 m/s
+    expect(board.standings()[1]?.gap).toBeCloseTo(1.8, 2);
+    expect(board.standings()[1]?.interval).toBeCloseTo(1.8, 2);
   });
 
   it('never reads a car that stopped as level with the leader', () => {

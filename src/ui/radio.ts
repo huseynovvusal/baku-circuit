@@ -105,6 +105,8 @@ export function engineerPenalty(reason: PenaltyReason, seconds: number): string 
     pitExitLine: `Pit çıxış xəttini keçdik: ${n} cərimə.`,
     yellowFlag: `Sarı bayraq altında ötdük: ${n} cərimə.`,
     safetyCar: `Neytrallaşdırmada ötmək olmaz: ${n} cərimə.`,
+    compoundRule: `İki tərkib qaydası: ${n} cərimə.`,
+    formationPass: `Formasiya dövrəsində ötdük: ${n} cərimə.`,
   };
   return lines[reason];
 }

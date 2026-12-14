@@ -132,6 +132,7 @@ export class ReplayViewer {
     row.append(badge, this.playButton, speeds, laps, cars, this.camButton, this.clock, file);
     this.root.append(progress, row, this.status);
     parent.append(this.root);
+    this.keepHudAbove();
     if (initial.follow !== undefined && initial.follow !== null) game.follow = initial.follow;
     this.setSpeed(initial.speed ?? 1);
     window.addEventListener('keydown', (e) => {
@@ -140,6 +141,23 @@ export class ReplayViewer {
     window.addEventListener('keyup', (e) => {
       this.onKey(e, false);
     });
+  }
+
+  /**
+   * The bar sits at the bottom centre over the race graphics: tell the page how much room it takes
+   * (`--rp-h`, replay.css), so the graphics anchored to the bottom move up above it.
+   */
+  private keepHudAbove(): void {
+    const page = document.documentElement;
+    page.classList.add('pg-replay');
+    const measure = (): void => {
+      const top = this.root.getBoundingClientRect().top;
+      const room = Math.max(0, Math.ceil(window.innerHeight - top));
+      page.style.setProperty('--rp-h', `${String(room)}px`);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(measure).observe(this.root);
   }
 
   /** Once a frame: the free camera, the end of the replay and what the bar shows. */

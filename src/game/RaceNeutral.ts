@@ -1,7 +1,7 @@
 import { NeutralDriver } from '@/ai/NeutralDriver';
 import type { DriverRules } from '@/ai/RaceDriver';
 import type { Driver } from '@/drivers/Driver';
-import type { PitStrategy } from '@/race/PitTypes';
+import { tyreCode, type Compound, type PitStrategy } from '@/race/PitTypes';
 import type { RaceControl, RaceEvent } from '@/race/RaceControl';
 import { Car } from '@/sim/Car';
 import { FORMULA_SPEC, type CarSpec } from '@/sim/CarSpec';
@@ -72,6 +72,7 @@ export class RaceNeutral {
     const { pits, lane } = this.o;
     const flags = this.o.race.flags;
     if (!pits || !lane || !flags) return base;
+    const strategy = this.o.strategy ?? null;
     return new NeutralDriver(
       base,
       pits.driver,
@@ -80,6 +81,7 @@ export class RaceNeutral {
       this.o.track,
       () => flags.holdAt,
       this.o.dt,
+      strategy ? (car) => tyreCode(strategy.nextCompound(car.id)) : null,
     );
   }
 
@@ -95,8 +97,18 @@ export class RaceNeutral {
       if (e.type === 'trackState' && e.state === 'suspended')
         for (const car of this.o.cars) {
           if (this.o.race.standingOf(car.id)?.status !== 'running') continue;
-          fitTyres(car.tyres, this.o.strategy?.nextCompound(car.id) ?? 'medium');
+          fitTyres(car.tyres, this.queueSet(car));
         }
+  }
+
+  /**
+   * The set fitted in the red-flag queue: what the driver asked for (recorded with its input, so a replay
+   * fits the same), else the pit wall's choice.
+   */
+  private queueSet(car: Car): Compound {
+    return (
+      this.o.pits?.control.tyreWanted(car.id) ?? this.o.strategy?.nextCompound(car.id) ?? 'medium'
+    );
   }
 
   /** The safety car is solid: a car that runs into it is pushed out and bounces off (the car takes it all). */

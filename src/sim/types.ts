@@ -16,6 +16,11 @@ export interface CarInput {
   pit?: boolean;
   /** Overtake (energy boost) button, held. Read from race phase 4 on. Absent = not pressed. */
   overtake?: boolean;
+  /**
+   * The tyre set wanted at the next stop: 1 soft, 2 medium, 3 hard (race/PitTypes.ts tyreCode). Read by the
+   * pit rules, not by the simulation; recorded so a replay fits the same set. Absent = the pit wall decides.
+   */
+  tyre?: number;
 }
 
 export const NO_INPUT: Readonly<CarInput> = { steer: 0, throttle: 0, brake: 0 };

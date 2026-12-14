@@ -6,6 +6,22 @@
 /** Dry tyre compounds. Same values as the tyre model's own `Compound`. */
 export type Compound = 'soft' | 'medium' | 'hard';
 
+const TYRE_CODES: readonly Compound[] = ['soft', 'medium', 'hard'];
+
+/**
+ * The set a driver asks for at its next stop as CarInput.tyre: 1 soft, 2 medium, 3 hard (0: no wish). It
+ * travels in the input stream, so a replay (or another machine) fits the same set without the pit wall.
+ */
+export function tyreCode(c: Compound): number {
+  return TYRE_CODES.indexOf(c) + 1;
+}
+
+/** The compound of a CarInput.tyre code; null for no wish or an unknown code. */
+export function compoundOfCode(code: number | undefined): Compound | null {
+  if (code === undefined || !Number.isInteger(code)) return null;
+  return TYRE_CODES[code - 1] ?? null;
+}
+
 /** What a strategy may look at when it decides whether a car boxes. */
 export interface PitCarState {
   /** laps completed by this car */

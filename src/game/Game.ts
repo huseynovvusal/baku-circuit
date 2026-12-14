@@ -31,7 +31,7 @@ import { raceGridOrder } from '@/race/Session';
 import { slotCentre, startGrid, type GridSlot } from '@/race/StartGrid';
 import { StartLights } from '@/race/StartLights';
 import { TrackLimits } from '@/race/TrackLimits';
-import { CompoundRule } from '@/race/TyreRule';
+import { CompoundRule, compoundRuleApplies } from '@/race/TyreRule';
 import { tyreSettings } from '@/race/TyreSetup';
 import { startingCompound, Strategy } from '@/ai/Strategy';
 import { fitTyres, TYRES_OFF, type Compound } from '@/sim/Tyres';
@@ -355,7 +355,11 @@ export class Game {
       });
     // a dry race with pit stops: two compounds or a penalty
     const rule =
-      tyresOn && options.compoundRule !== false && !options.rules && this.pitLane !== null;
+      tyresOn &&
+      options.compoundRule !== false &&
+      !options.rules &&
+      this.pitLane !== null &&
+      compoundRuleApplies(laps, options.points);
     this.strategy = new Strategy(
       { laps, lapLength: track.length, wearScale: this.sim.tyres.wearScale, twoCompound: rule },
       (i) => this.sim.cars[i]?.tyres,

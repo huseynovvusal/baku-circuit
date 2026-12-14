@@ -231,6 +231,22 @@ export class TimingTower {
     }
   }
 
+  /**
+   * Forget the order shown (a replay's rewind): no place-change arrows for the jump, and the rows snap to
+   * their new places instead of sliding there.
+   */
+  reset(): void {
+    this.updates = 0;
+    this.root.classList.remove('live');
+    for (const r of this.rows.values()) {
+      r.position = 0;
+      r.arrow = '';
+      r.arrowUntil = 0;
+      r.state = '\u0000';
+      r.gapText = '\u0000';
+    }
+  }
+
   /** Highlight another car's row (a replay's followed car). */
   setFocus(id: number): void {
     if (id === this.playerId) return;

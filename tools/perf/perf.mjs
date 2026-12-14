@@ -165,7 +165,14 @@ async function runOnce(browser, base, c, profile) {
     window.__perf.on = true;
   });
   await page.waitForTimeout(seconds * 1000);
-  const empty = { stamps: [], script: [], callbacks: 0, longTasks: [], firstFrame: null, heap: null };
+  const empty = {
+    stamps: [],
+    script: [],
+    callbacks: 0,
+    longTasks: [],
+    firstFrame: null,
+    heap: null,
+  };
   const raw = await page
     .evaluate(() => {
       const p = window.__perf;

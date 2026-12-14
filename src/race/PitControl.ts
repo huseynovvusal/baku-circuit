@@ -10,6 +10,7 @@ import {
   SPEEDING_TOLERANCE_KMH,
   STOP_GO_SECONDS,
   STOP_SECONDS,
+  compoundOfCode,
   type Compound,
   type PitPenaltyKind,
   type PitStrategy,
@@ -136,8 +137,9 @@ interface PitCar {
   /** crossed the exit line this visit */
   crossedExit: boolean;
   stops: number;
-  /** what the driver last asked for */
+  /** what the driver last asked for, and the set it asked for (CarInput.tyre), if any */
   wants: boolean;
+  tyre: Compound | null;
   /** time penalties given since the last stop, seconds (served at the next stop) */
   owed: number;
   /** drive-through / stop-go to serve, with the lap (laps completed) they were given on */
@@ -192,6 +194,7 @@ export class PitControl {
         crossedExit: false,
         stops: 0,
         wants: false,
+        tyre: null,
         owed: 0,
         pending: [],
         servingStopGo: false,
@@ -229,6 +232,11 @@ export class PitControl {
   /** Stops made so far. */
   stopsOf(carId: number): number {
     return this.byId.get(carId)?.stops ?? 0;
+  }
+
+  /** The set the car's driver asked for in the latest step (CarInput.tyre); null: none asked for. */
+  tyreWanted(carId: number): Compound | null {
+    return this.byId.get(carId)?.tyre ?? null;
   }
 
   /** Is a car on its way to a stop this visit (or wanting one next time through)? */
@@ -341,6 +349,7 @@ export class PitControl {
       if (!p || p.out) return;
       const input = inputs[i] ?? inputs[car.id];
       p.wants = input?.pit === true;
+      p.tyre = compoundOfCode(input?.tyre);
       this.follow(p, car, tick, events);
     });
     this.blackFlags(tick, events);
@@ -454,7 +463,7 @@ export class PitControl {
           });
       }
       seconds = served + STOP_SECONDS;
-      compound = this.strategy?.nextCompound(p.carId) ?? 'medium';
+      compound = p.tyre ?? this.strategy?.nextCompound(p.carId) ?? 'medium';
       p.stops++;
     }
     p.doneTick = tick + Math.round(seconds / this.dt);

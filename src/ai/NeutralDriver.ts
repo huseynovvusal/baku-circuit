@@ -35,6 +35,8 @@ export class NeutralDriver implements Driver {
     private readonly holdAt: () => number | null,
     /** seconds per call of control() */
     private readonly dt: number,
+    /** the set wanted in the queue (CarInput.tyre code), sent with the input in the lane; null: none */
+    private readonly tyre: ((car: Car) => number | null) | null = null,
   ) {}
 
   control(car: Car): CarInput {
@@ -53,7 +55,9 @@ export class NeutralDriver implements Driver {
       const input = this.base.control(car);
       return input.pit === true ? { ...input, pit: false } : input;
     }
-    const input = this.pitDriver.control(car, this.run(car, hold));
+    const code = this.tyre?.(car) ?? null;
+    const driven = this.pitDriver.control(car, this.run(car, hold));
+    const input = code === null ? driven : { ...driven, tyre: code };
     if (inLane || at.s >= 0) return input;
     // before the lane starts: over to the left of the road at a steady rate
     const edge = -(this.track.widthAt(car.lapDistance) / 2 - ENTRY_EDGE);

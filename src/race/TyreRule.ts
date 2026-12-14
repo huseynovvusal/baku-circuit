@@ -1,5 +1,6 @@
 import type { Car } from '@/sim/Car';
 import { compoundsUsed, type TyreState } from '@/sim/Tyres';
+import { SPRINT_POINTS } from './classification';
 import type { PenaltyReason, RaceEvent } from './RaceControl';
 
 /**
@@ -10,6 +11,17 @@ import type { PenaltyReason, RaceEvent } from './RaceControl';
  */
 
 export const COMPOUND_RULE_PENALTY = 30;
+/** Shorter races have no room for a stop: the rule is off, laps. */
+export const COMPOUND_RULE_MIN_LAPS = 3;
+
+/**
+ * Does the two-compound rule apply to a race? Only to a Grand Prix (not a sprint, which runs with the
+ * sprint points table) long enough for a stop.
+ */
+export function compoundRuleApplies(laps: number, points?: readonly number[]): boolean {
+  const sprint = points !== undefined && points[0] === SPRINT_POINTS[0];
+  return !sprint && laps >= COMPOUND_RULE_MIN_LAPS;
+}
 
 /** The race control calls the rule needs. */
 export interface PenaltyDesk {
@@ -46,7 +58,7 @@ export class CompoundRule {
     const now: number[] = [];
     for (const car of [...cars].sort((a, b) => a.id - b.id)) {
       if (keepsCompoundRule(car.tyres, wet)) continue;
-      desk.addPenalty(car.id, this.seconds, 'stewards');
+      desk.addPenalty(car.id, this.seconds, 'compoundRule');
       now.push(car.id);
     }
     this.broken.push(...now);

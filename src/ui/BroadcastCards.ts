@@ -82,6 +82,9 @@ export class BroadcastCards {
   private lapText = '';
   private podiumFrom: number | null = null;
   private podiumClosed = false;
+  /** the car on the driver card and its place there, kept up to date while the card is up */
+  private introId: number | null = null;
+  private introPos: HTMLElement | null = null;
 
   constructor(
     parent: HTMLElement,
@@ -117,6 +120,20 @@ export class BroadcastCards {
     const pos = el('span', 'bc-pos', standing ? `P${String(standing.position)}` : '');
     this.intro.replaceChildren(pos, bar, num, who, team);
     this.introUntil = time + INTRO_SECONDS;
+    this.introId = carId;
+    this.introPos = pos;
+  }
+
+  /** After a replay's rewind: cards put up later in the race come down, the grid and podium can come again. */
+  rewound(): void {
+    this.introUntil = -Infinity;
+    this.introId = null;
+    this.gridShown = false;
+    this.podiumFrom = null;
+    this.podiumClosed = false;
+    toggle(this.intro, false);
+    toggle(this.podium, false);
+    document.documentElement.classList.remove('pg-podium');
   }
 
   /** Show what is up at simulation time `time` (seconds). */
@@ -127,7 +144,13 @@ export class BroadcastCards {
     const onGrid = phase === 'grid' || phase === 'lights';
     if (onGrid && !this.gridShown) this.fillGrid();
     toggle(this.grid, onGrid);
-    toggle(this.intro, time < this.introUntil);
+    const introOn = time < this.introUntil;
+    toggle(this.intro, introOn);
+    if (introOn && this.introId !== null && this.introPos) {
+      const standing = race.standingOf(this.introId);
+      const posText = standing ? `P${String(standing.position)}` : '';
+      if (this.introPos.textContent !== posText) this.introPos.textContent = posText;
+    }
     // laps to go, as the leader starts the lap
     let lapText = '';
     if (phase === 'racing') {

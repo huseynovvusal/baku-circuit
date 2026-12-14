@@ -12,6 +12,8 @@ export const PENALTY_TEXT: Readonly<Record<PenaltyReason, string>> = {
   pitExitLine: 'PİT ÇIXIŞ XƏTTİ',
   yellowFlag: 'SARI BAYRAQDA ÖTMƏ',
   safetyCar: 'SC / VSC ALTINDA ÖTMƏ',
+  compoundRule: 'İKİ TƏRKİB QAYDASI POZULUB',
+  formationPass: 'FORMASİYA DÖVRƏSİNDƏ ÖTMƏ',
 };
 
 /** The race-control notice at the top centre: "LƏK · 5 SAN. CƏRİMƏ · TREK LİMİTİ". */

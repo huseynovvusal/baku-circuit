@@ -11,7 +11,7 @@ import { FORMATION_SPEED, RaceControl, type RaceEvent } from '@/race/RaceControl
 import { slotCentre, startGrid } from '@/race/StartGrid';
 import { StartLights } from '@/race/StartLights';
 import { TrackLimits } from '@/race/TrackLimits';
-import { CompoundRule } from '@/race/TyreRule';
+import { CompoundRule, compoundRuleApplies } from '@/race/TyreRule';
 import { tyreSettings } from '@/race/TyreSetup';
 import { FORMULA_SPEC } from '@/sim/CarSpec';
 import { aidsFor } from '@/sim/DriverAids';
@@ -139,11 +139,11 @@ export function runFullRace(track: Track, setup: FullRaceSetup): FullRaceLog {
       laps: setup.laps,
       lapLength: track.length,
       wearScale: sim.tyres.wearScale,
-      twoCompound: true,
+      twoCompound: compoundRuleApplies(setup.laps),
     },
     (i) => sim.cars[i]?.tyres,
   );
-  const compoundRule = new CompoundRule(true);
+  const compoundRule = new CompoundRule(compoundRuleApplies(setup.laps));
   pits = new PitStops({
     lane,
     track,

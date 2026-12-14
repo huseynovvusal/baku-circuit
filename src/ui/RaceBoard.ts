@@ -7,6 +7,11 @@ export const SECTORS = 3;
 const GATES_PER_SECTOR = GATES_PER_LAP / SECTORS;
 /** Timing lines each car remembers its crossing times for: two laps, enough for any car on the lead lap. */
 const MEMORY = 2 * GATES_PER_LAP;
+/**
+ * Lines behind a standing start (a quarter of a lap, more than any grid) that count as crossed when the car
+ * pulls away, so the cars behind get a gap at the first line they cross after the start.
+ */
+const START_LINES = GATES_PER_LAP / 4;
 
 /** The part of a car the board reads. */
 export interface TimedCar {
@@ -36,6 +41,11 @@ interface Timing {
   readonly colours: (SectorColour | null)[];
   /** the lap being driven was deleted (track limits): its time never counts as a best */
   deleted: boolean;
+  /** seen standing still before it first moved (a standing start) */
+  stood: boolean;
+  moved: boolean;
+  /** the first line really crossed: the lines behind it are only ever the other car's in a gap */
+  firstGate: number | null;
 }
 
 const NO_COLOURS: readonly (SectorColour | null)[] = Array.from({ length: SECTORS }, () => null);
@@ -117,6 +127,9 @@ export class RaceBoard {
           bestSectors: Array.from({ length: SECTORS }, () => null),
           colours: Array.from({ length: SECTORS }, () => null),
           deleted: false,
+          stood: false,
+          moved: false,
+          firstGate: null,
         });
         continue;
       }
@@ -126,7 +139,12 @@ export class RaceBoard {
       t.lastDistance = car.lapDistance;
       const from = t.progress;
       t.progress += step;
+      if (step === 0 && !t.moved) t.stood = true;
       if (step <= 0) continue;
+      if (!t.moved) {
+        t.moved = true;
+        if (t.stood) this.leaveGrid(t, from, prevTime);
+      }
       const first = Math.floor(from / this.gateLength) + 1;
       const last = Math.floor(t.progress / this.gateLength);
       for (let g = Math.max(first, (t.gate ?? first - 1) + 1); g <= last; g++) {
@@ -136,9 +154,24 @@ export class RaceBoard {
     }
   }
 
+  /**
+   * A car pulls away from a standing start at `at`: the lines just behind where it stood count as crossed
+   * then, so a car further back that crosses one of them is timed against the moment this car moved off.
+   * Only line times are written: laps and sectors start at the first real line.
+   */
+  private leaveGrid(t: Timing, from: number, at: number): void {
+    const last = Math.floor(from / this.gateLength);
+    for (let g = last; g > last - START_LINES; g--) {
+      const slot = ((g % MEMORY) + MEMORY) % MEMORY;
+      t.lines[slot] = g;
+      t.times[slot] = at;
+    }
+  }
+
   private cross(id: number, t: Timing, gate: number, at: number): void {
     t.gate = gate;
     t.gateTime = at;
+    t.firstGate ??= gate;
     const slot = ((gate % MEMORY) + MEMORY) % MEMORY;
     t.lines[slot] = gate;
     t.times[slot] = at;
@@ -177,7 +210,8 @@ export class RaceBoard {
   /**
    * The running order with gaps, leader first. A gap (and an interval) is the time between two cars at the
    * latest timing line both have crossed, as on a real timing screen; null until there is one, so a grid
-   * that has not moved yet, or a car that has stood still since, never reads as a made-up gap.
+   * that has not moved yet, or a car that has stood still since, never reads as a made-up gap. After a
+   * standing start a car's lines just behind its grid box count as crossed when it moved off (leaveGrid).
    */
   standings(): Standing[] {
     const order = [...this.cars.entries()].sort((a, b) => b[1].progress - a[1].progress);
@@ -226,8 +260,9 @@ export class RaceBoard {
 
 /** Seconds `car` crossed the latest timing line both have crossed after `other` did; null without one. */
 function timeBehind(car: Timing, other: Timing): number | null {
-  if (car.gate === null) return null;
-  for (let g = car.gate; g > car.gate - MEMORY; g--) {
+  if (car.gate === null || car.firstGate === null) return null;
+  const oldest = Math.max(car.gate - MEMORY, car.firstGate - 1);
+  for (let g = car.gate; g > oldest; g--) {
     const slot = ((g % MEMORY) + MEMORY) % MEMORY;
     if (car.lines[slot] !== g) return null;
     if (other.lines[slot] === g) return (car.times[slot] ?? 0) - (other.times[slot] ?? 0);

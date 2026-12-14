@@ -1,6 +1,6 @@
 import type { Driver } from '@/drivers/Driver';
 import type { PitControl } from '@/race/PitControl';
-import type { PitStrategy } from '@/race/PitTypes';
+import { tyreCode, type PitStrategy } from '@/race/PitTypes';
 import type { Car } from '@/sim/Car';
 import type { CarInput } from '@/sim/types';
 import type { PitLane } from '@/world/PitLane';
@@ -72,7 +72,14 @@ export class PittingDriver implements Driver {
     return this.request;
   }
 
+  /** The drive, with the set the pit wall wants at the next stop (recorded with the input, for replays). */
   control(car: Car): CarInput {
+    const input = this.drive(car);
+    const strategy = this.strategy;
+    return strategy ? { ...input, tyre: tyreCode(strategy.nextCompound(car.id)) } : input;
+  }
+
+  private drive(car: Car): CarInput {
     this.decide(car);
     const pits = this.pits;
     const id = car.id;
