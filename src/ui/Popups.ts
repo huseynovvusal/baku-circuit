@@ -74,7 +74,10 @@ export class Popups {
     this.bannerTag.className = 'bn-code';
     this.bannerTime.className = 'bn-time';
     this.banner.append(title, this.bannerBar, this.bannerTag, this.bannerTime);
-    parent.append(this.banner, this.box);
+    const column = document.createElement('div');
+    column.className = 'left-col';
+    column.append(this.banner, this.box);
+    parent.append(column);
   }
 
   update(t: LapTimes, board: RaceBoard, time: number): void {

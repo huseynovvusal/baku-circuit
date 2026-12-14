@@ -40,7 +40,7 @@ const SMALL: Readonly<Record<string, Rows>> = {
   N: ['##.', '#.#', '#.#', '#.#', '#.#'],
   O: ['.#.', '#.#', '#.#', '#.#', '.#.'],
   P: ['##.', '#.#', '##.', '#..', '#..'],
-  Q: ['.#.', '#.#', '#.#', '##.', '.##'],
+  Q: ['.#.', '#.#', '#.#', '#.#', '.#.'],
   R: ['##.', '#.#', '##.', '#.#', '#.#'],
   S: ['.##', '#..', '.#.', '..#', '##.'],
   T: ['###', '.#.', '.#.', '.#.', '.#.'],
@@ -137,11 +137,20 @@ export interface Glyph {
 
 const SETS: Readonly<Record<LogoFont, Readonly<Record<string, Rows>>>> = { small: SMALL, large: LARGE };
 
+/** Rows below the body of plain letters: the small Q is an O whose tail hangs below, so it never reads as Ə. */
+const TAILS: Readonly<Record<LogoFont, Readonly<Record<string, string>>>> = {
+  small: { Q: '..#' },
+  large: {},
+};
+
 /** The glyph for one character, or undefined for a space and characters the font does not have. */
 export function glyphOf(ch: string, font: LogoFont): Glyph | undefined {
   const set = SETS[font];
   const plain = set[ch];
-  if (plain) return { body: plain };
+  if (plain) {
+    const tail = TAILS[font][ch];
+    return tail === undefined ? { body: plain } : { body: plain, below: tail };
+  }
   const marked = MARKED[ch];
   if (!marked) return undefined;
   const body = set[marked.base];

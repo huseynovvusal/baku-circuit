@@ -1,0 +1,399 @@
+# Race format: a real Grand Prix weekend, mapped into the game
+
+Analysis only, no code changed. Date: 2026-12-14. Rule set: FIA 2026 Formula 1 Sporting Regulations
+(Section B, Issue 07 of 2026-06-25 is the latest found) plus the Baku event facts already in
+`docs/research/baku-city-circuit.md`.
+
+**Source caveat.** The session network blocks `fia.com` and `formula1.com`, so the regulation PDFs could not be
+read directly. Facts below come from web search summaries of those pages and of team and press explainers. Items
+marked **[verify]** were not confirmed against the regulation text; check them in the PDF before relying on
+them. Sources are listed at the end with numbers [n].
+
+## 0. What the game has today (code read on 2026-12-14)
+
+| Area | File | State |
+|---|---|---|
+| Simulation | `src/sim/Simulation.ts` | Fixed 120 Hz, `step(inputs) -> SimEvent[]`. Events: `wallHit`, `carHit`. No race rules inside. |
+| Car state | `src/sim/Car.ts`, `CarSpec.ts` | Plain numbers. One spec (`FORMULA_SPEC`, ~340 km/h). No tyres, fuel, energy or damage. |
+| Grip hook | `src/sim/CarPhysics.ts` | `step(car, input, surfaceGrip, dt)`; `Simulation` always passes `surfaceGrip = 1`. Ready-made hook for tyre grip. |
+| Input | `src/sim/types.ts` | `CarInput { steer, throttle, brake }`. Nothing for limiter, overtake or pit request. |
+| Lap timing | `src/race/LapTimer.ts` | Player only, three equal sectors, interpolated crossings, deterministic. Updated from `Game`, not from the sim. |
+| Order | `src/race/RaceOrder.ts` | Position by cumulative distance; no gaps, no laps-down, no finish. |
+| Grid | `src/race/StartGrid.ts` | Staggered 8 m boxes, pole left, front line at lap metre -6. Player fixed at place 5 (`PLAYER_GRID_PLACE = 4`). |
+| Start lights | `src/race/StartLights.ts` | Being built by another agent now; not in the tree yet. Gantry prop exists (`dressing/pit.ts`, `startGantry0`). |
+| AI | `src/ai/RaceDriver.ts` | Speed plan, passing on wide straights, keeps grid column 700 m. Fixed `DriverStyle` per car, no strategy. |
+| Field | `scenes/gameScene.ts`, `models/car/liveries.ts` | `?cars=` up to 20 (default 10). 10 invented teams x 2 liveries (Alov, Qobustan, Naftalan, Şirvan, Xəzər, Abşeron, Qəbələ, Lənkəran, Gəncə, Şuşa). |
+| Pit lane | `assets/tracks/baku/track.json` `pitLane`, `pit` | Centre line only: entry 5553.3 m, exit 341.7 m, length 727 m, 13 m left of the track. Pit wall and gantry dressed. **Not drivable**: `TrackWalls` and `Track.locate` know only the lap. |
+| Marshals | `src/world/dressing/officials.ts` | Marshal posts every <= 230 m with marshals (props only). Natural flag points. |
+| HUD | `src/ui/Hud.ts`, `Minimap.ts` | Speed, gear, lap number, current/last/best, position `n/field`. Azerbaijani text. No tower, no flags. |
+| Audio | `src/audio/*` | Engines, tyres, impacts, crowd and a synthesized circuit announcer. No radio. |
+| Session flow | `src/game/Game.ts` | None: the race starts rolling at load, never ends, no results. |
+
+The lap is 5962.4 m against the official 6003 m. Real-world lap metres below are given as game lap metres
+(start line = 0, corners from `cornerInfo`: T1 232, T2 568, T3 1432, T16 4003, T17 4207, T19 4603, T20 4951).
+
+## Determinism rule for everything below
+
+CLAUDE.md: `src/sim` is deterministic, input-driven, no DOM/clock/randomness; multiplayer feeds inputs into the
+same Simulation. Consequence for race rules:
+
+- **Anything that changes where a car goes or who wins is lockstep state.** Penalties, flags that limit speed,
+  pit limiter, tyre wear, energy, overtake eligibility, finish order. It must be stepped by the sim tick, from
+  sim state and inputs only. Proposal: a `RaceControl` object in `src/race` (pure, no DOM), stepped inside the
+  same tick loop as `Simulation.step`, emitting `RaceEvent`s next to `SimEvent`s. Per-car outputs that touch
+  physics (grip factor, power cap, speed cap, drag factor) are written into `Car` fields that `CarPhysics` reads.
+  `LapTimer` and `RaceOrder` move from `Game` into it.
+- **Random-looking things come from the race config.** The lights-out delay, AI strategy variation and safety
+  car decisions use a seed carried in `RaceConfig`, agreed by all peers before the start, through `core/rng`
+  outside `src/sim`, or are decided at config time.
+- **New player choices are inputs.** `CarInput` gains `limiter`, `overtake`, `pit` booleans (all crossing the
+  network). Release from a pit box is automatic, not an input.
+- **Render/UI only:** timing tower, flag panels, radio text, sounds, replays camera, menus, championship save
+  (`localStorage`). These read state and events, never write.
+
+---
+
+## 1. Weekend
+
+**Real rule.**
+- Standard weekend: FP1, FP2, FP3 (60 min each), Qualifying, Grand Prix [5][6].
+- Qualifying knockout [5][6]: Q1 18 min, Q2 15 min, Q3 12 min (one report says Q3 grew to 13 min **[verify]**).
+  2026 has 22 cars: 6 out after Q1 (P17-22), 6 after Q2 (P11-16), 10 in Q3. For 20 cars (2025 and the game's
+  field): 5 and 5 (P16-20, P11-15).
+- 107 % rule: a car slower than 107 % of the fastest Q1 time may start only with stewards' permission [7]
+  **[verify]**: one source says recent texts no longer name it.
+- Sprint weekend (6 rounds in 2026, not Baku) [8][9]: FP1, Sprint Qualifying (SQ1 12, SQ2 10, SQ3 8 min,
+  mediums in SQ1/SQ2, softs in SQ3), Sprint ~100 km, points 8-7-6-5-4-3-2-1, then Qualifying and GP.
+- Parc fermé: set-up frozen from the start of qualifying (sprint weekends: from sprint qualifying) **[verify]**.
+- Grid order = qualifying result, then grid penalties.
+
+**Today.** No sessions. Grid order fixed by livery index, player 5th.
+
+**Game version.**
+- Session menu: `Practice` (free laps, `LapTimer` as now), `Qualifying`, `Race`, `Weekend` (Q then race).
+- Qualifying presets: `Short` = one 10 min session, best lap sets grid; `Full` = Q1/Q2/Q3 scaled to the lap
+  (game clock, e.g. 12/9/7 min of sim time) with 5/5 cuts for 20 cars, 4/4 for 16, proportional below.
+  AI cars do out-lap, 2 push laps, in-lap; their lap time is driven, not invented (deterministic sim).
+- Time skip: "end session" simulates remaining AI laps headless at high speed (sim runs without render).
+- 107 %: warning only; everyone starts by default.
+- Sprint: later, as a ruleset preset (Baku is not a sprint round). Parc fermé (light): tyre set chosen for Q3 is the race start set only if a rule toggle is on (it was the rule
+  until 2022); otherwise nothing to lock, the game has no set-up.
+
+**Effort.** M (session state machine + quali tower + AI out/push/in laps). **Depends on** 2 (race flow),
+8 (tower). **Deterministic:** session clock in ticks, chequered flag at session end, lap validity, grid order.
+**UI only:** menus, time-skip progress.
+
+## 2. Race start and distance
+
+**Real rule.**
+- Formation lap: green lights, cars do one lap in grid order, no overtaking (except a car that stalled),
+  back into their boxes. Then five red lights come on one per second; all go out after an unannounced pause
+  [verify duration].
+- Jump start: car moves in its box before lights out (grid transponders). Penalty usually 5 or 10 s, or
+  drive-through for a clear one [7].
+- Race distance: fewest laps over 305 km; 2 h race-time cap **[verify]**. Baku: 51 laps, 306.049 km on a
+  6.003 km lap [3]. Our 5.962 km lap x 51 = 304.1 km.
+
+**Today.** Cars start in grid boxes and drive off at once (AI throttle from tick 0). `StartLights.ts` in
+progress elsewhere. No lap count, no finish.
+
+**Game version.**
+- `RaceConfig { laps, ruleset, seed, field, playerSlot }`. Distance presets: 10 % (5 laps), 25 % (13),
+  50 % (26), 100 % (51), plus a "sprint" 17 laps (~100 km). Laps = `ceil(51 x share)`, min 3.
+- Start sequence in `RaceControl`: `Grid` (cars held: throttle forced 0 by sim, revs allowed in audio) ->
+  `Lights` (5 lights at 1 s ticks, then pause from config seed, 0.2 to 3 s) -> `Racing`.
+  `StartLights.ts` should expose its state from tick counts so `RaceControl` can own it.
+- Formation lap: off by default (one extra lap of nothing at Baku = ~2 min). Optional: AI and player drive at
+  capped speed in order, rejoin boxes via `slotCentre`; needs a "park in box" AI target. Effort M on its own.
+- Jump start: car moved > 0.5 m forward from its box before lights out -> 5 s time penalty (> 3 m: drive-through
+  once the pit lane works, else 10 s).
+- Finish: chequered when leader completes `laps`; others finish on their next line crossing; results freeze.
+
+**Effort.** S-M (state machine, laps, finish; formation lap extra M). **Depends on** StartLights (in progress).
+**Deterministic:** phase, light tick, lights-out tick, hold-throttle rule, jump detection, laps and finish.
+**UI only:** gantry lamp drawing, countdown sounds, "lights out" text.
+
+## 3. Tyres
+
+**Real rule.**
+- Pirelli picks three dry compounds per event from C1-C5 (C6 dropped for 2026), named Hard/Medium/Soft
+  (white/yellow/red); plus Intermediate (green) and Wet (blue) [10].
+- Allocation per driver [11]: 13 dry sets (2 H, 3 M, 8 S), 5 Inter, 2 Wet; sprint weekend 12 dry (2 H, 4 M,
+  6 S); one extra soft for Q3.
+- Dry race: at least two different dry compounds must be used (so at least one stop) [12] **[verify]**; no
+  rule if inters/wets used.
+- Wear and temperature: grip falls with wear, tyres work in a temperature window; Baku is low-grip, low-wear
+  asphalt, cold tyres at restarts are a known issue [3].
+
+**Today.** No tyre model. `surfaceGrip` hook passes 1. `fx/TyreSignals` reads slide for smoke and sound.
+
+**Game version.**
+- `Car` fields: `compound`, `wear` (0..1), `tyreTemp` (one number per car, not per corner).
+- Compound table (invented numbers, tune by feel): grip factor S 1.03, M 1.00, H 0.97; wear rate S 1.6x,
+  M 1.0x, H 0.65x, scaled so a medium lasts ~25 laps at Baku pace. Wear per tick from tyre work
+  (`slide` x speed + lateral/longitudinal g). Temperature rises with work, falls on straights and under SC;
+  grip x 0.9 below window.
+- `Simulation` passes `tyreGrip(car)` as `surfaceGrip`. One line of change in the sim, model in a pure module
+  (`src/sim/Tyres.ts`).
+- Rules: two-compound rule enforced at the finish (+30 s if broken, game choice). Allocation tracked as set
+  list per car; used sets keep their wear. Inters/wets: no weather yet, so hidden until rain exists (L, art
+  and physics).
+- Short races scale wear by `51 / laps` so a 10 % race still needs a stop; toggle "tyre wear x1/x2/x3/off".
+
+**Effort.** M (model + tuning + HUD icon). **Depends on** nothing for wear; pit stops (4) to change sets.
+**Deterministic:** wear, temperature, grip factor, allocation, compound rule. **UI only:** tyre icon and age in
+tower, wheel colour band on the voxel car (render reads `compound`), marbles/graining visuals.
+
+## 4. Pit stops
+
+**Real rule.**
+- Pit lane speed limit 80 km/h in 2026 for all sessions [13]; Baku's F1 limit was 80 km/h in 2024 [14]
+  (60 km/h appears only in F2/2023 notes).
+- Limit applies between the pit entry and exit speed lines. At Baku the dashed white line at pit entry is the
+  track edge; cars staying on track may not cross it; at the exit a bollard must be passed on its right [15].
+- Stop: tyre change ~2 to 2.5 s for a good crew. Baku pit loss 2026: 19.27 s [3].
+- Unsafe release: car released into the path of another; team fine and/or driver time penalty **[verify]** [7].
+- Penalties: 5 s or 10 s time penalty (served at the next stop, crew may not touch the car during it, or added
+  to race time), drive-through, 10 s stop-go; also grid drops and reprimands [7] **[verify]**.
+
+**Today.** Pit lane exists only as a dressed centre line; it is outside the drivable geometry.
+
+**Game version.**
+- Make the lane drivable: `Track` gets a second path (`PitPath`, from `pit` polyline) with its own `locate`;
+  `TrackWalls` gains the pit wall and outer lane wall and opens the entry (5553 m) and exit (342 m) gaps.
+  The car's `onPitLane` flag is sim state. This is the big job (walls, ground paint already partly in
+  `world/ground/pitPaint.ts`, AI lane following).
+- Speed limit: limiter input; crossing the speed line above 80 km/h (22.2 m/s) + 1 km/h -> 5 s penalty
+  (real fine per km/h is irrelevant). Limit zone length is a tuning knob: with ~500 m of 80 km/h against
+  ~85 m/s on the straight, plus a 2.5 s stop, the loss lands near the real 19.3 s; the full 727 m lane gives
+  ~26 s.
+- Box: one per team (10 boxes, 2 cars share), positions along the pit wall. Car stops in box -> scripted
+  crew time 2.4 s (+0.2 s per set of the same team already in box; double stack). Fixed numbers, no dice.
+- Pit request: `pit` input toggles "box this lap"; player picks compound in a small menu that also sets it.
+- Unsafe release: crew releases only when no car within 15 m in the fast lane behind; no player decision, so
+  no penalty needed in single player. Kept as rule for multiplayer AI-crew parity.
+- Penalties: queue of `Penalty { kind: 'time5' | 'time10' | 'driveThrough' | 'stopGo10', reason }` per car.
+  Time penalties served at the next stop (car held extra seconds before service) or added at the finish;
+  drive-through/stop-go must be served within 3 laps or the car is disqualified (game: black flag = retired).
+- AI strategy: one-stop window from tyre wear (stop when predicted lap loss > pit loss / remaining laps),
+  compound choice from a fixed table; variation per driver from the race seed.
+
+**Effort.** L (drivable lane + AI lane driving + boxes + strategy). **Depends on** 3 (what is changed),
+2 (laps). **Deterministic:** lane geometry, limiter, speed check, stop timer, release, penalties, AI strategy.
+**UI only:** crew voxel animation, tyre stack props, "BOX BOX" radio, pit board, lollipop/lights.
+
+## 5. Overtaking aids
+
+**Real rule, 2025 (last DRS year).** Flap opens in zones when within 1 s at the detection point. Baku 2024-25
+had two zones [3][16][17]:
+
+| Zone | Detection | Activation | Game lap metres (approx.) |
+|---|---|---|---|
+| 1 | SC2 line, after pit exit, before T2 | 54 m after T2 | detect ~400, open ~622 to T3 braking ~1330 |
+| 2 | T20 apex | 447 m after T20 (2023 change; 2025 map text says 347 m **[verify]**) | detect 4951, open ~5398 (or 5298) to T1 braking ~120 |
+
+**Real rule, 2026.** DRS is gone [1][2][4].
+- Power unit: ICE about 400 kW, MGU-K up from 120 kW to 350 kW (roughly 50/50), MGU-H removed, 100 %
+  sustainable fuel [18][19]. Deployment tapers at high speed (from ~290 km/h in one explainer) [18].
+- Active aero: every car opens front and rear wing flaps in designated straight zones ("Straight Mode"), no
+  gap condition; "Corner Mode" elsewhere [1][2][4]. Sources disagree whether the front wing also moves;
+  irrelevant for the game.
+- Overtake Mode (was "Manual Override"): a car within 1 s of the car ahead at the single detection point
+  gets extra electrical energy (+0.5 MJ reported) and keeps full deployment to higher speed (~337 km/h
+  reported) on the following stretch; usable at once or spread over the lap [1][4][18] **[verify numbers]**.
+- Baku 2026 [3][16]: Straight Mode zones T2 to T3, and T19 exit to T1. Overtake detection shortly after T16,
+  activation at T17 entry.
+
+| 2026 Baku element | Game lap metres (approx.) |
+|---|---|
+| Straight Mode zone A | ~620 to ~1330 (T2 exit to T3 braking) |
+| Straight Mode zone B | ~4660 through the line to ~120 (T19 exit to T1 braking) |
+| Overtake detection | ~4060 (after T16) |
+| Overtake activation | ~4180 (T17 entry), valid to the end of the lap's zone B |
+
+- Slipstream: real tow is a drag reduction in the wake of the car ahead; strongest within ~1 to 2 car lengths
+  straight behind, fading by ~30 to 50 m.
+
+**Today.** One drag coefficient; no wake, no zones, no energy. AI passes from a pace difference (`pace`,
+`TOP_SPREAD`).
+
+**Game version (2026 rules default, DRS as a "classic" ruleset later if wanted).**
+- Slipstream first (S): in `CarPhysics`, drag x (1 - 0.25 x wake) where wake falls off with gap (0 at 40 m)
+  and lateral offset (0 beyond 2 m). Pure function of other cars' positions; deterministic. Makes the
+  2.2 km seafront straight a racing place even without other aids.
+- Straight Mode (S): zones as lap-metre ranges in `assets/tracks/baku` (new `aero` block in track.json or a
+  small TS table). In a zone, drag x 0.8 and aero grip x 0.6; closes automatically when brake > 0 or steer
+  beyond a threshold. Same for every car.
+- Energy (M): `Car.battery` (MJ), harvest under braking, deploy under throttle; power above 290 km/h tapers.
+  Overtake Mode: eligible if gap to car ahead <= 1.0 s at detection (gap measured from `RaceOrder` progress
+  and speed, in ticks); grants +0.5 MJ and lifts the taper to 337 km/h while the `overtake` input is held.
+  HUD: battery bar and an "OT" lamp. AI uses it when eligible and the car ahead is within 0.6 s.
+- Tuning risk: `FORMULA_SPEC` top speed and AI `TOP_SPEED` (94 m/s) must be re-checked after the energy model.
+
+**Effort.** Slipstream S, Straight Mode S, energy + Overtake Mode M. **Depends on** 2 (gaps need race order),
+8 (HUD). **Deterministic:** all of it (zone membership, gaps at detection, battery, drag factors).
+**UI only:** wing flap animation on the voxel car, zone boards, HUD lamp, sound of deployment.
+
+## 6. Flags and neutralisation
+
+**Real rule.** **[verify all]**
+- Yellow (single): danger, slow down, no overtaking in that marshal sector. Double yellow: slow
+  significantly, be ready to stop; a minimum time (delta) also applies in double-yellow zones since 2023 [20].
+- Blue: a lapped car must let the faster car through; ignoring three blue flags is penalised.
+- Virtual Safety Car: no physical car; every driver stays above a reference lap delta (about 30 to 40 % slower),
+  no overtaking; 10 to 15 s warning before green [20].
+- Safety Car: field queues behind the SC, no overtaking; lapped cars may be told to unlap; SC in at the end of
+  the lap after "SC in this lap"; restart at the leader's pace, overtaking from the control line.
+- Red flag: session stopped, cars to the pit lane, free tyre change; restart usually standing from the grid.
+- Track limits: track edge is the white line; a lap is deleted (quali) or counted (race) when all four wheels
+  are beyond it; race: warning after the 3rd, 5 s penalty on the 4th, further ones after.
+
+**Today.** Marshal posts with marshals every <= 230 m (props). `wallHit` events with impact speed. No flags.
+At Baku most of the lap is walls, so track limits matter only at T1, T2, T3, T15, T16 run-offs.
+
+**Game version.**
+- Marshal sectors: the posts' lap metres (`postDistances`) define sectors (~30 on the lap). Flag state per
+  sector in `RaceControl`.
+- Incident detector (deterministic): car speed < 3 m/s for 1 s off the racing line, or `wallHit` impact >
+  20 m/s -> single yellow in that sector and the one before; car blocking > 50 % of width -> double yellow.
+  Cleared when the car moves on or is "recovered" (car removed after 20 s).
+- Rules: no position gained in a yellow sector (else give it back in 2 s or 5 s penalty); double yellow speed
+  cap = 60 % of the speed profile there.
+- VSC (M): when a car is stranded in a dangerous place for > 10 s (outside a run-off). Per-car speed cap =
+  70 % of the profile speed at that lap metre; no overtakes; 10 s warning. Simple and uses `SpeedProfile`.
+- Safety Car (L): a new car entity (invented livery, no real brand), own driver following the line at
+  ~70 % pace; queue logic for AI (follow at 10 car lengths, no passing); unlapping; restart release at a fixed
+  point. Needs AI "follow mode" that RaceDriver partly has (`followSpeed`).
+- Red flag (L, low priority): only for multi-car blockages; requires drivable pit lane.
+- Blue flags (S): lapped AI yields on the next straight; player gets a HUD blue panel; 3 ignored -> 5 s.
+- Track limits (S): count when the car centre is more than half a car width beyond the edge
+  (`trackOffset` vs local width); quali lap deleted; race 3 warnings then 5 s.
+- Marshal posts show the sector's flag colour (render reads sector state).
+
+**Effort.** Yellows + blue + track limits S-M; VSC M; SC L; red L. **Depends on** 2, 4 (red flag, SC pit
+stops), 8. **Deterministic:** incident detection, sector flags, caps, overtake checks, SC car itself.
+**UI only:** flag panels, marshal flag animation, light panels, "VSC" HUD, sounds.
+
+## 7. Scoring and classification
+
+**Real rule.**
+- Grand Prix points 25-18-15-12-10-8-6-4-2-1 for P1 to P10. Fastest-lap bonus point removed from 2025 on [21].
+- Sprint: 8-7-6-5-4-3-2-1 [8].
+- Classification: a car must complete 90 % of the winner's laps (rounded down) to be classified
+  **[verify]**. Others are DNF / not classified.
+- Shortened race (red flag, not restarted): reduced scales by distance completed; no points under 2 green
+  laps (rule from 2022) **[verify for 2026]**.
+- Championship: drivers' and constructors' tables; ties broken by number of wins, then seconds, etc.
+
+**Today.** Nothing. Cars cannot retire (no damage), so DNF only by a future rule (black flag, damage).
+
+**Game version.**
+- Results table at the chequered flag: position, laps, total time or `+gap` / `+n laps`, best lap, stops,
+  penalties applied. Time penalties folded in.
+- Points: full table regardless of chosen race share (the player chose the distance); reduced scale only if a
+  race is red-flagged and not restarted.
+- Classification 90 % rule; DNF when a car is retired (black flag, or later damage model).
+- Championship: season = list of races (Baku only for now, repeatable), drivers' and teams' tables for the
+  invented 10 teams. Stored in `localStorage` (UI layer). Results are deterministic outputs of the race, so a
+  multiplayer peer can verify them.
+
+**Effort.** S (points, results), M with season screens. **Depends on** 2. **Deterministic:** finish order,
+laps, total times, penalties. **UI only:** tables, storage, ceremony.
+
+## 8. Broadcast feel
+
+**Real practice.** Timing tower on the left: position, three-letter code, interval or gap to leader, tyre
+compound and age, pit/out flags, fastest lap purple; sector colours (purple overall best, green personal);
+team radio clips; replays of incidents.
+
+**Today.** HUD shows lap, current/last/best, position `n/field`, minimap. Announcer is a synthesized murmur.
+
+**Game version.**
+- Timing tower (S-M): left column, 20 rows, three-letter codes of invented drivers, team colour bar from
+  `TEAMS`, interval in seconds, tyre dot, "PIT" and penalty marks. Gaps from `RaceOrder` progress at the line, in ticks. Updates 2 x/s.
+- Sector colours from `LapTimer` (needs per-car timers; cheap).
+- Radio (S): short invented lines (UI language, like the HUD), triggered by events: "box this lap", "car
+  behind is 1 s back", "yellow flag, sector 7", "tyres are going", "P3, good job". Text box + radio crackle
+  sound (new `calls.ts` entry). Rule-based, not random, so replays match.
+- Graphics: lights-out banner, fastest lap card, penalty card, chequered card, "VSC/SC" banners.
+- Replays (M): deterministic sim means a replay = `RaceConfig` + per-tick inputs (3 numbers x 20 cars x 120 Hz,
+  ~70 KB/min unpacked, compresses well). Replay re-simulates; camera free or chase. Also the base for
+  multiplayer and bug reports.
+
+**Effort.** Tower S-M, radio S, replays M. **Depends on** 2 (race state), 3/4 for tyre and pit columns.
+**Deterministic:** only the inputs log. **UI only:** everything else.
+
+---
+
+## Phased plan
+
+Effort in agent-hours (one Opus agent, including tests, lint and screenshots). Smallest playable first.
+
+| Phase | Content | Playable result | Agent-hours |
+|---|---|---|---|
+| **1. A real race** | `RaceConfig` (laps 10/25/50/100 %, field, seed); `RaceControl` in `src/race` owning `StartLights`, per-car `LapTimer`s and `RaceOrder`, stepped with the sim; grid hold, lights, jump start (5 s); finish and chequered; results table with points; timing tower v1 (pos, name, interval); slipstream; blue flags for AI | Pick a distance, start from lights, race to a flag, see points | 12-16 |
+| **2. Weekend** | Practice / Qualifying (short and Q1/Q2/Q3) / Race menu; grid from quali; track limits (lap deletion, warnings, 5 s); AI out-lap/push/in-lap; time skip; sector colours; radio text v1 | Qualify for the grid, then race | 10-14 |
+| **3. Tyres and pits** | Tyre model (compound, wear, temp) through `surfaceGrip`; drivable pit lane (path, walls, entry/exit lines); limiter at 80 km/h; boxes per team; 2.4 s stops; penalties served in the pits; two-compound rule; AI one-stop strategy; tower tyre column | Strategy races with undercuts | 24-32 |
+| **4. 2026 aids and neutralisation** | Straight Mode zones; battery and Overtake Mode with detection at ~4060 m; yellow/double yellow sectors from marshal posts, VSC; then Safety Car car + queue + restart; marshal flags rendered | Races that change after incidents | 22-30 |
+| **5. Season and broadcast** | Championship over repeated rounds (and future tracks), teams table; sprint preset (17 laps, 8-1 points, SQ); replays from input log; red flag; broadcast cards | A season with standings and replays | 16-22 |
+
+Total about 85 to 115 agent-hours. Phase 3 is the first to touch `TrackWalls` and track data: write a short
+pit lane geometry report before it.
+
+**Order notes.**
+- Phase 1 must land before multiplayer work: it fixes where race rules live (`RaceControl` stepped in lockstep).
+- `CarInput` grows once, in phase 3/4 (`limiter`, `pit`, `overtake`); do it in one change to keep the network
+  format stable.
+- Out of this plan: weather (inters/wets) and damage/DNFs (both L, need art). Formation lap: optional, phase 2.
+
+## Sources
+
+Fetched through web search summaries (fia.com and formula1.com are blocked in this session's network).
+
+1. Formula 1, "The beginner's guide to the 2026 regulations",
+   https://www.formula1.com/en/latest/article/the-beginners-guide-to-the-2026-regulations.6j0tS0hrHG2T01tpmK6XYz
+2. Formula 1, "From smaller cars to a bigger budget cap: 12 rule changes you need to know in 2026",
+   https://www.formula1.com/en/latest/article/from-smaller-cars-to-a-bigger-budget-cap-12-rule-changes-you-need-to-know-in.56uUTFhB0z5j3iZfhC0rGP
+3. Formula 1, "Circuit guide: everything you need to know about the Baku City Circuit" (51 laps, 306.049 km,
+   Straight Mode zones, overtake detection), and "Need to know ... 2026 Azerbaijan Grand Prix" (pit loss
+   19.27 s), as cited in `docs/research/baku-city-circuit.md`,
+   https://www.formula1.com/en/latest/article/circuit-guide-everything-you-need-to-know-about-the-baku-city-circuit.320UGBNQu2ALdgAtax1gRn
+4. ESPN, "Formula 1's new terminology explained: Overtake Mode, Boost",
+   https://www.espn.com/f1/story/_/id/47333501/
+5. The Race, "How will F1 qualifying work in 2026?", https://www.the-race.com/formula-1/how-does-f1-qualifying-work-2026/
+6. Motorsport.com, "2026 F1 qualifying format explained as Cadillac expands the grid to 22 cars",
+   https://www.motorsport.com/f1/news/2026-f1-qualifying-format-explained-as-cadillac-expands-the-grid-to-22-cars/10788081/
+7. Formula 1, "The beginner's guide to F1 penalties",
+   https://www.formula1.com/en/latest/article/the-beginners-guide-to-f1-penalties.5lne3FfE8IXpGOagsmfq90 ;
+   Wikipedia, "107% rule", https://en.wikipedia.org/wiki/107%25_rule
+8. Formula 1, "The beginner's guide to the F1 Sprint",
+   https://www.formula1.com/en/latest/article/the-beginners-guide-to-the-f1-sprint.55yJBEiF7vYkZEwSV9lZJ9
+9. Motorsport Magazine, "How 2026 F1 sprint races work",
+   https://www.motorsportmagazine.com/articles/single-seaters/f1/how-2026-f1-sprint-races-work-qualifying-points-and-schedule/
+10. Formula 1, "Pirelli confirm 2026 tyre compounds",
+    https://www.formula1.com/en/latest/article/pirelli-confirm-2026-tyre-compounds-as-f1-gets-set-for-a-new-era-of.6la0zKVsCYwWk9AAISz4Yw
+11. Formula 1, "The beginner's guide to F1 tyres",
+    https://www.formula1.com/en/latest/article/the-beginners-guide-to-formula-1-tyres.61SvF0Kfg29UR2SPhakDqd
+12. FIA, 2026 F1 Regulations Section B Sporting, Issue 07 (2026-06-25),
+    https://api.fia.com/system/files/documents/fia_2026_f1_regulations_-_section_b_sporting_-_iss_07_-_2026-06-25.pdf
+    (could not be opened; two-compound rule confirmed only by secondary FAQ)
+13. Formula 1, "Explained: why are there pit lane speed limits in F1",
+    https://www.formula1.com/en/latest/article/explained-why-are-there-pit-lane-speed-limits-in-f1-and-how-are-they-measured.jc4jiWVsfbRhb62QomSf0
+14. FIA, "2024 Azerbaijan Grand Prix - Infringement - Car 22 - Pit Lane Speeding" (limit 80 km/h),
+    https://www.fia.com/sites/default/files/decision-document/2024%20Azerbaijan%20Grand%20Prix%20-%20Infringement%20-%20Car%2022%20-%20Pit%20Lane%20Speeding.pdf
+15. Motorsport.com, "FIA clarifies pit entry line limits for F1 Azerbaijan GP",
+    https://www.motorsport.com/f1/news/fia-clarifies-pit-entry-line-limits-for-f1-azerbaijan-gp/10319874/
+16. FIA, "2025 Baku Event - Circuit Map",
+    https://www.fia.com/system/files/decision-document/2025_baku_event_-_circuit_map_-_baku_2025.pdf
+17. Motorsport.com, "FIA shortens Baku DRS zone for F1 Azerbaijan GP" (activation moved to 447 m after T20),
+    https://www.motorsport.com/f1/news/fia-shortens-baku-drs-zone-for-f1-azerbaijan-gp/10461003/
+18. The Race, "F1 2026's new engine rules explained",
+    https://www.the-race.com/formula-1/f1-2026-new-power-unit-engine-rules-explained/
+19. Formula 1, "2026 regulations explained: all you need to know about F1's new power units",
+    https://www.formula1.com/en/latest/article/2026-regulations-explained-all-you-need-to-know-about-f1-their-new-power-units.14jfv7a36905uDJDdNyfQd
+20. FIA, "FIA Insights: developing a new delta for double yellow flag zones",
+    https://www.fia.com/news/fia-insights-developing-new-delta-double-yellow-flag-zones ;
+    Formula 1, "FIA clarifies new virtual safety car procedures",
+    https://www.formula1.com/en/latest/article/fia-clarifies-new-virtual-safety-car-procedures.3kAXqSlWzpv5DRXo8eW8Nf
+21. Formula 1, "Fastest lap point to be scrapped in 2025",
+    https://www.formula1.com/en/latest/article/fastest-lap-point-to-be-scrapped-in-2025-after-latest-fia-world-motor-sport.4pUjDzWnGRN7KVWENLc1BY

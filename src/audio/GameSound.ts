@@ -13,6 +13,8 @@ export interface GameSoundOptions {
   readonly kerbs: KerbMap;
   /** the soundscape build, one sample per step (SoundscapeMap.building); run in idle time from load */
   readonly soundscape: Generator<void, SoundscapeMap>;
+  /** the player's engine revs on the grid by itself (demo, recordings) */
+  readonly autoRev?: boolean;
 }
 
 /** Work done per idle slice while the soundscape map is built, milliseconds. */
@@ -36,6 +38,8 @@ export class GameSound {
   private audio: RaceAudio | null = null;
   private map: SoundscapeMap | null = null;
   private muted = false;
+  /** the latest start cue, replayed (silently) when the sound starts after it */
+  private lastCue: StartCue | null = null;
   private ms = 0;
   private frames = 0;
 
@@ -87,6 +91,7 @@ export class GameSound {
 
   /** A start-light cue from the race (lights on one by one, lights out). */
   cue(c: StartCue): void {
+    this.lastCue = c;
     const time = this.clock();
     if (time !== null) this.audio?.cue(c, time);
   }
@@ -134,12 +139,15 @@ export class GameSound {
   }
 
   private makeAudio(ctx: BaseAudioContext, volume: number | undefined): RaceAudio {
-    return new RaceAudio(ctx, {
+    const audio = new RaceAudio(ctx, {
       playerId: this.options.playerId,
       kerbs: this.options.kerbs,
       soundscape: this.map,
+      autoRev: this.options.autoRev,
       volume,
     });
+    if (this.lastCue) audio.cue(this.lastCue, 0, true);
+    return audio;
   }
 
   private buildMap(): void {

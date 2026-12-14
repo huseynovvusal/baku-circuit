@@ -21,7 +21,10 @@ export function newZones(): ZoneWeights {
 }
 
 /** The parts of the map the soundscape reads. */
-export type SoundscapeWorld = Pick<WorldFile, 'sea' | 'coastline' | 'parks' | 'trees' | 'buildings'>;
+export type SoundscapeWorld = Pick<
+  WorldFile,
+  'sea' | 'coastline' | 'parks' | 'trees' | 'buildings'
+>;
 
 /** What the map needs: something that knows where a lap distance is. */
 export interface LapPath {

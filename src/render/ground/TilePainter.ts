@@ -64,7 +64,7 @@ export class TilePainter {
   constructor(private readonly layers: TileLayers) {}
 
   /** The full tile, S x S pixels; its top-left corner is ground pixel (cx * CS - 1, cy * CS - 1). */
-  paint(cx: number, cy: number): Uint32Array {
+  paint(cx: number, cy: number): Uint32Array<ArrayBuffer> {
     const rx = cx * CS - M;
     const ry = cy * CS - M;
     const L = this.layers;
@@ -102,7 +102,7 @@ export class TilePainter {
    * the right surfaces, paint and rubber in their texture colours, without surface outlines, kerb stone
    * edges or shore foam (no edge field).
    */
-  paintCoarse(cx: number, cy: number): Uint32Array {
+  paintCoarse(cx: number, cy: number): Uint32Array<ArrayBuffer> {
     const x0 = cx * CS - Q;
     const y0 = cy * CS - Q;
     const L = this.layers;

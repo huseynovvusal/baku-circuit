@@ -165,6 +165,35 @@ export function cheer(mix: Mixer, out: AudioNode, at: number, level: number): vo
   clap.stop(at + 2.5);
 }
 
+/** The whole crowd at lights out: a long swell of voices with applause under it. */
+export function roar(mix: Mixer, out: AudioNode, at: number, level: number): void {
+  const ctx = mix.ctx;
+  const rng = mix.rng;
+  for (const [f, q, share] of [
+    [600, 0.7, 1],
+    [1500, 1.2, 0.6],
+  ] as const) {
+    const s = ctx.createBufferSource();
+    s.buffer = mix.white;
+    s.loop = true;
+    const g = gainNode(ctx, 0);
+    envelope(g, at, level * share, 0.7, 2.6, 1.2);
+    s.connect(filterNode(ctx, 'bandpass', f, q))
+      .connect(g)
+      .connect(out);
+    s.start(at, rng() * 2);
+    s.stop(at + 8);
+  }
+  const clap = ctx.createBufferSource();
+  clap.buffer = mix.applause;
+  clap.loop = true;
+  const cg = gainNode(ctx, 0);
+  envelope(cg, at + 0.3, level * 0.9, 0.6, 2.5, 1);
+  clap.connect(cg).connect(out);
+  clap.start(at + 0.3, rng() * 1.5);
+  clap.stop(at + 8);
+}
+
 /** Vowel formants (Hz), enough for a voice on a loudspeaker that says nothing in particular. */
 const VOWELS: readonly (readonly [number, number])[] = [
   [730, 1090],

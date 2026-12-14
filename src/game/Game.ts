@@ -21,6 +21,7 @@ import { Scene, type SceneLayer } from '@/render/Scene';
 import { LapTimer } from '@/race/LapTimer';
 import { RaceOrder } from '@/race/RaceOrder';
 import { slotCentre, startGrid, type GridSlot } from '@/race/StartGrid';
+import { StartLights } from '@/race/StartLights';
 import type { Car } from '@/sim/Car';
 import { FORMULA_SPEC } from '@/sim/CarSpec';
 import { SIM_DT, Simulation } from '@/sim/Simulation';
@@ -46,7 +47,15 @@ export interface GameOptions {
   readonly photo: { readonly x: number; readonly y: number; readonly angle: number } | null;
   /** height of the game screen in game pixels; null picks the reference camera distance */
   readonly viewHeight: number | null;
+  /** seed of the start lights hold; null: no start sequence, cars go at once */
+  readonly startSeed: number | null;
 }
+
+/**
+ * What every car gets while the start lights hold the grid: no pedals at all (the car is standing, and the
+ * brake pedal at a standstill selects reverse in CarPhysics).
+ */
+const HELD: Readonly<CarInput> = { steer: 0, throttle: 0, brake: 0 };
 
 /**
  * The camera sits at its nearest below the first speed (m/s) and pulls back to its widest above the second.
@@ -100,6 +109,8 @@ export class Game {
   private readonly events: SimEvent[] = [];
   private readonly loop = new FixedLoop(SIM_DT);
   private readonly hud: Hud;
+  /** the start sequence; read `startLights.stateAt(sim.tick)` / `eventsIn(from, to)` for sound */
+  readonly startLights: StartLights | null;
   private readonly jitter = mulberry32(7);
   /** every car in the race, the player first */
   readonly entries: Entry[] = [];
@@ -165,10 +176,15 @@ export class Game {
     this.scene.add(this.cars);
     // three equal sectors until the official timing lines are placed
     this.timer = new LapTimer(track.length, [track.length / 3, (2 * track.length) / 3]);
+    this.startLights =
+      options.startSeed === null ? null : new StartLights(options.startSeed, SIM_DT);
     this.hud = new Hud(
       overlay,
       options.demo ? 'demo' : 'ox düymələri və ya WASD · boşluq: əyləc',
-      track.points,
+      track,
+      this.entries,
+      this.player.id,
+      this.startLights,
     );
   }
 
@@ -226,14 +242,17 @@ export class Game {
     this.events.length = 0;
     for (let s = 0; s < steps; s++) {
       this.cars.capture();
+      // before lights out every car stands still, whatever its driver asks
+      const held = this.startLights?.holding(this.sim.tick) ?? false;
       this.sim.cars.forEach((car, i) => {
         const input = this.drivers[i]?.control(car);
-        if (input) this.inputs[i] = input;
+        if (input) this.inputs[i] = held ? HELD : input;
       });
       for (const e of this.sim.step(this.inputs)) this.events.push(e);
       this.timer.update(this.player.lapDistance, this.sim.time);
       this.order.update(this.sim.cars);
     }
+    this.hud.observe(this.sim.cars, this.sim.time, this.events);
     for (const e of this.events)
       if (e.carId === this.player.id)
         this.cam.shake = Math.max(this.cam.shake, Math.min(1, e.impact / 14));
@@ -294,11 +313,6 @@ export class Game {
     this.scene.draw(v.ctx, v.shadows.ctx, this.cam, v.width, v.height);
     this.cars.drawGhosts(v.ctx, this.cam);
     this.effects?.draw(v.ctx, this.cam);
-    this.hud.update(
-      this.player,
-      this.timer.times,
-      this.order.positionOf(this.player.id),
-      this.order.size,
-    );
+    this.hud.update(this.player, this.timer.times, this.sim.time, this.sim.tick);
   }
 }

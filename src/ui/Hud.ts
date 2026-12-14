@@ -1,82 +1,125 @@
-import { formatLapTime, type LapTimes } from '@/race/LapTimer';
+import { COMPOUNDS } from '@/models/car/palette';
+import { driverFor } from '@/race/drivers';
+import type { LapTimes } from '@/race/LapTimer';
+import type { StartLights } from '@/race/StartLights';
 import type { Car } from '@/sim/Car';
+import { SIM_DT } from '@/sim/Simulation';
+import type { SimEvent } from '@/sim/types';
 import type { Pt } from '@/world/types';
+import { compoundLetter, hex } from './format';
 import { Minimap } from './Minimap';
+import { Popups, type Tag } from './Popups';
+import { RaceBoard, type Standing } from './RaceBoard';
+import { SessionInfo, type FlagState } from './SessionInfo';
+import { StartGraphic } from './StartGraphic';
+import { Telemetry } from './Telemetry';
+import { TimingTower, type TowerEntry } from './TimingTower';
 
-/** Upper speed of each gear in km/h, eight forward gears. */
-const GEAR_TOPS = [85, 130, 170, 210, 250, 285, 315] as const;
+export { gearAt } from './format';
 
-export function gearAt(kmh: number, reversing: boolean): string {
-  if (reversing) return 'R';
-  if (kmh < 1) return 'N';
-  const i = GEAR_TOPS.findIndex((top) => kmh < top);
-  return String(i < 0 ? GEAR_TOPS.length + 1 : i + 1);
+/** Race distance shown on the graphics: the Baku race is 51 laps. */
+export const RACE_LAPS = 51;
+/** The timing tower and the map order are refreshed this often, seconds. */
+const TOWER_EVERY = 0.1;
+/** A wall hit this hard (m/s) brings out a yellow flag for YELLOW_SECONDS. */
+const YELLOW_IMPACT = 8;
+const YELLOW_SECONDS = 5;
+
+/** A car in the race and the paint it wears (the part of Game's Entry the graphics need). */
+export interface HudEntry {
+  readonly car: Car;
+  readonly livery: { readonly number: number; readonly body: number };
 }
 
-/** The driver's instruments: speed, gear and lap times. Plain DOM on top of the game canvas. */
+/**
+ * The broadcast graphics over the game canvas, plain DOM: timing tower (left), session box and map (top
+ * right), onboard telemetry (bottom right), lap box and banners (bottom left), start lights (top centre).
+ */
 export class Hud {
-  private readonly speed = document.createElement('span');
-  private readonly gear = document.createElement('span');
-  private readonly note = document.createElement('div');
-  private readonly lap = document.createElement('div');
-  private readonly current = document.createElement('div');
-  private readonly record = document.createElement('div');
-  private readonly place = document.createElement('div');
+  private readonly board: RaceBoard;
+  private readonly tower: TimingTower;
+  private readonly session: SessionInfo;
   private readonly map: Minimap;
-  private shown = '';
-  private shownTimes = '';
-  private shownPlace = '-';
+  private readonly telemetry: Telemetry;
+  private readonly popups: Popups;
+  private readonly lights: StartGraphic;
+  private cars: readonly Car[] = [];
+  private standings: Standing[] = [];
+  private towerAt = -Infinity;
+  private yellowUntil = -Infinity;
+  private lastObserved: number | null = null;
 
-  constructor(parent: HTMLElement, hint: string, lap: readonly Pt[]) {
+  constructor(
+    parent: HTMLElement,
+    hint: string,
+    track: { readonly points: readonly Pt[]; readonly length: number },
+    entries: readonly HudEntry[],
+    private readonly playerId: number,
+    private readonly start: StartLights | null,
+  ) {
     const root = document.createElement('div');
     root.id = 'race-hud';
-    const dash = document.createElement('div');
-    dash.className = 'dash';
-    this.gear.className = 'gear';
-    this.speed.className = 'speed';
-    const unit = document.createElement('span');
-    unit.className = 'unit';
-    unit.textContent = 'km/saat';
-    dash.append(this.gear, this.speed, unit);
-    this.note.className = 'note';
-    this.note.textContent = hint;
-    const timing = document.createElement('div');
-    timing.className = 'timing';
-    this.lap.className = 'lap';
-    this.current.className = 'current';
-    this.record.className = 'record';
-    this.place.className = 'place';
-    timing.append(this.place, this.lap, this.current, this.record);
-    root.append(timing, dash, this.note);
-    this.map = new Minimap(root, lap);
+    const towerEntries: TowerEntry[] = [];
+    const tags = new Map<number, Tag>();
+    const colours = new Map<number, string>();
+    entries.forEach(({ car, livery }, i) => {
+      const driver = driverFor(livery.number, i);
+      const tyre = compoundLetter(livery.number % COMPOUNDS.length);
+      towerEntries.push({ id: car.id, code: driver.code, team: livery.body, tyre });
+      tags.set(car.id, {
+        code: driver.code,
+        name: `${driver.first.charAt(0)}. ${driver.last.toLocaleUpperCase('az')}`,
+        team: livery.body,
+      });
+      colours.set(car.id, hex(livery.body));
+    });
+    this.board = new RaceBoard(track.length);
+    this.tower = new TimingTower(root, towerEntries, playerId, RACE_LAPS);
+    const right = document.createElement('div');
+    right.className = 'right-col';
+    root.append(right);
+    this.session = new SessionInfo(right, 'BAKI');
+    this.map = new Minimap(right, track.points, colours);
+    this.lights = new StartGraphic(root);
+    this.popups = new Popups(root, playerId, tags);
+    this.telemetry = new Telemetry(root);
+    const note = document.createElement('div');
+    note.className = 'note';
+    note.textContent = `${hint} · G: interval / liderə`;
+    root.append(note);
     parent.append(root);
   }
 
-  /** @param position place in the race, 1 = leading, out of `field` cars */
-  update(car: Car, times: LapTimes, position: number, field: number): void {
-    this.showTimes(times);
-    const place = field > 1 ? `${String(position)}/${String(field)}` : '';
-    if (place !== this.shownPlace) {
-      this.shownPlace = place;
-      this.place.textContent = place;
-    }
-    this.map.update(car.x, car.y);
-    const kmh = Math.round(car.speed * 3.6);
-    const text = `${gearAt(kmh, car.forwardSpeed < -0.5)}|${String(kmh)}`;
-    if (text === this.shown) return;
-    this.shown = text;
-    this.gear.textContent = gearAt(kmh, car.forwardSpeed < -0.5);
-    this.speed.textContent = String(kmh);
+  /** Follow the race after each batch of simulation steps (also while frozen screenshots fast-forward). */
+  observe(cars: readonly Car[], time: number, events: readonly SimEvent[]): void {
+    this.cars = cars;
+    this.board.observe(cars, time);
+    const player = cars.find((c) => c.id === this.playerId);
+    if (player) this.telemetry.observe(player, time - (this.lastObserved ?? time));
+    this.lastObserved = time;
+    for (const e of events)
+      if (e.type === 'wallHit' && e.impact >= YELLOW_IMPACT) this.yellowUntil = time + YELLOW_SECONDS;
   }
 
-  private showTimes(t: LapTimes): void {
-    // tenths while the lap runs: the full time is shown once it is set
-    const running = t.current === null ? 'çıxış dövrəsi' : formatLapTime(t.current).slice(0, -2);
-    const text = `${String(t.laps + 1)}|${running}|${formatLapTime(t.last)}|${formatLapTime(t.best)}`;
-    if (text === this.shownTimes) return;
-    this.shownTimes = text;
-    this.lap.textContent = `dövrə ${String(t.laps + 1)}`;
-    this.current.textContent = running;
-    this.record.textContent = `son ${formatLapTime(t.last)} · ən yaxşı ${formatLapTime(t.best)}`;
+  /** Draw the graphics for this frame. `time` and `tick` are the simulation's. */
+  update(player: Car, times: LapTimes, time: number, tick: number): void {
+    const holding = this.start?.holding(tick) ?? false;
+    if (time - this.towerAt >= TOWER_EVERY || time < this.towerAt) {
+      this.towerAt = time;
+      this.standings = this.board.standings();
+      this.tower.update(this.standings, this.board.leaderLap(), this.board.fastestId, time);
+      const flag: FlagState = holding ? 'start' : time < this.yellowUntil ? 'yellow' : 'green';
+      this.session.update(this.board.leaderLap(), RACE_LAPS, flag);
+    }
+    const leader = this.standings[0]?.id ?? null;
+    this.map.update(this.cars, leader, this.playerId);
+    const me = this.standings.find((s) => s.id === this.playerId);
+    this.telemetry.update(player, me?.position ?? 1, this.standings.length, time);
+    this.popups.update(times, this.board, time);
+    const start = this.start;
+    if (start) {
+      const sinceOut = holding ? null : (tick - start.lightsOutTick) * SIM_DT;
+      this.lights.update(start.litAt(tick), sinceOut);
+    } else this.lights.update(null, null);
   }
 }

@@ -1,3 +1,4 @@
+import { exposeCapture, FrameCapture } from '@/audio/capture';
 import { GameSound } from '@/audio/GameSound';
 import { castleSpan, SoundscapeMap } from '@/audio/soundscape';
 import { KerbMap } from '@/audio/surfaces';
@@ -12,7 +13,8 @@ const MAIDEN_TOWER = [-491, 317] as const;
 /**
  * The game itself. URL parameters: demo=1 (autopilot), at=<lap distance in metres>, cars=<cars on track, 1..20>, t=<seconds> (simulate
  * that long, draw one frame and stop), h=<screen height in game pixels>, px/py/pa=<fixed camera: metres and
- * degrees, pa is the world direction that points up the screen>.
+ * degrees, pa is the world direction that points up the screen>, rec=<seconds> (recording mode: a tool steps
+ * the frames and takes the sound, see audio/capture.ts and tools/perf/recordAv.mjs).
  */
 export function runGame(
   canvas: HTMLCanvasElement,
@@ -25,6 +27,9 @@ export function runGame(
     const v = raw === null ? NaN : Number(raw);
     return Number.isFinite(v) ? v : null;
   };
+  const rec = num('rec');
+  // before the game asks for its first frame: in recording mode the tool owns the frame clock
+  const capture = rec !== null && rec > 0 ? new FrameCapture(window, rec) : null;
   const nearTower = bakuTrack.locate(MAIDEN_TOWER[0], MAIDEN_TOWER[1]).d;
   const game = new Game(canvas, overlay, bakuWorld, bakuTrack, {
     demo: q.get('demo') === '1',
@@ -33,6 +38,11 @@ export function runGame(
     freezeAt: num('t'),
     photo: photoView(num('px'), num('py'), num('pa')),
     viewHeight: num('h'),
+    // start lights only on the real grid (at=0); lights=0 skips them, seed=<n> fixes the hold
+    startSeed:
+      num('at') === 0 && num('lights') !== 0
+        ? (num('seed') ?? (num('t') === null ? Date.now() % 100000 : 1))
+        : null,
   });
   const scenery = new Scenery(bakuTrack, game.walls, bakuWorld, game.sim.cars, {
     corners: bakuCorners,
@@ -47,22 +57,36 @@ export function runGame(
     track: bakuTrack,
   });
   for (const { car, livery } of game.entries) effects.setLivery(car.id, livery.body, livery.accent);
-  // sound starts on the first key or click; never in frozen screenshot mode (t=)
-  const playerId = game.entries[0]?.car.id ?? 0;
+  // sound starts on the first key or click (or with a recording); never in frozen screenshot mode (t=)
   const sound =
     num('t') === null
-      ? new GameSound(window, () => ({
-          playerId,
-          kerbs: KerbMap.forTrack(bakuTrack),
-          soundscape: SoundscapeMap.build(bakuTrack, bakuWorld, {
-            stands: scenery.dressing.zones,
-            stone: castleSpan(bakuCorners),
-          }),
-        }))
+      ? new GameSound(
+          window,
+          {
+            playerId: game.entries[0]?.car.id ?? 0,
+            kerbs: KerbMap.forTrack(bakuTrack),
+            soundscape: SoundscapeMap.building(bakuTrack, bakuWorld, {
+              stands: scenery.dressing.zones,
+              stone: castleSpan(bakuCorners),
+            }),
+            autoRev: true,
+          },
+          capture,
+        )
       : null;
+  if (capture && sound) exposeCapture(window, capture, sound);
+  let lightsTick = -1;
   game.setEffects({
     update: (cars, inputs, events, dt) => {
       effects.update(cars, inputs, events, dt);
+      const lights = game.startLights;
+      if (sound && lights) {
+        const tick = game.sim.tick;
+        if (lightsTick < 0 && lights.holding(tick)) sound.cue({ type: 'grid' });
+        for (const e of lights.eventsIn(lightsTick, tick))
+          sound.cue(e.type === 'lightOn' ? { type: 'lightOn', index: e.light } : e);
+        lightsTick = tick;
+      }
       sound?.update(cars, inputs, events, dt);
     },
     draw: (ctx, cam) => {

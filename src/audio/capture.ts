@@ -78,3 +78,33 @@ export class FrameCapture {
     return t;
   }
 }
+
+/** What a recording tool can call on the page, as `window.__av`. */
+export interface CaptureHook {
+  /** run one frame `ms` after the previous one */
+  step(ms: number): void;
+  begin(): void;
+  marker(): void;
+  /** base64 WAV of the recording's sound */
+  recording(): Promise<string>;
+}
+
+export function exposeCapture(
+  win: Window,
+  capture: FrameCapture,
+  sound: { recording(): Promise<string> },
+): void {
+  const hook: CaptureHook = {
+    step: (ms) => {
+      capture.step(ms);
+    },
+    begin: () => {
+      capture.begin();
+    },
+    marker: () => {
+      capture.marker();
+    },
+    recording: () => sound.recording(),
+  };
+  Object.assign(win, { __av: hook });
+}

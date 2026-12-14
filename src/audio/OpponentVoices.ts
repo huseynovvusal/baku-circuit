@@ -13,6 +13,7 @@ import {
 import { airCutoff, distanceGain, doppler, panOf } from './mapping';
 import type { Mixer } from './Mixer';
 import { filterNode, gainNode, loopNode, oscNode, Smoothed } from './Smoothed';
+import { clutchBog, heldRpm, heldThrottle, type StartPhase } from './StartSounds';
 import { engineWave } from './waves';
 
 /** Only this many other cars are heard at once, the nearest ones. */
@@ -120,6 +121,7 @@ export class OpponentVoices {
     listener: Car,
     time: number,
     dt: number,
+    start: StartPhase | null = null,
   ): void {
     this.slots = assignVoices(cars, listener.id, listener.x, listener.y, this.slots);
     this.voices.forEach((v, k) => {
@@ -130,9 +132,15 @@ export class OpponentVoices {
         v.carId = -1;
         return;
       }
-      const throttle = clamp(inputs[car.id]?.throttle ?? car.throttle, 0, 1);
       const kmh = car.speed * 3.6;
-      const target = opponentRpm(kmh, car.forwardSpeed < -0.5, throttle);
+      // held on the grid the inputs are zero: the drivers rev by themselves, and bog as the clutch bites
+      const held = start?.held === true && kmh < 3;
+      const throttle = held
+        ? heldThrottle(start.stage, time, car.id)
+        : clamp(inputs[car.id]?.throttle ?? car.throttle, 0, 1);
+      const bog = start ? clutchBog(start.sinceOut(time) - (car.id % 5) * 0.03) : 1;
+      const target =
+        (held ? heldRpm(throttle) : opponentRpm(kmh, car.forwardSpeed < -0.5, throttle)) * bog;
       const prev = this.rpm.get(car.id) ?? target;
       const rpm = prev + (target - prev) * (1 - Math.exp(-dt / 0.03));
       this.rpm.set(car.id, rpm);
@@ -163,7 +171,12 @@ export class OpponentVoices {
       v.rasp.set((0.1 + 0.5 * throttle) * (0.4 + 0.6 * rf), time);
       v.raspHz.set(clamp(firingHz(rpm) * shift * 2.2, 250, 5000), time);
       v.air.set(airCutoff(d) * (0.5 + 0.5 * throttle), time);
-      v.gain.set(LEVEL * distanceGain(d) * (0.55 + 0.45 * rf) * (0.6 + 0.4 * throttle), time);
+      // on the grid the cars around are close: keep the player's own engine the loudest
+      const near = start && start.stage !== 'race' ? 0.6 : 1;
+      v.gain.set(
+        near * LEVEL * distanceGain(d) * (0.55 + 0.45 * rf) * (0.6 + 0.4 * throttle),
+        time,
+      );
       v.pan.set(panOf(dx, dy, listener.heading), time);
     });
   }

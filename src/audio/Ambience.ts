@@ -1,5 +1,5 @@
 import { clamp } from '@/core/math';
-import { airHorn, announcer, carHorn, cheer, chirp, coo, flap, gull } from './calls';
+import { airHorn, announcer, carHorn, cheer, chirp, coo, flap, gull, roar } from './calls';
 import type { Mixer } from './Mixer';
 import { filterNode, gainNode, loopNode, Smoothed } from './Smoothed';
 import type { ZoneWeights } from './soundscape';
@@ -155,6 +155,19 @@ export class Ambience {
       cheer(this.mix, this.place(), at, 0.07 * z.crowd);
     if (time > this.talkUntil && chance(RATES.announcer, z.crowd))
       this.talkUntil = at + announcer(this.mix, this.place(0.3), at, 0.05) + 4;
+  }
+
+  /** The circuit announcer starts talking now if not already (the cars are on the grid). */
+  announce(time: number): void {
+    if (time < this.talkUntil) return;
+    this.talkUntil = time + announcer(this.mix, this.place(0.3), time, 0.06) + 1.5;
+  }
+
+  /** Lights out: the stands erupt, horns and all. */
+  roar(time: number): void {
+    roar(this.mix, this.place(0.2), time, 0.16);
+    airHorn(this.mix, this.place(), time + 0.4, 0.05);
+    airHorn(this.mix, this.place(), time + 1.1, 0.04);
   }
 
   /** A stereo position somewhere around the listener for a one-shot. */

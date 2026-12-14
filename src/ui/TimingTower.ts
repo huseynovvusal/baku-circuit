@@ -11,7 +11,7 @@ export interface TowerEntry {
 
 /** Rows shown on a narrow screen besides the player and the cars right around them. */
 const NARROW_TOP = 3;
-const NARROW_QUERY = '(max-width: 700px)';
+const NARROW_QUERY = '(max-width: 700px), (max-height: 500px)';
 
 interface Row {
   readonly el: HTMLDivElement;

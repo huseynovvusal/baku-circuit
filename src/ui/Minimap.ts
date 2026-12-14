@@ -83,7 +83,7 @@ export class Minimap {
     parent.append(this.canvas);
   }
 
-  /** Redraw the dots; positions in world metres, the field in race order (leader first). */
+  /** Redraw the dots; positions in world metres. */
   update(cars: readonly MapCar[], leaderId: number | null, playerId: number): void {
     let key = '';
     for (const c of cars)
@@ -96,7 +96,6 @@ export class Minimap {
     g.drawImage(this.outline, 0, 0);
     let player: MapCar | null = null;
     let leader: MapCar | null = null;
-    // back to front: the leader ends on top of the pack
     for (let i = cars.length - 1; i >= 0; i--) {
       const c = cars[i];
       if (!c) continue;

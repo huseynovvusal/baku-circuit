@@ -18,6 +18,14 @@ import {
 import { Mixer } from './Mixer';
 import { OpponentVoices } from './OpponentVoices';
 import { newZones, type SoundscapeMap } from './soundscape';
+import {
+  clutchBog,
+  heldThrottle,
+  launchChirp,
+  StartPhase,
+  StartSounds,
+  type StartCue,
+} from './StartSounds';
 import { ScrapeWatch, type KerbMap } from './surfaces';
 import { TyreVoice } from './TyreVoice';
 
@@ -29,6 +37,8 @@ export interface RaceAudioOptions {
   readonly seed?: number;
   /** master volume to start at; 0 fades in on the first setMuted(false) */
   readonly volume?: number;
+  /** the player's engine revs on the grid by itself (demo, recordings): nobody holds a throttle there */
+  readonly autoRev?: boolean;
   /** which parts to build; all by default (the offline renders switch some off) */
   readonly parts?: Partial<Record<'engine' | 'opponents' | 'tyres' | 'ambience', boolean>>;
 }
@@ -53,6 +63,9 @@ export class RaceAudio {
   private readonly tone = newEngineTone();
   private readonly tyreTone = newTyreTone();
   private readonly zones = newZones();
+  private readonly start = new StartPhase();
+  private readonly startSounds: StartSounds;
+  private soundscape: SoundscapeMap | null;
 
   constructor(
     ctx: BaseAudioContext,
@@ -65,6 +78,24 @@ export class RaceAudio {
     this.tyres = parts.tyres ? new TyreVoice(this.mix) : null;
     this.impacts = new ImpactSounds(this.mix);
     this.ambience = parts.ambience ? new Ambience(this.mix) : null;
+    this.startSounds = new StartSounds(this.mix);
+    this.soundscape = options.soundscape ?? null;
+  }
+
+  /** The soundscape map arrives later when it is built in idle time. */
+  setSoundscape(map: SoundscapeMap): void {
+    this.soundscape = map;
+  }
+
+  /** A start-light cue at audio time `time`. `silent` only sets the stage (catching up on a missed cue). */
+  cue(c: StartCue, time: number, silent = false): void {
+    this.start.cue(c, time);
+    if (silent) return;
+    if (c.type === 'lightOn') this.startSounds.beep(time, c.index);
+    else if (c.type === 'lightsOut') {
+      this.startSounds.chirps(time, 4);
+      this.ambience?.roar(time);
+    } else this.ambience?.announce(time);
   }
 
   update(
@@ -81,13 +112,21 @@ export class RaceAudio {
     readTyres(player, input, this.signals);
     const speed = player.speed;
 
+    this.start.update(time);
+    const stage = this.start.stage;
+    const held = this.start.held;
+    const sinceOut = this.start.sinceOut(time);
+    if (launchChirp(sinceOut) > this.signals.spin) this.signals.spin = launchChirp(sinceOut);
     const m = this.engineModel.update(
       {
         kmh: speed * 3.6,
         reversing: player.forwardSpeed < -0.5,
-        throttle: input.throttle,
+        throttle:
+          held && this.options.autoRev ? heldThrottle(stage, time, player.id) : input.throttle,
         brake: input.brake,
-        spin: this.signals.spin,
+        spin: Math.max(this.signals.spin, launchChirp(sinceOut) * 0.8),
+        held,
+        bog: clutchBog(sinceOut),
       },
       dt,
     );
@@ -99,9 +138,9 @@ export class RaceAudio {
     const grind = this.scrape.update(player);
     tyreTone(this.signals, speed, player.sideSpeed, this.tyreTone);
     this.tyres?.update(this.tyreTone, speed, kerb, grind, time);
-    this.opponents?.update(cars, inputs, player, time, dt);
+    this.opponents?.update(cars, inputs, player, time, dt, this.start);
 
-    const map = this.options.soundscape;
+    const map = this.soundscape;
     if (map) map.at(player.lapDistance, this.zones);
     this.mix.setEcho(this.zones.stone, time);
     this.ambience?.update(this.zones, this.excitement(cars, player), time, dt);

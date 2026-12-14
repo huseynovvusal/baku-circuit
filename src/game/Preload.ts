@@ -1,0 +1,159 @@
+import type { PropId } from '@/models/PropCatalog';
+import { FollowCamera } from '@/render/FollowCamera';
+import type { SceneItem } from '@/render/Scene';
+import type { Track } from '@/world/track';
+import { LoadingScreen } from '@/ui/LoadingScreen';
+import type { Game } from './Game';
+import { modelFor, type Scenery } from './Scenery';
+
+/**
+ * Ground tiles are kept this far round every point of the route, metres: half the diagonal of the widest
+ * view (1282 x 722 game pixels at 16 per metre, 0.72 squash: 51 m) plus the camera's lead.
+ */
+const GROUND_REACH = 56;
+/** Route points are this far apart, metres (one ground tile). */
+const ROUTE_STEP = 8;
+/** The route reaches this far ahead of a standing car, metres, and grows by `AHEAD_SECONDS` of speed. */
+const AHEAD_MIN = 60;
+const AHEAD_SECONDS = 2.2;
+/** How far behind the start the loading route begins: the grid stands behind the player, metres. */
+const BEHIND = 80;
+/** Length of lap prepared while loading, metres, unless the page asks for more (warm=<metres>). */
+const LOAD_METRES = 250;
+/** A screen big enough for the widest view, game pixels, for painting buildings during loading. */
+const BAKE_W = 1500;
+const BAKE_H = 1000;
+/** Buildings are painted from a camera every this many metres along the loading route. */
+const BAKE_STEP = 30;
+/** Work per slice of the loading phase before the page gets a frame to show progress, milliseconds. */
+const SLICE_MS = 40;
+
+/** What loading took, for the page and the tools. */
+export interface LoadReport {
+  readonly ms: number;
+  readonly props: number;
+  readonly buildingsMs: number;
+  readonly groundTiles: number;
+}
+
+/**
+ * Points along the lap (metres, x y pairs) from `from` to `to` lap metres, every ROUTE_STEP metres.
+ */
+export function lapRoute(track: Track, from: number, to: number, out: number[] = []): number[] {
+  out.length = 0;
+  for (let d = from; d <= to; d += ROUTE_STEP) {
+    const [x, y] = track.pointAt(d);
+    out.push(x, y);
+  }
+  return out;
+}
+
+/** How far ahead of the player the ground is painted at this speed, metres. */
+export function aheadMetres(speed: number): number {
+  return AHEAD_MIN + Math.max(0, speed) * AHEAD_SECONDS;
+}
+
+const nextSlice = (): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+
+/**
+ * Prepare the map before the race starts, behind a loading screen: bake every prop model the dressing uses,
+ * paint the buildings and the ground along the first part of the lap. Then start the game and keep the
+ * ground painted along the lap ahead of the player. Frozen screenshots (t=) start at once: their single
+ * frame builds what it needs. `warmMetres` prepares a longer stretch of lap (recordings).
+ */
+export function startWhenLoaded(
+  game: Game,
+  scenery: Scenery,
+  track: Track,
+  options: { readonly frozen: boolean; readonly warmMetres: number | null },
+  onFrame: () => void,
+): void {
+  if (options.frozen) {
+    game.start(onFrame);
+    return;
+  }
+  const player = game.entries[0]?.car;
+  const screen = new LoadingScreen();
+  void preload(game, scenery, track, options.warmMetres ?? LOAD_METRES, screen).then(
+    (report) => {
+      document.documentElement.dataset.load = JSON.stringify(report);
+      screen.close();
+      const route: number[] = [];
+      let frames = 0;
+      game.start(() => {
+        if (player) {
+          const d = player.lapDistance;
+          game.ground.want(lapRoute(track, d - ROUTE_STEP, d + aheadMetres(player.speed), route), GROUND_REACH);
+        }
+        if (++frames % 30 === 0)
+          document.documentElement.dataset.mapStats = JSON.stringify({
+            ...game.ground.stats,
+            lateBuildings: scenery.buildings.lateBakes,
+            propsWaiting: scenery.catalog.waiting,
+          });
+        onFrame();
+      });
+    },
+  );
+}
+
+async function preload(
+  game: Game,
+  scenery: Scenery,
+  track: Track,
+  metres: number,
+  screen: LoadingScreen,
+): Promise<LoadReport> {
+  const t0 = performance.now();
+  const start = game.entries[0]?.car.lapDistance ?? 0;
+  // 1. every prop model the dressing uses (the slow part: tens of voxel models)
+  const catalog = scenery.catalog;
+  const ids = new Set<PropId>(scenery.dressing.placements.map(modelFor));
+  catalog.warm(ids, 0);
+  const props = catalog.waiting;
+  while (!catalog.warm([], SLICE_MS)) {
+    screen.set(0.6 * (1 - catalog.waiting / Math.max(1, props)), 'modellər');
+    await nextSlice();
+  }
+  // 2. building walls and roofs along the first part of the lap, from cameras placed along it
+  const tb = performance.now();
+  const cam = new FollowCamera();
+  const scratch: SceneItem[] = [];
+  const steps = Math.ceil((metres + BEHIND) / BAKE_STEP);
+  let slice = performance.now();
+  for (let i = 0; i <= steps; i++) {
+    const d = start - BEHIND + i * BAKE_STEP;
+    const [x, y] = track.pointAt(d);
+    cam.lookAt(x, y, track.headingAt(d));
+    cam.update(BAKE_W / 2, BAKE_H / 2);
+    scratch.length = 0;
+    scenery.buildings.collect(cam, BAKE_W, BAKE_H, scratch);
+    if (performance.now() - slice > SLICE_MS) {
+      screen.set(0.6 + (0.15 * i) / steps, 'binalar');
+      await nextSlice();
+      slice = performance.now();
+    }
+  }
+  const buildingsMs = performance.now() - tb;
+  // 3. ground tiles along the same stretch (a worker helps)
+  const ground = game.ground;
+  const route = lapRoute(track, start - BEHIND, start + metres);
+  ground.want(route, GROUND_REACH);
+  const total = Math.max(1, ground.routeMissing);
+  ground.capacity = Math.max(ground.capacity, total + 400);
+  for (;;) {
+    const left = ground.pump(SLICE_MS);
+    screen.set(0.75 + 0.25 * (1 - left / total), 'yol');
+    if (left === 0) break;
+    await nextSlice();
+  }
+  return {
+    ms: Math.round(performance.now() - t0),
+    props,
+    buildingsMs: Math.round(buildingsMs),
+    groundTiles: total,
+  };
+}

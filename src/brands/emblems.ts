@@ -67,13 +67,13 @@ export const EMBLEMS: Readonly<Record<string, readonly string[]>> = {
   ],
   // stork in flight: red beak, white body, red legs trailing
   leylek: [
-    '.........',
-    '##.......',
-    '.#oo.....',
-    '...o.....',
-    '...oooooo',
-    '....ooooo',
-    '..oooo...',
+    '.....o...',
+    '....oo...',
+    '...ooo...',
+    '##oooooo.',
+    '..ooooooo',
+    '...oo....',
+    '.....##..',
     '.......##',
     '.........',
   ],
@@ -139,13 +139,13 @@ export const EMBLEMS: Readonly<Record<string, readonly string[]>> = {
   ],
   // pomegranate with its crown
   turs: [
-    '...o.o...',
-    '...ooo...',
+    '..#.#.#..',
+    '...###...',
     '.#######.',
     '#########',
-    '##.######',
-    '#.#######',
-    '#########',
+    '##.#.#.##',
+    '#.#.#.#.#',
+    '##.#.#.##',
     '.#######.',
     '..#####..',
   ],
@@ -164,14 +164,14 @@ export const EMBLEMS: Readonly<Record<string, readonly string[]>> = {
   // the uncle's wide flat cap
   qoca: [
     '.........',
-    '.........',
     '...####..',
     '.#######.',
     '#########',
     '#########',
-    'ooo######',
-    'oooo.....',
+    'ooooo####',
     '.........',
+    '.ooo.ooo.',
+    'oo.....oo',
   ],
   // oil can with a long spout and a drip
   yagli: [
@@ -212,13 +212,13 @@ export const EMBLEMS: Readonly<Record<string, readonly string[]>> = {
   // snail carrying a parcel for a shell
   gelir: [
     '.........',
-    '....###..',
-    '....#o#..',
-    'o.o.###..',
-    'o.o.#o#..',
-    '.ooo###..',
+    '...#####.',
+    'o.o##o##.',
+    'o.oooooo.',
+    '.o.##o##.',
+    '.oo#####.',
     '.oooooooo',
-    '..oooooo.',
+    '..ooooooo',
     '.........',
   ],
   // shield with a question mark
@@ -259,14 +259,14 @@ export const EMBLEMS: Readonly<Record<string, readonly string[]>> = {
   ],
   // a round stone tower with its buttress, on the sea
   gelgor: [
-    '..oooo...',
-    '..o..o...',
-    '..oooo...',
-    '..oo.o...',
-    '..oooo...',
+    '..o.o.o..',
+    '..ooooo..',
+    '..oo.oo..',
+    '..ooooo..',
     '..ooooo..',
     '..oooooo.',
-    '..ooooooo',
+    '..oooooo.',
+    '.ooooooo.',
     '#########',
   ],
   // tower crane lifting a load
@@ -283,14 +283,14 @@ export const EMBLEMS: Readonly<Record<string, readonly string[]>> = {
   ],
   // straight bottle with fizz
   qazli: [
-    'o.....o..',
-    '..o....o.',
+    'o......o.',
+    '...o.o...',
+    '....#....',
+    '....#..o.',
     '...###...',
-    '...###.o.',
     '..#####..',
     '..#ooo#..',
     '..#ooo#..',
-    '..#####..',
     '..#####..',
   ],
 };

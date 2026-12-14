@@ -74,6 +74,8 @@ function card(ctx: CanvasRenderingContext2D, s: Sponsor, x: number, y: number, w
 }
 
 export function runBrands(canvas: HTMLCanvasElement): void {
+  // no map data on this sheet, so the OSM credit would only cover the last card
+  document.getElementById('credit')?.remove();
   const dpr = window.devicePixelRatio || 1;
   const W = canvas.clientWidth;
   const H = canvas.clientHeight;

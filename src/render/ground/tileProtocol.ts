@@ -14,5 +14,5 @@ export type TileRequest =
 export interface TileReply {
   readonly cx: number;
   readonly cy: number;
-  readonly pixels: Uint32Array;
+  readonly pixels: Uint32Array<ArrayBuffer>;
 }

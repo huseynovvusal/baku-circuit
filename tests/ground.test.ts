@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { edgeField } from '@/render/ground/edgeField';
-import { tileAction } from '@/render/GroundRenderer';
+import { tileAction, tilesAlong } from '@/render/GroundRenderer';
 import { groundColour, paintShows, type GroundPixel } from '@/render/GroundTexture';
 import { bakuTrack, bakuWorld } from '@/world/baku';
 import { cornerSpans, lapDelta, racingLine } from '@/world/ground/corners';
@@ -223,5 +223,18 @@ describe('ground tiles on screen', () => {
     expect(tileAction('coarse', true)).toBe('build');
     expect(tileAction('full', true)).toBe('draw');
     expect(tileAction('full', false)).toBe('draw');
+  });
+
+  it('lists the tiles along a route nearest first, each once', () => {
+    // two points 4 m apart in the middle of tile (0, 0); 8 m tiles
+    const near = tilesAlong([4, 4, 4.5, 4], 1);
+    expect(near).toHaveLength(1);
+    const wide = tilesAlong([4, 4], 9);
+    // 9 m from the tile centre reaches the 8 neighbours, not the tiles two away (12 m)
+    expect(wide).toHaveLength(9);
+    expect(new Set(wide).size).toBe(wide.length);
+    const route = tilesAlong([4, 4, 100, 4], 2);
+    expect(route[0]).toBe(near[0]);
+    expect(route).toHaveLength(2);
   });
 });
