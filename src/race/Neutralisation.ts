@@ -145,7 +145,7 @@ const SC_WAIT = 0.42;
  * With the leader far behind (it was in the pits when the safety car joined) the safety car creeps, down to
  * this share from CREEP_FROM metres on, over CREEP_SPAN metres.
  */
-const SC_CREEP = 0.24;
+const SC_CREEP = 0.1;
 const CREEP_FROM = 300;
 const CREEP_SPAN = 1200;
 /** A lapped car on its way round to the back of the queue. */
@@ -166,6 +166,8 @@ const QUEUE_AIR = 9;
 /** The safety car stays out at least this long, and calls the field in after this long anyway, seconds. */
 const SC_MIN_TRACK = 20;
 const SC_QUEUE_TIMEOUT = 150;
+/** The safety car calls the field in after this long on the track whatever the queue, seconds. */
+const SC_TRACK_TIMEOUT = 330;
 const UNLAP_TIMEOUT = 90;
 /** The safety car is out of the garage at its spot by the pit exit, lights on, this long after the call, seconds. */
 const SC_READY_DELAY = 3;
@@ -286,6 +288,8 @@ export class Neutralisation {
   private scOffset = 0;
   /** safety-car timers: on track since, unlap phase since */
   private scOnTrack: number | null = null;
+  /** tick the leader first joined the queue behind the safety car (this deployment) */
+  private leaderQueued: number | null = null;
   private unlapSince: number | null = null;
   /** the red-flag queue may leave the pit lane */
   private released = false;
@@ -788,6 +792,7 @@ export class Neutralisation {
     const sc = this.safetyCar;
     if (state === 'sc' && sc) {
       this.scOnTrack = null;
+      this.leaderQueued = null;
       this.unlapSince = null;
       if (this.resumption) sc.deploy();
     }
@@ -909,8 +914,14 @@ export class Neutralisation {
       const lead = this.leader(runners, true);
       const exitLap = lane.lapAt[lane.lapAt.length - 1] ?? 0;
       const before = lead ? this.gapAhead(lead.car.lapDistance, exitLap) : EMERGE_TO;
-      if (before > EMERGE_FROM || before < EMERGE_TO) return;
-      if (before <= EMERGE_LAST || this.exitClear(runners, lead)) sc.deploy();
+      if (before <= EMERGE_FROM && before >= EMERGE_TO) {
+        if (before <= EMERGE_LAST || this.exitClear(runners, lead)) sc.deploy();
+        return;
+      }
+      // the field is up the road, nobody between the pit exit and the leader: out at once, and the field
+      // catches it up (waiting for the leader to come round would leave the track without it for a lap)
+      if (before > EMERGE_FROM && this.noneBetween(runners, lead, before))
+        if (this.exitClear(runners, lead)) sc.deploy();
       return;
     }
     if (sc.place !== 'track') return;
@@ -925,8 +936,12 @@ export class Neutralisation {
     const formed =
       free.every((r) => this.watch.get(r.car.id)?.queued ?? false) &&
       (!this.resumption || free.length === runners.filter((r) => r.running).length);
-    const ready =
-      lastLap || (!serious && onTrack >= SC_MIN_TRACK && (formed || onTrack >= SC_QUEUE_TIMEOUT));
+    if (lead && this.leaderQueued === null && (this.watch.get(lead.car.id)?.queued ?? false))
+      this.leaderQueued = tick;
+    // the stragglers get SC_QUEUE_TIMEOUT from the leader's arrival (it may have had a lap to catch up)
+    const queuedFor = this.leaderQueued === null ? 0 : (tick - this.leaderQueued) * this.dt;
+    const timedOut = queuedFor >= SC_QUEUE_TIMEOUT || onTrack >= SC_TRACK_TIMEOUT;
+    const ready = lastLap || (!serious && onTrack >= SC_MIN_TRACK && (formed || timedOut));
     if (!ready) return;
     // (a standing restart keeps the queue's order: no unlapping)
     if (!lastLap && this.unlapAllowed && !this.resumption && this.unlapSince === null) {
@@ -947,6 +962,27 @@ export class Neutralisation {
     for (const w of this.watch.values()) w.releaseAt = Infinity;
     this.releaseSet = false;
     this.enter('scIn', tick, events);
+  }
+
+  /**
+   * No running car on the track would come to the pit exit before the leader (`before` metres from it): a
+   * safety car joining there now is in front of the whole field and waves nobody by.
+   */
+  private noneBetween(
+    runners: readonly NeutralRunner[],
+    lead: NeutralRunner | null,
+    before: number,
+  ): boolean {
+    const lane = this.config.lane;
+    if (!lane || !lead) return false;
+    const exitLap = lane.lapAt[lane.lapAt.length - 1] ?? 0;
+    return runners.every(
+      (r) =>
+        r === lead ||
+        !r.running ||
+        this.inPit(r.car.id) ||
+        this.gapAhead(r.car.lapDistance, exitLap) >= before,
+    );
   }
 
   /** No car but the leader reaches the pit exit while the safety car would join the track there. */

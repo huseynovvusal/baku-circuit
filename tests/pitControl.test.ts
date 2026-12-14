@@ -275,6 +275,48 @@ describe('pit lane rules (PitControl)', () => {
   });
 });
 
+describe('forced release', () => {
+  /** Car 0 done in its box and kept there past the longest wait by car 1 standing in the fast lane behind. */
+  function waited(): { r: Rig; a: Car; b: Car; box: number; pit: CarInput } {
+    const r = new Rig([0, 1]);
+    const [a, b] = r.cars;
+    if (!a || !b) throw new Error('two cars');
+    const box = lane.boxOf(0).s;
+    const pit: CarInput = { steer: 0, throttle: 0, brake: 0, pit: true };
+    r.put(a, 330, FAST_LANE, 20);
+    r.put(b, 300, FAST_LANE, 20);
+    r.step([pit, { steer: 0, throttle: 0, brake: 0 }]);
+    for (let i = 0; i < Math.round((STOP_SECONDS + 7) / SIM_DT); i++) {
+      r.put(a, box, BOX_LINE, 0);
+      r.put(b, box - 10, FAST_LANE, 1);
+      r.step([pit]);
+    }
+    expect(r.control.phaseOf(0)).toBe('box');
+    return { r, a, b, box, pit };
+  }
+
+  it('after the longest wait still keeps a car coming at the lane speed off the merging one', () => {
+    const { r, a, b, box, pit } = waited();
+    // 24 m behind at 78 km/h: about a second away, the released car needs two to pull out
+    for (let i = 0; i < 3; i++) {
+      r.put(a, box, BOX_LINE, 0);
+      r.put(b, box - 24, FAST_LANE, 21.6);
+      r.step([pit]);
+    }
+    expect(r.control.phaseOf(0)).toBe('box');
+  });
+
+  it('after the longest wait releases ahead of a slow train 24 m behind', () => {
+    const { r, a, b, box, pit } = waited();
+    for (let i = 0; i < 3; i++) {
+      r.put(a, box, BOX_LINE, 0);
+      r.put(b, box - 24, FAST_LANE, 4);
+      r.step([pit]);
+    }
+    expect(r.control.phaseOf(0)).toBe('lane');
+  });
+});
+
 describe('pit limiter', () => {
   it('holds a car at full throttle to the 80 km/h limit', () => {
     const sim = new Simulation(bakuTrack, new WallCollider([]));

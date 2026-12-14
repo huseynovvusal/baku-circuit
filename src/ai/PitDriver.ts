@@ -14,8 +14,6 @@ export interface PitRun {
   readonly leftFrom: number | null;
   /** red flag: stand still in the fast lane at this many metres along it (the queue's head); left out: none */
   readonly holdAt?: number | null;
-  /** bodies besides the cars that the car must not run into (the safety car turning in ahead); left out: none */
-  readonly bodies?: readonly Car[];
 }
 
 /** Speed the driver holds between the speed lines, m/s (a little under the limit). */
@@ -79,6 +77,9 @@ function smooth(t: number): number {
  * player's auto-park and by the session garages. Reads the car, the lane and the cars around; no clock, no dice.
  */
 export class PitDriver {
+  /** bodies besides the cars that must not be run into: the safety car where it is solid; none by default */
+  bodies: () => readonly Car[] = () => [];
+
   constructor(
     private readonly lane: PitLane,
     private readonly profile: SpeedProfile,
@@ -155,7 +156,7 @@ export class PitDriver {
       this.speedAt(s, run, car.lapDistance),
       this.speedAt(look, run, car.lapDistance),
     );
-    target = Math.min(target, this.followLimit(car, run.bodies ?? []), this.queueLimit(car, s));
+    target = Math.min(target, this.followLimit(car), this.queueLimit(car, s));
     const limiter = s > -10 && s <= lane.limitTo + 2;
     if (target < 0.05 && v < STILL) return { steer, throttle: 0, brake: 0, limiter };
     if (v > target + 0.3 && car.forwardSpeed > 0.6) {
@@ -188,11 +189,11 @@ export class PitDriver {
   }
 
   /** Speed that keeps FOLLOW_GAP to the nearest car (or other body) ahead in the same lane, m/s. */
-  private followLimit(car: Car, bodies: readonly Car[]): number {
+  private followLimit(car: Car): number {
     const ca = Math.cos(car.heading);
     const sa = Math.sin(car.heading);
     let limit = Infinity;
-    for (const other of [...this.cars, ...bodies]) {
+    for (const other of [...this.cars, ...this.bodies()]) {
       if (other === car) continue;
       const dx = other.x - car.x;
       const dy = other.y - car.y;

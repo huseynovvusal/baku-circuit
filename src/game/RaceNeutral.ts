@@ -79,6 +79,10 @@ export class RaceNeutral {
       owes: (id) => race.flags?.owes(id) ?? null,
       owedBy: (id) => race.flags?.owedBy(id) ?? null,
     };
+    // the pit driver (stops, and the red flag's run into the lane) keeps its gap to the safety car where it
+    // is solid (see collide): turning into the lane in front of the cars, or out of it
+    if (o.pits)
+      o.pits.driver.bodies = () => (o.aware.includes(this.safetyCar) ? [this.safetyCar] : []);
     this.place();
   }
 
@@ -98,8 +102,6 @@ export class RaceNeutral {
       this.o.dt,
       strategy ? (car) => tyreCode(strategy.nextCompound(car.id)) : null,
       (car) => this.lineUpInput(car),
-      // the safety car where it is solid (see collide): turning into the lane in front of the field
-      () => (this.o.aware.includes(this.safetyCar) ? [this.safetyCar] : []),
     );
   }
 

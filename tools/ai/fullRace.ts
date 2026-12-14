@@ -78,6 +78,10 @@ export interface FullRaceLog {
   }[];
   /** car and wall hits over minImpact */
   readonly hitCount: number;
+  /** race seconds the safety car first came onto the track (null: it never did) */
+  readonly scTrackAt: number | null;
+  /** car and wall hits over minImpact while the track was red, as race seconds */
+  readonly redHits: readonly number[];
 }
 
 /** The marshal posts of the Baku track dressing (src/game/Scenery.ts), lap metres. */
@@ -226,6 +230,8 @@ export function runFullRace(track: Track, setup: FullRaceSetup): FullRaceLog {
   const orders: { neutral: number[]; restart: number[] }[] = [];
   const states: { state: TrackState; time: number }[] = [];
   const scContacts: { carId: number; impact: number; time: number }[] = [];
+  let scTrackAt: number | null = null;
+  const redHits: number[] = [];
   let gridReady: number | null = null;
   let stops = 0;
   const order = (): number[] => race.standings().map((s) => s.carId);
@@ -299,6 +305,7 @@ export function runFullRace(track: Track, setup: FullRaceSetup): FullRaceLog {
       if (e.impact < minImpact) continue;
       const car = sim.cars[e.carId];
       const pos = pitStops.control.positionOf(e.carId);
+      if (state === 'red') redHits.push(sim.time);
       hits.push(
         `${t()} ${e.type} car ${String(e.carId)}${e.type === 'carHit' ? `/${String(e.otherId)}` : ''} ${e.impact.toFixed(1)} m/s at ${car ? car.lapDistance.toFixed(0) : '?'} m${pos ? ` (pit lane ${pos.s.toFixed(0)})` : ''} [${race.phase} ${state}${race.flags?.resuming ? ' restart' : ''}]`,
       );
@@ -331,6 +338,7 @@ export function runFullRace(track: Track, setup: FullRaceSetup): FullRaceLog {
     const scNow = race.flags?.safetyCar ?? null;
     if (scNow && scNow.place !== scPlace) {
       scPlace = scNow.place;
+      if (scPlace === 'track') scTrackAt ??= sim.time;
       log.push(`${t()} safety car ${scPlace}`);
     }
     const leadId = race.provisional()[0]?.carId;
@@ -406,5 +414,7 @@ export function runFullRace(track: Track, setup: FullRaceSetup): FullRaceLog {
     states,
     scContacts,
     hitCount: hits.length,
+    scTrackAt,
+    redHits,
   };
 }

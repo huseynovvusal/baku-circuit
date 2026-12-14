@@ -23,6 +23,9 @@ describe('neutralisation with a full field', () => {
     });
     const states = out.states.map((s) => s.state);
     expect(states[0]).toBe('sc');
+    // out of the pit lane within seconds of the call (the field just past the exit: not a lap later)
+    expect(out.scTrackAt).not.toBeNull();
+    expect(out.scTrackAt ?? Infinity).toBeLessThan(30 + 25);
     expect(states).not.toContain('red');
     expect(states).not.toContain('suspended');
     expect(out.hitCount).toBe(0);
@@ -48,6 +51,29 @@ describe('neutralisation with a full field', () => {
       const states = out.states.map((s) => s.state);
       expect(states).toContain('red');
       expect(states).toContain('suspended');
+      expect(out.scContacts).toHaveLength(0);
+    },
+  );
+
+  it(
+    'cars at the pit entry when the red flag comes go round instead of swerving in',
+    { timeout: 120_000 },
+    () => {
+      // the flag at 150 s found two cars at racing speed right before the lane: they braked and turned in at
+      // once and slid into the barrier
+      const out = runFullRace(bakuTrack, {
+        cars: 20,
+        laps: 5,
+        rolling: true,
+        incidents: [
+          { at: 2600, time: 80, type: 'sc' },
+          { at: 1200, time: 150, type: 'red' },
+        ],
+        maxTime: 200,
+        minImpact: 2,
+      });
+      expect(out.states.map((s) => s.state)).toContain('red');
+      expect(out.redHits).toHaveLength(0);
       expect(out.scContacts).toHaveLength(0);
     },
   );

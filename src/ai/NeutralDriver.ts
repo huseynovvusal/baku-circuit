@@ -13,6 +13,12 @@ const TAKE_OVER = -220;
 /** Before the lane starts the car keeps this far in from the left edge, moving over at this rate (m/s). */
 const ENTRY_EDGE = 2;
 const ENTRY_SHIFT = 3;
+/**
+ * A car first in reach of the lane under a red flag takes it only from at least this many seconds of travel
+ * before its start; one closer (the flag came out as it was there) goes round once more instead of braking and
+ * swerving in at racing speed.
+ */
+const COMMIT_TIME = 3;
 /** After a stop the car pulls out of its box until this far past it. */
 const DRIVE_OUT = 20;
 
@@ -25,6 +31,8 @@ const DRIVE_OUT = 20;
 export class NeutralDriver implements Driver {
   private hint: number | undefined;
   private entryLine: number | null = null;
+  /** this approach to the lane under a red flag: into it, or round once more; null: not decided yet */
+  private route: 'lane' | 'round' | null = null;
 
   constructor(
     private readonly base: Driver,
@@ -40,11 +48,6 @@ export class NeutralDriver implements Driver {
     private readonly tyre: ((car: Car) => number | null) | null = null,
     /** a red flag's standing restart: the drive to the car's grid box while the field lines up, else null */
     private readonly lineUp: ((car: Car) => CarInput | null) | null = null,
-    /**
-     * bodies the pit driver must keep its gap to besides the cars: the safety car where it is solid (turning
-     * into the lane ahead of the field); null: none
-     */
-    private readonly bodies: (() => readonly Car[]) | null = null,
   ) {}
 
   control(car: Car): CarInput {
@@ -53,13 +56,17 @@ export class NeutralDriver implements Driver {
     const hold = this.holdAt();
     if (hold === null) {
       this.entryLine = null;
+      this.route = null;
       return this.base.control(car);
     }
     const inLane = this.pits.positionOf(car.id) !== null;
     const at = this.lane.locate(car.x, car.y, this.hint);
     this.hint = at.index;
     const near = at.s >= TAKE_OVER && (inLane || reachable(this.lane, at.s, at.lateral));
-    if (!inLane && !near) {
+    if (!near) this.route = null;
+    else if (!inLane && this.route === null)
+      this.route = -at.s >= car.speed * COMMIT_TIME ? 'lane' : 'round';
+    if (!inLane && (!near || this.route === 'round')) {
       this.entryLine = null;
       // on the way round at the red-flag delta; no box request: the tyres are changed in the queue
       const input = this.base.control(car);
@@ -81,14 +88,12 @@ export class NeutralDriver implements Driver {
     const pits = this.pits;
     const id = car.id;
     const box = this.lane.boxOf(id).s;
-    const bodies = this.bodies?.() ?? [];
-    if (pits.phaseOf(id) === 'box') return { stopAt: box, leftFrom: null, holdAt: hold, bodies };
+    if (pits.phaseOf(id) === 'box') return { stopAt: box, leftFrom: null, holdAt: hold };
     if (pits.stoppedThisVisit(id)) {
       const pos = pits.positionOf(id);
-      const leftFrom = pos && pos.s < box + DRIVE_OUT ? box : null;
-      return { stopAt: null, leftFrom, holdAt: hold, bodies };
+      return { stopAt: null, leftFrom: pos && pos.s < box + DRIVE_OUT ? box : null, holdAt: hold };
     }
     const target = pits.positionOf(id) ? pits.stopTarget(id) : null;
-    return { stopAt: target, leftFrom: null, holdAt: hold, bodies };
+    return { stopAt: target, leftFrom: null, holdAt: hold };
   }
 }

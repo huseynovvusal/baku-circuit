@@ -108,8 +108,12 @@ const RELEASE_BEHIND = 45;
 const RELEASE_AHEAD = 4;
 /** ... nor a car still to stop in its box this far ahead (it slows and turns across), metres. */
 const RELEASE_AHEAD_SLOW = 40;
-/** After the longest wait (a train of cars in the lane) the gap behind may be this short, metres. */
+/**
+ * After the longest wait (a train of cars in the lane) the gap behind may be this short, metres, but never
+ * less than RELEASE_TIME seconds of the coming car's travel (pulling out takes about that long).
+ */
 const FORCED_BEHIND = 22;
+const RELEASE_TIME = 2.1;
 /** A car counts as standing in its box within this distance of the stop point, metres, and below this speed. */
 export const BOX_TOLERANCE = 1;
 export const BOX_SPEED = 0.5;
@@ -126,6 +130,8 @@ interface PitCar {
   /** lane position (NaN on the track) and the lane sample hint */
   s: number;
   lateral: number;
+  /** m/s, as of the last step */
+  speed: number;
   hint: number | undefined;
   /** this visit stops in the box, and the stop is done */
   stop: boolean;
@@ -185,6 +191,7 @@ export class PitControl {
         phase: 'track',
         s: NaN,
         lateral: 0,
+        speed: 0,
         hint: undefined,
         stop: false,
         stopped: false,
@@ -360,6 +367,7 @@ export class PitControl {
     const lane = this.lane;
     const at = lane.locate(car.x, car.y, p.hint);
     p.hint = at.index;
+    p.speed = car.speed;
     const inside = lane.inside(at, LANE_MARGIN);
     if (p.phase === 'track') {
       if (!inside || at.s < this.commitFrom || at.s > this.commitTo) return;
@@ -529,7 +537,8 @@ export class PitControl {
     for (const q of this.list) {
       if (q === p || q.phase !== 'lane') continue;
       // in the fast lane, or pulling out of a box behind into it
-      const near = q.s > box - behind && q.s < box + RELEASE_AHEAD;
+      const reach = Math.max(behind, q.speed * RELEASE_TIME);
+      const near = q.s > box - reach && q.s < box + RELEASE_AHEAD;
       if (near && (q.lateral > BOX_LINE + 2 || q.stopped)) return false;
       // a car just ahead on its way into its own box slows and turns across the released car's path
       if (q.stop && !q.stopped && q.s >= box + RELEASE_AHEAD && q.s < box + RELEASE_AHEAD_SLOW)
