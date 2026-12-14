@@ -95,21 +95,22 @@ export class StartSounds {
 
   beep(at: number, light: number): void {
     const ctx = this.mix.ctx;
-    const tone = filterNode(ctx, 'lowpass', 3200, 0.8);
+    // pitched between the 3rd and 4th firing harmonics of engines held at 10,000 to 11,000 rpm
+    const tone = filterNode(ctx, 'lowpass', 5000, 0.8);
     const g = gainNode(ctx, 0);
     g.gain.setValueAtTime(0, at);
-    g.gain.linearRampToValueAtTime(0.22, at + 0.004);
-    g.gain.setValueAtTime(0.22, at + 0.16);
-    g.gain.linearRampToValueAtTime(0, at + 0.18);
+    g.gain.linearRampToValueAtTime(0.75, at + 0.004);
+    g.gain.setValueAtTime(0.75, at + 0.17);
+    g.gain.linearRampToValueAtTime(0, at + 0.19);
     tone.connect(g).connect(this.mix.master);
-    for (const [f, a] of [
-      [988, 0.6],
-      [1976, 0.25],
+    for (const [type, f, a] of [
+      ['sine', 1880, 0.7],
+      ['square', 1880, 0.18],
     ] as const) {
       const o = ctx.createOscillator();
-      o.type = 'square';
+      o.type = type;
       o.frequency.value = f;
-      const og = gainNode(ctx, a * (light > 0 ? 1 : 0.8));
+      const og = gainNode(ctx, a * (light >= 5 ? 1 : 0.9));
       o.connect(og).connect(tone);
       o.start(at);
       o.stop(at + 0.25);

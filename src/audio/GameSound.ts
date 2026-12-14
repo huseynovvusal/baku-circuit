@@ -92,6 +92,9 @@ export class GameSound {
   /** A start-light cue from the race (lights on one by one, lights out). */
   cue(c: StartCue): void {
     this.lastCue = c;
+    // the latest cue on the page, for tests and recordings (data-audio-cue)
+    this.target.document.documentElement.dataset.audioCue =
+      c.type === 'lightOn' ? `light${String(c.index)}` : c.type;
     const time = this.clock();
     if (time !== null) this.audio?.cue(c, time);
   }
