@@ -21,6 +21,8 @@ import { GameView } from '@/render/GameView';
 import { GroundRenderer } from '@/render/GroundRenderer';
 import { Scene, type SceneLayer } from '@/render/Scene';
 import { LapTimer } from '@/race/LapTimer';
+import { RaceControl, type RaceEvent } from '@/race/RaceControl';
+import { FULL_RACE_LAPS } from '@/race/raceDistance';
 import { RaceOrder } from '@/race/RaceOrder';
 import { slotCentre, startGrid, type GridSlot } from '@/race/StartGrid';
 import { StartLights } from '@/race/StartLights';
@@ -51,6 +53,8 @@ export interface GameOptions {
   readonly viewHeight: number | null;
   /** seed of the start lights hold; null: no start sequence, cars go at once */
   readonly startSeed: number | null;
+  /** race distance in laps; the full Grand Prix when left out */
+  readonly laps?: number;
 }
 
 /**
@@ -104,6 +108,10 @@ export class Game {
   private readonly hud: Hud;
   /** the start sequence; read `startLights.stateAt(sim.tick)` / `eventsIn(from, to)` for sound */
   readonly startLights: StartLights | null;
+  /** the race rules (phases, laps, flag, penalties, results), stepped with the simulation */
+  readonly race: RaceControl;
+  /** what race control announced during the latest advance(), for the graphics and the sound */
+  readonly raceEvents: RaceEvent[] = [];
   /** camera shake as whole game pixels; 7 px either way at full shake */
   private readonly jitter = new ShakeJitter(mulberry32(7), 7);
   /** where the kerbs are, for the camera's kerb rumble */
@@ -161,7 +169,8 @@ export class Game {
     );
     grid.forEach((slot, i) => {
       if (i === place) return;
-      this.addCar(i + 1, boxAt(slot), slot.offset);
+      // liveries 1, 2, ... in grid order, skipping the player's place: every car wears its own paint
+      this.addCar(i < place ? i + 1 : i, boxAt(slot), slot.offset);
       this.drivers.push(new RaceDriver(track, profile, this.sim.cars, styleOf(i), SIM_DT));
     });
     this.order = new RaceOrder(track.length);
@@ -171,6 +180,18 @@ export class Game {
     this.timer = new LapTimer(track.length, [track.length / 3, (2 * track.length) / 3]);
     this.startLights =
       options.startSeed === null ? null : new StartLights(options.startSeed, SIM_DT);
+    // the line moves with the grid (startAt), so a race from anywhere is still whole laps
+    this.race = new RaceControl(
+      {
+        laps: options.laps ?? FULL_RACE_LAPS,
+        trackLength: track.length,
+        lineAt: options.startAt,
+        dt: SIM_DT,
+        lights: this.startLights,
+      },
+      this.sim.cars,
+      this.sim.tick,
+    );
     this.hud = new Hud(
       overlay,
       options.demo ? 'demo' : 'ox düymələri və ya WASD · boşluq: əyləc',
@@ -178,6 +199,7 @@ export class Game {
       this.entries,
       this.player.id,
       this.startLights,
+      this.race,
     );
   }
 
@@ -233,19 +255,23 @@ export class Game {
    */
   private advance(steps: number, dt: number, alpha: number): void {
     this.events.length = 0;
+    this.raceEvents.length = 0;
     for (let s = 0; s < steps; s++) {
       this.cars.capture();
-      // before lights out every car stands still, whatever its driver asks
-      const held = this.startLights?.holding(this.sim.tick) ?? false;
+      // before lights out the computer cars stand still; the player can jump the start (and is penalised)
+      const held = this.race.holding(this.sim.tick);
       this.sim.cars.forEach((car, i) => {
         const input = this.drivers[i]?.control(car);
-        if (input) this.inputs[i] = held ? HELD : input;
+        if (!input) return;
+        const free = car === this.player && !this.options.demo;
+        this.inputs[i] = !held ? input : free ? { ...input, brake: 0 } : HELD;
       });
       for (const e of this.sim.step(this.inputs)) this.events.push(e);
+      for (const e of this.race.step(this.sim.cars, this.sim.tick)) this.raceEvents.push(e);
       this.timer.update(this.player.lapDistance, this.sim.time);
       this.order.update(this.sim.cars);
     }
-    this.hud.observe(this.sim.cars, this.sim.time, this.events);
+    this.hud.observe(this.sim.cars, this.sim.time, this.events, this.raceEvents);
     for (const e of this.events)
       if (e.carId === this.player.id)
         this.cam.shake = Math.max(this.cam.shake, Math.min(1, e.impact / 14));

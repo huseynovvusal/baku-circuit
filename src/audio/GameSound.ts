@@ -5,6 +5,7 @@ import { RaceAudio } from './RaceAudio';
 import type { SoundscapeMap } from './soundscape';
 import type { StartCue } from './StartSounds';
 import type { KerbMap } from './surfaces';
+import { buildingBank, type SoundBank } from './soundBank';
 import { encodeWav, toBase64 } from './wav';
 
 export interface GameSoundOptions {
@@ -17,7 +18,7 @@ export interface GameSoundOptions {
   readonly autoRev?: boolean;
 }
 
-/** Work done per idle slice while the soundscape map is built, milliseconds. */
+/** Work done per idle slice while the soundscape map and noise are built, milliseconds. */
 const SLICE_MS = 4;
 const RECORD_RATE = 48000;
 
@@ -37,6 +38,8 @@ export class GameSound {
   private offline: OfflineAudioContext | null = null;
   private audio: RaceAudio | null = null;
   private map: SoundscapeMap | null = null;
+  private bank: SoundBank | null = null;
+  private readonly bankSteps = buildingBank(RECORD_RATE, 6);
   private muted = false;
   /** the latest start cue, replayed (silently) when the sound starts after it */
   private lastCue: StartCue | null = null;
@@ -48,7 +51,7 @@ export class GameSound {
     private readonly options: GameSoundOptions,
     private readonly capture: FrameCapture | null = null,
   ) {
-    this.buildMap();
+    this.prepare();
     if (capture) {
       capture.onBegin(() => {
         this.startRecording(capture.seconds);
@@ -121,21 +124,29 @@ export class GameSound {
     if (this.ctx && this.audio) this.audio.setMuted(this.muted, this.ctx.currentTime);
   }
 
+  /** The user's gesture: let the sound play. */
   private start(): void {
-    if (this.ctx) {
-      if (this.ctx.state === 'suspended' && !this.target.document.hidden) void this.ctx.resume();
-      return;
-    }
+    const ctx = this.ctx ?? this.createLive();
+    if (ctx.state === 'suspended' && !this.target.document.hidden) void ctx.resume();
+  }
+
+  /**
+   * The live context and graph. Made in idle time once the preparation is done (a context made before any
+   * gesture waits suspended, and the browser notes that in the console), so the first key press only has to
+   * resume it; made on the spot if the key comes sooner.
+   */
+  private createLive(): AudioContext {
+    if (this.ctx) return this.ctx;
     const ctx = new AudioContext({ latencyHint: 'interactive' });
     this.ctx = ctx;
     this.audio = this.makeAudio(ctx, 0);
     this.audio.setMuted(this.muted, ctx.currentTime);
-    void ctx.resume();
+    return ctx;
   }
 
   private startRecording(seconds: number): void {
     // the map must be complete for a recording; finish whatever is left now
-    while (!this.mapStep());
+    while (!this.prepStep());
     const offline = new OfflineAudioContext(2, Math.ceil((seconds + 1) * RECORD_RATE), RECORD_RATE);
     this.offline = offline;
     this.audio = this.makeAudio(offline, undefined);
@@ -146,6 +157,7 @@ export class GameSound {
       playerId: this.options.playerId,
       kerbs: this.options.kerbs,
       soundscape: this.map,
+      bank: this.bank ?? undefined,
       autoRev: this.options.autoRev,
       volume,
     });
@@ -153,22 +165,35 @@ export class GameSound {
     return audio;
   }
 
-  private buildMap(): void {
+  /** Soundscape map and noise bank, built from load in idle slices so starting the sound is quick. */
+  private prepare(): void {
     const pump = (): void => {
       const end = performance.now() + SLICE_MS;
-      while (performance.now() < end) if (this.mapStep()) return;
+      while (performance.now() < end)
+        if (this.prepStep()) {
+          if (!this.capture) setTimeout(() => this.createLive(), 0);
+          return;
+        }
       setTimeout(pump, 0);
     };
     setTimeout(pump, 0);
   }
 
-  /** One sample of the soundscape build; true once the map is there. */
-  private mapStep(): boolean {
-    if (this.map) return true;
-    const r = this.options.soundscape.next();
-    if (!r.done) return false;
-    this.map = r.value;
-    this.audio?.setSoundscape(r.value);
+  /** One small piece of the preparation; true once everything is there. */
+  private prepStep(): boolean {
+    if (!this.map) {
+      const r = this.options.soundscape.next();
+      if (r.done) {
+        this.map = r.value;
+        this.audio?.setSoundscape(r.value);
+      }
+      return false;
+    }
+    if (!this.bank) {
+      const r = this.bankSteps.next();
+      if (r.done) this.bank = r.value;
+      return r.done === true;
+    }
     return true;
   }
 }

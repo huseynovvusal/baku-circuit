@@ -318,7 +318,6 @@ export class GroundRenderer {
   private feed(): void {
     const workers = this.workers;
     if (workers.length === 0) return;
-    let i = 0;
     for (const key of this.queue) {
       if (this.full(key) || this.inflight.has(key)) continue;
       // the least busy worker
@@ -334,7 +333,6 @@ export class GroundRenderer {
       this.load[w] = (this.load[w] ?? 0) + 1;
       const request: TileRequest = { type: 'tile', cx: keyX(key), cy: keyY(key) };
       workers[w]?.postMessage(request);
-      if (++i > 64) return;
     }
   }
 

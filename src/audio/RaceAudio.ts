@@ -16,6 +16,7 @@ import {
   tyreTone,
 } from './mapping';
 import { Mixer } from './Mixer';
+import type { SoundBank } from './soundBank';
 import { OpponentVoices } from './OpponentVoices';
 import { newZones, type SoundscapeMap } from './soundscape';
 import {
@@ -35,6 +36,8 @@ export interface RaceAudioOptions {
   readonly kerbs?: KerbMap | null;
   readonly soundscape?: SoundscapeMap | null;
   readonly seed?: number;
+  /** noise made ahead of time (GameSound builds it in idle slices at load) */
+  readonly bank?: SoundBank;
   /** master volume to start at; 0 fades in on the first setMuted(false) */
   readonly volume?: number;
   /** the player's engine revs on the grid by itself (demo, recordings): nobody holds a throttle there */
@@ -72,7 +75,7 @@ export class RaceAudio {
     private readonly options: RaceAudioOptions,
   ) {
     const parts = { engine: true, opponents: true, tyres: true, ambience: true, ...options.parts };
-    this.mix = new Mixer(ctx, options.seed ?? 5, options.volume);
+    this.mix = new Mixer(ctx, options.seed ?? 5, options.volume, options.bank);
     this.engine = parts.engine ? new EngineVoice(this.mix) : null;
     this.opponents = parts.opponents ? new OpponentVoices(this.mix) : null;
     this.tyres = parts.tyres ? new TyreVoice(this.mix) : null;

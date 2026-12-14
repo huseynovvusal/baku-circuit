@@ -6,6 +6,7 @@ import { CarEffects } from '@/fx/CarEffects';
 import { Game, type GameOptions } from '@/game/Game';
 import { startWhenLoaded } from '@/game/Preload';
 import { Scenery } from '@/game/Scenery';
+import { raceLaps } from '@/race/raceDistance';
 import { bakuCorners, bakuPitLane, bakuTrack, bakuWorld } from '@/world/baku';
 
 /** Where the Maiden Tower stands, metres. The default drive starts a little before it. */
@@ -44,6 +45,8 @@ export function runGame(
       num('at') === 0 && num('lights') !== 0
         ? (num('seed') ?? (num('t') === null ? Date.now() % 100000 : 1))
         : null,
+    // race distance: laps=<n> or dist=10|25|50|100 (percent of the 51-lap Grand Prix)
+    laps: raceLaps(num('laps'), num('dist')),
   });
   const scenery = new Scenery(bakuTrack, game.walls, bakuWorld, game.sim.cars, {
     corners: bakuCorners,

@@ -1,6 +1,7 @@
 import { clamp } from '@/core/math';
 import { mulberry32, type Rng } from '@/core/rng';
 import { filterNode, gainNode, loopNode, Smoothed } from './Smoothed';
+import { buildingBank, type SoundBank } from './soundBank';
 
 /** Master volume: modest, the engine at full song peaks well below full scale. */
 export const MASTER_VOLUME = 0.27;
@@ -41,16 +42,16 @@ export class Mixer {
     readonly ctx: BaseAudioContext,
     seed = 5,
     volume = MASTER_VOLUME,
+    /** noise made ahead of time (in idle slices); made here if not given */
+    bank?: SoundBank,
   ) {
     this.rng = mulberry32(seed);
-    const rate = ctx.sampleRate;
-    this.white = this.buffer(3, (d) => {
-      for (let i = 0; i < d.length; i++) d[i] = this.rng() + this.rng() - 1;
-    });
-    this.brown = this.buffer(4, (d) => brownNoise(d, this.rng));
-    this.wander = this.buffer(4, (d) => wander(d, rate, 30, this.rng));
-    this.pop = this.buffer(0.07, (d) => popShape(d, rate, this.rng));
-    this.applause = this.buffer(2.5, (d) => applause(d, rate, this.rng));
+    const nb = bank ?? drain(buildingBank(ctx.sampleRate, seed + 1));
+    this.white = this.buffer(nb.white, nb.rate);
+    this.brown = this.buffer(nb.brown, nb.rate);
+    this.wander = this.buffer(nb.wander, nb.rate);
+    this.pop = this.buffer(nb.pop, nb.rate);
+    this.applause = this.buffer(nb.applause, nb.rate);
 
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -12;
@@ -122,75 +123,18 @@ export class Mixer {
     this.echoAmount.set(0.55 * clamp(amount, 0, 1), time);
   }
 
-  private buffer(seconds: number, fill: (d: Float32Array) => void): AudioBuffer {
-    const b = this.ctx.createBuffer(
-      1,
-      Math.max(1, Math.round(seconds * this.ctx.sampleRate)),
-      this.ctx.sampleRate,
-    );
-    fill(b.getChannelData(0));
+  private buffer(data: Float32Array<ArrayBuffer>, rate: number): AudioBuffer {
+    const b = this.ctx.createBuffer(1, Math.max(1, data.length), rate);
+    b.copyToChannel(data, 0);
     return b;
   }
 }
 
-/** Brown noise with a gentle leak so it does not drift, scaled to about -1..1. */
-export function brownNoise(d: Float32Array, rng: Rng): void {
-  let v = 0;
-  let peak = 1e-6;
-  for (let i = 0; i < d.length; i++) {
-    v = v * 0.998 + (rng() * 2 - 1) * 0.06;
-    d[i] = v;
-    peak = Math.max(peak, Math.abs(v));
-  }
-  for (let i = 0; i < d.length; i++) d[i] = (d[i] ?? 0) / peak;
-}
-
-/** Smoothly interpolated random values, `hz` new targets a second, -1..1. Loops without a seam. */
-export function wander(d: Float32Array, sampleRate: number, hz: number, rng: Rng): void {
-  const step = Math.max(1, Math.round(sampleRate / hz));
-  const knots = Math.max(2, Math.ceil(d.length / step));
-  const vals: number[] = [];
-  for (let k = 0; k < knots; k++) vals.push(rng() * 2 - 1);
-  for (let i = 0; i < d.length; i++) {
-    const k = Math.floor(i / step);
-    const t = (i - k * step) / step;
-    const a = vals[k % knots] ?? 0;
-    const b = vals[(k + 1) % knots] ?? 0;
-    const s = (1 - Math.cos(t * Math.PI)) / 2;
-    d[i] = a + (b - a) * s;
+/** Run a step-by-step build to the end. */
+export function drain<T>(steps: Generator<void, T>): T {
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
   }
 }
 
-/** A single exhaust pop: a sharp noisy crack over a short low thud. */
-function popShape(d: Float32Array, sampleRate: number, rng: Rng): void {
-  let lp = 0;
-  for (let i = 0; i < d.length; i++) {
-    const t = i / sampleRate;
-    const env = Math.exp(-t / 0.009);
-    lp += (rng() * 2 - 1 - lp) * 0.35;
-    const thud = Math.sin(2 * Math.PI * 140 * t) * Math.exp(-t / 0.018);
-    d[i] = clamp(lp * 1.6 * env + 0.6 * thud, -1, 1);
-  }
-}
-
-/** Many single claps at random times, each a few milliseconds of bright noise. */
-function applause(d: Float32Array, sampleRate: number, rng: Rng): void {
-  const claps = Math.round((d.length / sampleRate) * 260);
-  const len = Math.round(sampleRate * 0.012);
-  for (let c = 0; c < claps; c++) {
-    const at = Math.floor(rng() * (d.length - len));
-    const amp = 0.25 + 0.75 * rng();
-    const decay = sampleRate * (0.002 + rng() * 0.003);
-    let last = 0;
-    for (let i = 0; i < len; i++) {
-      const n = rng() * 2 - 1;
-      const hp = n - last;
-      last = n;
-      const j = at + i;
-      d[j] = (d[j] ?? 0) + hp * amp * Math.exp(-i / decay) * 0.35;
-    }
-  }
-  let peak = 1e-6;
-  for (const v of d) peak = Math.max(peak, Math.abs(v));
-  for (let i = 0; i < d.length; i++) d[i] = (d[i] ?? 0) / peak;
-}

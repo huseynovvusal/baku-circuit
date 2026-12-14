@@ -18,8 +18,11 @@ const AHEAD_MIN = 60;
 const AHEAD_SECONDS = 2.2;
 /** How far behind the start the loading route begins: the grid stands behind the player, metres. */
 const BEHIND = 80;
-/** Length of lap prepared while loading, metres, unless the page asks for more (warm=<metres>). */
-const LOAD_METRES = 250;
+/**
+ * Length of lap prepared while loading, metres, unless the page asks for more (warm=<metres>). With BEHIND
+ * it is about 500 tiles, which fit in the ground cache next to what the first frames want.
+ */
+const LOAD_METRES = 150;
 /** A screen big enough for the widest view, game pixels, for painting buildings during loading. */
 const BAKE_W = 1500;
 const BAKE_H = 1000;
@@ -151,7 +154,8 @@ async function preload(
   const route = lapRoute(track, start - BEHIND, start + metres);
   ground.want(route, GROUND_REACH);
   const total = Math.max(1, ground.routeMissing);
-  ground.capacity = Math.max(ground.capacity, total + 400);
+  // a longer warm-up (recordings) keeps all of it: that can take 100 MB of tiles or more
+  if (metres > LOAD_METRES) ground.capacity = Math.max(ground.capacity, total + 400);
   for (;;) {
     const left = ground.pump(SLICE_MS);
     screen.set(0.75 + 0.25 * (1 - left / total), 'yol');
