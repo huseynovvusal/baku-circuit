@@ -1,7 +1,15 @@
 import { clamp } from '@/core/math';
 import type { Car } from '@/sim/Car';
 import type { CarInput } from '@/sim/types';
-import { cycleHz, firingHz, gearFor, IDLE_RPM, LAUNCH_RPM, rpmFraction, rpmInGear } from './gearbox';
+import {
+  cycleHz,
+  firingHz,
+  gearFor,
+  IDLE_RPM,
+  LAUNCH_RPM,
+  rpmFraction,
+  rpmInGear,
+} from './gearbox';
 import { airCutoff, distanceGain, doppler, panOf } from './mapping';
 import type { Mixer } from './Mixer';
 import { filterNode, gainNode, loopNode, oscNode, Smoothed } from './Smoothed';
