@@ -3,7 +3,7 @@ import type { Pt } from '../types';
 import type { DressingContext } from './context';
 import { BIG_CORNER_DEG, inLapRange, lapDistance, lapGap, previousMajor, walkPieces } from './lap';
 import type { Opening } from './officials';
-import { SIZE } from './types';
+import { SIZE, TITLE_SPONSOR_INDEX } from './types';
 
 /** Length of one barrier block, metres. */
 export const BARRIER_LENGTH = SIZE.block.length;
@@ -61,6 +61,9 @@ export function dressBarriers(
     (lapDistance(d, pit.entry, track.length) < PIT_MOUTH ||
       lapDistance(d, pit.exit, track.length) < PIT_MOUTH);
   const length = track.length;
+  // along the pit wall (the left wall beside the pit lane) the banners are the title sponsor's
+  const pitWall = (d: number): boolean =>
+    pit !== null && inLapRange(d, pit.wallFrom, pit.wallTo, length);
 
   for (const side of [-1, 1] as const) {
     const line: readonly Pt[] = side < 0 ? walls.left : walls.right;
@@ -96,7 +99,14 @@ export function dressBarriers(
       }
       if (gaps.some((g) => lapDistance(g.d, d, length) < BARRIER_LENGTH * 0.6))
         ctx.add('barrierOpen', x, y, angle, 0);
-      else ctx.add('adBarrier', x, y, angle, ctx.sponsors.at(d));
+      else
+        ctx.add(
+          'adBarrier',
+          x,
+          y,
+          angle,
+          side < 0 && pitWall(d) ? TITLE_SPONSOR_INDEX : ctx.sponsors.at(d),
+        );
     });
 
     hint = undefined;

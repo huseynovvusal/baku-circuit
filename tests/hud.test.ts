@@ -10,6 +10,8 @@ import {
   shiftLightsLit,
   teamColour,
 } from '@/ui/format';
+import type { ResultRow } from '@/race/classification';
+import { classificationOrder } from '@/ui/Hud';
 import { RaceBoard } from '@/ui/RaceBoard';
 
 describe('driver roster', () => {
@@ -119,5 +121,39 @@ describe('RaceBoard', () => {
     const back = board.standings()[1];
     expect(back?.lapsDown).toBe(1);
     expect(formatGap(back?.gap ?? null, back?.lapsDown ?? 0)).toBe('+1 DÖV');
+  });
+});
+
+describe('classificationOrder', () => {
+  const row = (
+    position: number,
+    carId: number,
+    gap: ResultRow['gap'],
+    status: ResultRow['status'],
+  ): ResultRow => ({
+    position,
+    carId,
+    laps: 3,
+    time: null,
+    gap,
+    penalty: 0,
+    status,
+    classified: status !== 'dnf',
+    points: 0,
+    bestLap: null,
+  });
+
+  it('freezes the tower to the result order with gaps to the winner', () => {
+    const order = classificationOrder([
+      row(1, 7, { kind: 'winner' }, 'finished'),
+      row(2, 3, { kind: 'time', seconds: 4.2 }, 'finished'),
+      row(3, 5, { kind: 'laps', laps: 1 }, 'running'),
+      row(4, 0, { kind: 'laps', laps: 2 }, 'dnf'),
+    ]);
+    expect(order.map((s) => s.id)).toEqual([7, 3, 5, 0]);
+    expect(order.map((s) => s.gap)).toEqual([0, 4.2, null, null]);
+    expect(order.map((s) => s.lapsDown)).toEqual([0, 0, 1, 2]);
+    expect(order.map((s) => s.finished)).toEqual([true, true, false, false]);
+    expect(order.map((s) => s.out)).toEqual([false, false, false, true]);
   });
 });

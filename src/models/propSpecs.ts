@@ -14,7 +14,9 @@ import {
   PLASTIC_HEIGHT_M,
   PLASTIC_WIDTH_M,
 } from './barriers';
-import { BRANDS, type BannerColour, type Brand } from './brands';
+import type { Sponsor } from '@/brands/brands';
+import { TITLE_SPONSOR } from '@/brands/placement';
+import { brandOf, sponsor } from './brands';
 import {
   buildGrandstand,
   CROWD_STAND_DEPTH_M,
@@ -62,9 +64,15 @@ import {
   WALL_THICKNESS_M,
 } from './oldCityWall';
 import {
+  buildCityGate,
+  GATE_BAY_M,
+  GATE_HEIGHT_M,
+  GATE_THICKNESS_M,
+} from './landmarks/cityGate';
+import {
   AD_BOARD_HEIGHT_M,
   AD_BOARD_LENGTH_M,
-  AD_BRANDS,
+  AD_SPONSORS,
   BRAKE_BOARD_HEIGHT_M,
   BRAKE_BOARD_WIDTH_M,
   type BrakeDistance,
@@ -106,6 +114,7 @@ export const PROP_IDS = [
   'cityWall',
   'cityWallShort',
   'cityWallTower',
+  'cityGate',
   'palm0',
   'palm1',
   'palm2',
@@ -157,12 +166,15 @@ export const PROP_IDS = [
   'oleander2',
   'fanPalm0',
   'fanPalm1',
-  'adBarrierYellow',
-  'adBarrierGreen',
-  'adBarrierNavy',
-  'adBarrierMaroon',
-  'adBarrierRed',
-  'adBarrierWhite',
+  'adBarrierBuynuz',
+  'adBarrierIlbiz',
+  'adBarrierEmir',
+  'adBarrierDehliz',
+  'adBarrierHeykel',
+  'adBarrierSandiq',
+  'adBarrierAlofon',
+  'adBarrierPirallahi',
+  'adBarrierVaxtex',
   'tecproBarrier',
   'grandstandCrowd',
   'marshal0',
@@ -173,9 +185,9 @@ export const PROP_IDS = [
   'crowd1',
   'crowd2',
   'bigScreen',
-  'bannerGantryYellow',
-  'bannerGantryNavy',
-  'bannerGantryMaroon',
+  'bannerGantryKolaqala',
+  'bannerGantryKismis',
+  'bannerGantryFalci',
   'pitBuilding',
   'tent',
   'parasol',
@@ -279,7 +291,7 @@ function aligned(
 /** Full detail: 16 voxels per metre, one game pixel per voxel. */
 const FULL = { scale: 1 } as const;
 
-const concrete = (lengthM: number, fence: boolean, banner?: Brand): PropSpec =>
+const concrete = (lengthM: number, fence: boolean, banner?: Sponsor): PropSpec =>
   aligned(
     { length: lengthM, width: BLOCK_WIDTH_M, height: fence ? FENCE_TOP_M : BLOCK_HEIGHT_M },
     'track',
@@ -287,7 +299,8 @@ const concrete = (lengthM: number, fence: boolean, banner?: Brand): PropSpec =>
     { ...FULL, tiles: true, outline: fence ? 'none' : 'hard' },
   );
 
-const adBarrier = (colour: BannerColour): PropSpec => concrete(4, true, BRANDS[colour]);
+/** A fenced block with a sponsor's banner, by sponsor id (see BARRIER_SPONSORS). */
+const adBarrier = (id: string): PropSpec => concrete(4, true, sponsor(id));
 
 const plastic = (lengthM: number): PropSpec =>
   aligned(
@@ -329,19 +342,19 @@ const startGantry = (lit: number): PropSpec =>
     { outline: 'soft' },
   );
 
-const bannerGantry = (colour: BannerColour): PropSpec =>
+const bannerGantry = (id: string): PropSpec =>
   aligned(
     { length: GANTRY_SPAN_M + 1.25, width: GANTRY_DEPTH_M, height: GANTRY_HEIGHT_M },
     'oncoming',
-    () => buildBannerGantry(BRANDS[colour]),
+    () => buildBannerGantry(sponsor(id)),
     { outline: 'soft' },
   );
 
-const adBoard = (brand: Brand | undefined): PropSpec =>
+const adBoard = (id: string | undefined): PropSpec =>
   aligned(
     { length: AD_BOARD_LENGTH_M, width: 0.375, height: AD_BOARD_HEIGHT_M },
     'track',
-    () => buildAdBoard(brand ?? BRANDS.white),
+    () => buildAdBoard(sponsor(id ?? TITLE_SPONSOR)),
     { ...FULL, tiles: true },
   );
 
@@ -411,6 +424,13 @@ export const PROP_SPECS: Readonly<Record<PropId, PropSpec>> = {
     buildBastion,
     { tiles: true, grain: 0.04 },
   ),
+  // one bay of the Double Gates (Qoşa Qala): two side by side make the gate
+  cityGate: aligned(
+    { length: GATE_BAY_M, width: GATE_THICKNESS_M, height: GATE_HEIGHT_M },
+    'track',
+    buildCityGate,
+    { tiles: true, grain: 0.04 },
+  ),
   palm0: round(9.5, 6.5, () => buildDatePalm(0)),
   palm1: round(9.25, 7, () => buildDatePalm(1)),
   palm2: round(9.5, 6.75, () => buildDatePalm(2)),
@@ -453,9 +473,9 @@ export const PROP_SPECS: Readonly<Record<PropId, PropSpec>> = {
   startGantry3: startGantry(3),
   startGantry4: startGantry(4),
   startGantry5: startGantry(5),
-  adBoard0: adBoard(AD_BRANDS[0]),
-  adBoard1: adBoard(AD_BRANDS[1]),
-  adBoard2: adBoard(AD_BRANDS[2]),
+  adBoard0: adBoard(AD_SPONSORS[0]),
+  adBoard1: adBoard(AD_SPONSORS[1]),
+  adBoard2: adBoard(AD_SPONSORS[2]),
   grandstand: grandstand(GRANDSTAND_LENGTH_M, GRANDSTAND_DEPTH_M),
   grandstandRoof: grandstand(GRANDSTAND_LENGTH_M, GRANDSTAND_DEPTH_M, { roof: true }),
   // pine0 and pine1 are Eldar pines, pine2 an older stone (umbrella) pine
@@ -471,12 +491,15 @@ export const PROP_SPECS: Readonly<Record<PropId, PropSpec>> = {
   oleander2: round(2, 2.25, () => buildOleander(2), { angles: 8 }),
   fanPalm0: round(12.375, 5.5, () => buildFanPalm(0)),
   fanPalm1: round(12.125, 5.375, () => buildFanPalm(1)),
-  adBarrierYellow: adBarrier('yellow'),
-  adBarrierGreen: adBarrier('green'),
-  adBarrierNavy: adBarrier('navy'),
-  adBarrierMaroon: adBarrier('maroon'),
-  adBarrierRed: adBarrier('red'),
-  adBarrierWhite: adBarrier('white'),
+  adBarrierBuynuz: adBarrier('buynuz'),
+  adBarrierIlbiz: adBarrier('ilbiz'),
+  adBarrierEmir: adBarrier('emir'),
+  adBarrierDehliz: adBarrier('dehliz'),
+  adBarrierHeykel: adBarrier('heykel'),
+  adBarrierSandiq: adBarrier('sandiq'),
+  adBarrierAlofon: adBarrier('alofon'),
+  adBarrierPirallahi: adBarrier('pirallahi'),
+  adBarrierVaxtex: adBarrier('vaxtex'),
   tecproBarrier: aligned(
     { length: 2 * ABSORBER_LENGTH_M, width: ABSORBER_WIDTH_M, height: ABSORBER_HEIGHT_M },
     'track',
@@ -497,13 +520,13 @@ export const PROP_SPECS: Readonly<Record<PropId, PropSpec>> = {
     buildBigScreen,
     { angles: 32, outline: 'soft' },
   ),
-  bannerGantryYellow: bannerGantry('yellow'),
-  bannerGantryNavy: bannerGantry('navy'),
-  bannerGantryMaroon: bannerGantry('maroon'),
+  bannerGantryKolaqala: bannerGantry('kolaqala'),
+  bannerGantryKismis: bannerGantry('kismis'),
+  bannerGantryFalci: bannerGantry('falci'),
   pitBuilding: aligned(
     { length: PIT_MODULE_M, width: PIT_DEPTH_M, height: PIT_HEIGHT_M },
     'track',
-    () => buildPitBuilding(BRANDS.yellow),
+    () => buildPitBuilding(brandOf(sponsor(TITLE_SPONSOR))),
     { tiles: true, angles: 32 },
   ),
   tent: aligned(

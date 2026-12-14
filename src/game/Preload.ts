@@ -23,9 +23,13 @@ const BEHIND = 80;
 const LOAD_METRES = 150;
 /**
  * Above this speed (m/s) the camera may pull back to its far view (Director, FAR_IN is 60): the ground and
- * the buildings are then prepared for that wider view, GROUND_REACH and BUILDING_REACH divided by its zoom.
+ * the buildings are then prepared for that wider view, half its diagonal plus FAR_MARGIN round the route.
  */
 const FAR_PREPARE = 45;
+/** Metres added to the far view's half diagonal: the camera's lead. */
+const FAR_MARGIN = 6;
+/** Square metres of one ground tile (ROUTE_STEP on a side). */
+const TILE_AREA = ROUTE_STEP * ROUTE_STEP;
 /** Buildings are painted this far round the route (plus their own size and height), metres. */
 const BUILDING_REACH = 60;
 /** Milliseconds per frame for painting buildings along the route while racing. */
@@ -91,8 +95,9 @@ export function startWhenLoaded(
     let frames = 0;
     let topSpeed = 0;
     let routeAt = NaN;
-    /** the zoom the ground is prepared for: 1, or the far view's */
-    let wide = 1;
+    /** metres of ground prepared round the route: wider for the far view */
+    let reach = GROUND_REACH;
+    const baseCapacity = game.ground.capacity;
     game.start(() => {
       if (player) {
         const d = player.lapDistance;
@@ -101,10 +106,16 @@ export function startWhenLoaded(
         if (!(Math.abs(d - routeAt) < ROUTE_STEP / 2)) {
           routeAt = d;
           lapRoute(track, d - ROUTE_STEP, d + aheadMetres(player.speed), route);
-          wide = player.speed > FAR_PREPARE ? game.cam.director.farLevel : 1;
-          game.ground.want(route, GROUND_REACH / wide);
+          const wide = player.speed > FAR_PREPARE && game.cam.director.farLevel < 1;
+          reach = wide ? Math.max(GROUND_REACH, game.view.farRadius + FAR_MARGIN) : GROUND_REACH;
+          game.ground.want(route, reach);
+          // the wider view's route is more tiles than the base cache holds: grow it while needed
+          const tiles = Math.ceil(
+            (((aheadMetres(player.speed) + 2 * reach) * 2 * reach) / TILE_AREA) * 1.25,
+          );
+          game.ground.capacity = Math.max(baseCapacity, tiles);
         }
-        scenery.buildings.paintAlong(route, BUILDING_REACH / wide, BUILDING_MS);
+        scenery.buildings.paintAlong(route, BUILDING_REACH + reach - GROUND_REACH, BUILDING_MS);
       }
       if (++frames % 30 === 0)
         document.documentElement.dataset.mapStats = JSON.stringify({

@@ -1,5 +1,6 @@
 import { PX_PER_M } from '@/core/units';
 import { makeSurface, type Surface } from './canvas';
+import { SQUASH } from './projection';
 
 /** Most game pixels drawn per frame; a bigger screen gets a bigger pixel instead. */
 const MAX_PIXELS = 1_100_000;
@@ -131,6 +132,13 @@ export class GameView {
     cv.style.transformOrigin = `${String(this.anchorX * this.cssScale)}px ${String(this.anchorY * this.cssScale)}px`;
     this.ctx.imageSmoothingEnabled = false;
     this.shadows = makeSurface(this.width, this.height);
+  }
+
+  /** Half the diagonal of the screen at the far view, metres of ground: what must be ready round the camera. */
+  get farRadius(): number {
+    const halfW = this.cssW / 2 / this.cssScale / PX_PER_M;
+    const halfH = this.cssH / 2 / this.cssScale / (PX_PER_M * SQUASH);
+    return Math.hypot(halfW, halfH) / this.farZoom;
   }
 
   /** Height of the view in game pixels for a screen of this size, matching the reference camera distance. */

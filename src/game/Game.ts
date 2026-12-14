@@ -98,7 +98,7 @@ export class Game {
   readonly ground: GroundRenderer;
   readonly cam = new FollowCamera();
   readonly walls: TrackWalls;
-  private readonly view: GameView;
+  readonly view: GameView;
   private readonly cars: CarLayer;
   private readonly drivers: Driver[] = [];
   private readonly inputs: CarInput[] = [];
@@ -214,6 +214,9 @@ export class Game {
   }
 
   start(onFrame: () => void): void {
+    // the director must know the screen's levels before the first step (frozen pictures run many at once)
+    this.view.resize(innerWidth, innerHeight, window.devicePixelRatio || 1);
+    this.cam.director.setLevels(crispLevels(this.view.k, this.view.farZoom));
     this.cam.follow(this.player, this.track, 0, true);
     if (this.options.freezeAt !== null) {
       const frames = Math.round(this.options.freezeAt * 60);

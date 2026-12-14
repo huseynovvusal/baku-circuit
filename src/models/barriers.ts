@@ -2,8 +2,9 @@ import { shade, type Rgb } from '@/core/color';
 import { hashf } from '@/core/rng';
 import { fx } from '@/core/units';
 import { Vox, VoxKind } from '@/voxel/Vox';
-import type { Brand } from './brands';
-import { LARGE_GLYPH_HEIGHT, textWidth, writeText } from './pixelFont';
+import type { Sponsor } from '@/brands/brands';
+import { LOGO_SIZES, logoPixels } from '@/brands/logo';
+import { printLogo } from './brands';
 
 /**
  * Street-circuit barriers at full detail (16 voxels per metre). All pieces run along model x, are centred on
@@ -44,8 +45,8 @@ export interface ConcreteBarrierOptions {
   lengthM?: number;
   /** add the debris fence on top */
   fence?: boolean;
-  /** cover the track side and the top of the block with an advertising banner */
-  banner?: Brand;
+  /** cover the track side and the top of the block with this sponsor's banner */
+  banner?: Sponsor;
 }
 
 const LEAN = fx(FENCE_LEAN_M);
@@ -86,35 +87,27 @@ export function buildConcreteBarrier(opts: ConcreteBarrierOptions = {}): Vox {
 }
 
 /**
- * Print a banner on the track face (the outer voxel layer) and over the top of a block. The name sits in the
- * middle of every 4 m and the stripes run through, so pieces join without a seam.
+ * Print a banner on the track face (the outer voxel layer) and over the top of a block: the sponsor's 36 x 14
+ * banner logo in the middle of every 4 m, one voxel per logo pixel, so it fills the face from just above the
+ * ground to just under the top edge. Field colour runs through, so pieces join without a seam.
  */
-function banner(v: Vox, brand: Brand, L: number, yFace: number, H: number): void {
+function banner(v: Vox, s: Sponsor, L: number, yFace: number, H: number): void {
   const unit = fx(BLOCK_LENGTH_M);
   // two voxels thick: a single layer can drop out of the squashed view
   const face = yFace - 1;
-  v.box(
-    0,
-    face - 1,
-    1,
-    L,
-    yFace,
-    H - 1,
-    (_x, _y, z) => (z <= 2 || z >= H - 3 ? brand.stripe : brand.field),
-    VoxKind.Flat,
-  );
-  // the fabric runs over the top towards the fence
+  v.box(0, face - 1, 1, L, yFace, H - 1, s.field, VoxKind.Flat);
+  // the fabric runs over the top towards the fence, its far edge in the mark colour
   for (let y = face - 6; y < face; y++)
     for (let x = 0; x < L; x++) {
       const z = v.kindAt(x, y, H - 1) ? H - 1 : H - 2;
-      if (v.kindAt(x, y, z))
-        v.set(x, y, z, y === face - 6 ? brand.stripe : brand.field, VoxKind.Flat);
+      if (v.kindAt(x, y, z)) v.set(x, y, z, y === face - 6 ? s.mark : s.field, VoxKind.Flat);
     }
-  const w = textWidth(brand.text, 'large');
-  const pad = Math.floor((unit - w) / 2);
-  const zTop = Math.floor((H + LARGE_GLYPH_HEIGHT) / 2);
+  const logo = logoPixels(s, 'small');
+  const pad = Math.floor((unit - LOGO_SIZES.small.width) / 2);
+  // the logo's rows fill levels 1 .. H - 2: the face between the foot and the chamfer
+  const zTop = Math.min(H - 2, logo.height);
   for (let x0 = 0; x0 + unit <= L; x0 += unit)
-    writeText(v, brand.text, brand.ink, { x: x0 + pad, y: face, zTop, font: 'large', inward: -1 });
+    printLogo(v, logo, { x: x0 + pad, y: face, zTop, inward: -1 });
 }
 
 /**

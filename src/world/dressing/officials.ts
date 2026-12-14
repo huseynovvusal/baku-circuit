@@ -1,4 +1,5 @@
 import { hashf } from '@/core/rng';
+import { GANTRY_SPONSORS } from '@/brands/placement';
 import type { DressingContext } from './context';
 import { BIG_CORNER_DEG, lapGap, straights } from './lap';
 import { claimGantryLegs } from './pit';
@@ -13,8 +14,8 @@ const PERSON_BEYOND = 1.6;
 /** Brake boards before a corner that ends a straight at least this long, metres. */
 const BRAKE_STRAIGHT = 220;
 const GANTRY_SPACING = 380;
-/** Sponsor indices that have a banner gantry model: yellow, navy, maroon. */
-const GANTRY_SPONSORS: readonly number[] = [0, 2, 3];
+/** Banner gantries take turns among this many sponsors (GANTRY_SPONSORS in brands/placement.ts). */
+const GANTRY_SPONSOR_COUNT = GANTRY_SPONSORS.length;
 
 /** A gap in the debris fence: the barrier block there is a bare concrete block. */
 export interface Opening {
@@ -145,7 +146,7 @@ export function dressSigns(ctx: DressingContext): void {
         p[0],
         p[1],
         ctx.angleFor(d, 1, 'oncoming'),
-        GANTRY_SPONSORS[k++ % GANTRY_SPONSORS.length],
+        k++ % GANTRY_SPONSOR_COUNT,
       );
     }
   }

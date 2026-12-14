@@ -1,9 +1,12 @@
 import { shade, type Rgb } from '@/core/color';
 import { fx, vx } from '@/core/units';
 import { Vox, VoxKind } from '@/voxel/Vox';
-import { BRANDS, type Brand } from './brands';
+import type { Sponsor } from '@/brands/brands';
+import { LOGO_SIZES, logoPixels, type LogoImage } from '@/brands/logo';
+import { TITLE_SPONSOR } from '@/brands/placement';
+import { printLogo, sponsor } from './brands';
 import { MARSHAL_OUTFIT, standingFigure } from './people';
-import { LARGE_GLYPH_HEIGHT, textWidth, writeText } from './pixelFont';
+import { textWidth, writeText } from './pixelFont';
 import { latticeColumn, STEEL, STEEL_DARK, trussBeam } from './truss';
 
 /**
@@ -257,36 +260,37 @@ export function buildStartGantry(opts: StartGantryOptions = {}): Vox {
     VoxKind.Flat,
   );
   lightPods(v, L / 2, D, beam, opts.lit ?? START_LIGHT_PODS);
+  // the official timekeeper's banner hangs under the beam either side of the lights, on both faces
+  const logo = logoPixels(sponsor(TITLE_SPONSOR), 'small');
+  const w = LOGO_SIZES.small.width;
+  for (const x0 of [leg + 2, L - leg - 2 - w]) bothFaces(v, logo, x0, D, beam - 1);
   return v;
 }
 
+/** A logo on the front face (+y, at row D - 1) and mirrored on the back (row 0), so it reads from both sides. */
+function bothFaces(v: Vox, logo: LogoImage, x0: number, D: number, zTop: number): void {
+  printLogo(v, logo, { x: x0, y: D - 1, zTop, inward: -1 });
+  printLogo(v, logo, { x: x0 + logo.width - 1, y: 0, zTop, mirrored: true, inward: 1 });
+}
+
 /**
- * Banner gantry across the track: the same frame with a deep printed banner on both faces of the beam and
- * the name in big letters, reading correctly from either side.
+ * Banner gantry across the track: the same frame with a deep printed banner on both faces of the beam and the
+ * sponsor's banner logo three times along it, one coarse voxel per logo pixel (4.5 x 1.75 m each), reading
+ * correctly from either side.
  */
-export function buildBannerGantry(brand: Brand, spanM: number = GANTRY_SPAN_M): Vox {
-  const { v, L, D, H, beam, leg } = gantryFrame(spanM);
-  const z0 = beam - 5;
+export function buildBannerGantry(s: Sponsor, spanM: number = GANTRY_SPAN_M): Vox {
+  const { v, L, D, H, leg } = gantryFrame(spanM);
+  const logo = logoPixels(s, 'small');
+  // the banner hangs a little below the beam: one edge row in the mark colour above and below the logo
+  const z0 = H - logo.height - 2;
   const paint = (_x: number, _y: number, z: number): Rgb =>
-    z === z0 || z === H - 1 ? brand.stripe : brand.field;
+    z === z0 || z === H - 1 ? s.mark : s.field;
   v.box(leg, 0, z0, L - leg, 2, H, paint, VoxKind.Flat);
   v.box(leg, D - 2, z0, L - leg, D, H, paint, VoxKind.Flat);
-  const w = textWidth(brand.text, 'large');
-  const copies = 2;
+  const copies = 3;
   const slot = (L - 2 * leg) / copies;
-  const zTop = Math.round((z0 + H + LARGE_GLYPH_HEIGHT) / 2) - 1;
-  for (let i = 0; i < copies; i++) {
-    const x0 = Math.round(leg + i * slot + (slot - w) / 2);
-    writeText(v, brand.text, brand.ink, { x: x0, y: D - 1, zTop, font: 'large', inward: -1 });
-    writeText(v, brand.text, brand.ink, {
-      x: x0 + w - 1,
-      y: 0,
-      zTop,
-      font: 'large',
-      mirrored: true,
-      inward: 1,
-    });
-  }
+  for (let i = 0; i < copies; i++)
+    bothFaces(v, logo, Math.round(leg + i * slot + (slot - logo.width) / 2), D, H - 2);
   return v;
 }
 
@@ -318,15 +322,14 @@ function lightPods(v: Vox, cx: number, depth: number, beam: number, lit: number)
 export const AD_BOARD_LENGTH_M = 6;
 export const AD_BOARD_HEIGHT_M = 1.125;
 
-export type AdBrand = Brand;
-
-export const AD_BRANDS: readonly AdBrand[] = [BRANDS.red, BRANDS.navy, BRANDS.yellow];
+/** The sponsors of the advertising boards adBoard0..2. */
+export const AD_SPONSORS: readonly string[] = ['gozel', 'mikrob', 'pulpay'];
 
 /**
  * Track-side advertising board, 6 m long, full detail: printed on the front (+y), a grey frame on legs at
- * the back. Boards tile end to end. The name appears twice.
+ * the back. Boards tile end to end. The sponsor's banner logo appears twice.
  */
-export function buildAdBoard(brand: AdBrand): Vox {
+export function buildAdBoard(s: Sponsor): Vox {
   const L = fx(AD_BOARD_LENGTH_M);
   const H = fx(AD_BOARD_HEIGHT_M);
   const v = new Vox(L, 6, H);
@@ -338,19 +341,12 @@ export function buildAdBoard(brand: AdBrand): Vox {
     L,
     6,
     H,
-    (x, _y, z) => (z <= 3 || z >= H - 2 || x < 3 || x >= L - 3 ? brand.stripe : brand.field),
+    (_x, _y, z) => (z === 2 || z === H - 1 ? s.mark : s.field),
     VoxKind.Flat,
   );
   for (let x = 6; x < L; x += 24) v.box(x, 0, 0, x + 2, 6, 2, STEEL_DARK);
-  const w = textWidth(brand.text, 'large');
-  const zTop = Math.round((H + LARGE_GLYPH_HEIGHT) / 2);
+  const logo = logoPixels(s, 'small');
   for (const mid of [L / 4, (3 * L) / 4])
-    writeText(v, brand.text, brand.ink, {
-      x: Math.round(mid - w / 2),
-      y: 5,
-      zTop,
-      font: 'large',
-      inward: -1,
-    });
+    printLogo(v, logo, { x: Math.round(mid - logo.width / 2), y: 5, zTop: H - 2, inward: -1 });
   return v;
 }

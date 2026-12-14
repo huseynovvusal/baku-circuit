@@ -1,3 +1,5 @@
+import { PERIMETER_SPONSORS, TITLE_BARRIER } from '@/brands/placement';
+
 /**
  * What kind of thing stands somewhere. The renderer decides which model each kind uses; for the kinds that
  * carry a sponsor (`adBarrier`, `tecpro`, `bannerGantry`) the placement's variant is the sponsor index.
@@ -54,11 +56,14 @@ export interface Placement {
 }
 
 /**
- * Invented sponsors, one banner colour each. Index = a placement's variant for sponsored kinds. The renderer
- * maps them to the banner models of the same colour.
+ * The perimeter sponsors (brands/placement.ts). Index = a placement's variant for `adBarrier` and `tecpro`;
+ * one past the last is the title sponsor, whose banners line the pit wall. The renderer maps each index to
+ * that sponsor's banner model.
  */
-export const SPONSORS = ['yellow', 'green', 'navy', 'maroon', 'red', 'white'] as const;
+export const SPONSORS = PERIMETER_SPONSORS;
 export type Sponsor = (typeof SPONSORS)[number];
+/** The sponsor index of the title sponsor's pit wall banners. */
+export const TITLE_SPONSOR_INDEX = TITLE_BARRIER;
 
 /** Footprints of the models the dressing places, metres (length along the long axis, depth across). */
 export const SIZE = {

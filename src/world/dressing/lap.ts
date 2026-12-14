@@ -83,13 +83,18 @@ export function straights(
   return out;
 }
 
+/** On a long stretch the two sponsors that own it take turns in runs this long, metres (24 blocks). */
+const SPONSOR_RUN = 96;
+
 /**
- * One sponsor per stretch of track, as on the real street circuit: the banners change at the corners. A
- * stretch runs from one corner apex to the next; stretches shorter than `minLength` join the one before.
+ * Sponsors per stretch of track, as on the real street circuit: the banners change at the corners. A stretch
+ * runs from one corner apex to the next; stretches shorter than `minLength` join the one before. A stretch
+ * belongs to one sponsor; a long one is shared with a second, the two taking turns in long runs.
  */
 export class SponsorPlan {
   private readonly starts: number[] = [];
   private readonly sponsors: number[] = [];
+  private readonly seconds: number[] = [];
 
   constructor(
     private readonly track: Track,
@@ -119,6 +124,15 @@ export class SponsorPlan {
       this.sponsors.push(s);
       prev = s;
     });
+    // the second sponsor of each stretch: never the first one, nor the first of the stretches either side
+    this.sponsors.forEach((s, i) => {
+      const n = this.sponsors.length;
+      const near = [s, this.sponsors[(i + n - 1) % n], this.sponsors[(i + 1) % n]];
+      let t = Math.floor(hashf(i, 9, seed) * SPONSORS.length);
+      for (let tries = 0; near.includes(t) && tries < SPONSORS.length; tries++)
+        t = (t + 1) % SPONSORS.length;
+      this.seconds.push(t);
+    });
   }
 
   /** Sponsor index at a lap distance. */
@@ -126,7 +140,14 @@ export class SponsorPlan {
     const x = this.track.wrap(d);
     let k = this.starts.length - 1;
     for (let i = 0; i < this.starts.length; i++) if ((this.starts[i] ?? 0) <= x) k = i;
-    return this.sponsors[k] ?? 0;
+    const first = this.sponsors[k] ?? 0;
+    const from = this.starts[k] ?? 0;
+    const to = this.starts[(k + 1) % this.starts.length] ?? from;
+    const length = lapGap(from, to, this.track.length) || this.track.length;
+    // short stretches stay with one sponsor; long ones alternate, ending on the first sponsor's run
+    if (length < 3 * SPONSOR_RUN) return first;
+    const run = Math.floor(lapGap(from, x, this.track.length) / SPONSOR_RUN);
+    return run % 2 === 1 ? (this.seconds[k] ?? first) : first;
   }
 
   get stretches(): number {

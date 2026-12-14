@@ -1,3 +1,4 @@
+import { layFortress } from '@/models/landmarks/fortressWall';
 import { MAIDEN_TOWER_PARTS } from '@/models/maidenTower';
 import { PropCatalog, type PropId } from '@/models/PropCatalog';
 import { PropLayer, type PropPlacement } from '@/render/PropLayer';
@@ -14,23 +15,23 @@ import {
 import type { TrackWalls } from '@/world/TrackWalls';
 import type { WorldFile } from '@/world/types';
 
-/** Banner models in the order of SPONSORS (yellow, green, navy, maroon, red, white). */
+/** Banner models in the order of BARRIER_SPONSORS (brands/placement.ts): the sponsor index of a placement. */
 const AD_BARRIERS: readonly PropId[] = [
-  'adBarrierYellow',
-  'adBarrierGreen',
-  'adBarrierNavy',
-  'adBarrierMaroon',
-  'adBarrierRed',
-  'adBarrierWhite',
+  'adBarrierBuynuz',
+  'adBarrierIlbiz',
+  'adBarrierEmir',
+  'adBarrierDehliz',
+  'adBarrierHeykel',
+  'adBarrierSandiq',
+  'adBarrierAlofon',
+  'adBarrierPirallahi',
+  'adBarrierVaxtex',
 ];
-/** Banner gantries exist in three of the sponsor colours; the others fall back to yellow. */
+/** Banner gantries in the order of GANTRY_SPONSORS (brands/placement.ts). */
 const BANNER_GANTRIES: readonly PropId[] = [
-  'bannerGantryYellow',
-  'bannerGantryYellow',
-  'bannerGantryNavy',
-  'bannerGantryMaroon',
-  'bannerGantryMaroon',
-  'bannerGantryNavy',
+  'bannerGantryKolaqala',
+  'bannerGantryKismis',
+  'bannerGantryFalci',
 ];
 
 /** Which models a kind of track-side object may use; the placement's variant picks one. */
@@ -74,20 +75,24 @@ interface Landmark extends PropPlacement {
   readonly prop: PropId;
 }
 
-/** One-off models standing at their real positions. */
+/**
+ * One-off models standing at their real positions: the Maiden Tower and the Old City fortress wall with its
+ * towers and the Double Gates (laid along the real wall line, see models/landmarks/fortressWall.ts).
+ */
 const BAKU_LANDMARKS: readonly Landmark[] = [
   { prop: 'maidenTowerBody', ...MAIDEN_TOWER_PARTS.body },
   { prop: 'maidenTowerButtress', ...MAIDEN_TOWER_PARTS.buttress },
+  ...layFortress(),
 ];
 
 /**
- * Map buildings that a voxel model stands on instead. The Maiden Tower is skipped by name; the two thin
- * fortress-wall ways (way/1502989778, way/1502989779) stay with the building layer, which draws them as a
- * crenellated wall, as long as no voxel wall model exists. The mapped pit building is skipped too: the
- * dressing finds it (TrackDressing.replacedBuildings) and puts the pit garages there.
+ * Map buildings that a voxel model stands on instead. The Maiden Tower is skipped by name, the two thin
+ * fortress-wall ways (way/1502989778, way/1502989779) by id: the voxel wall stands there. The mapped pit
+ * building is skipped too: the dressing finds it (TrackDressing.replacedBuildings) and puts the pit garages
+ * there.
  */
 const BAKU_SKIP_NAMES: readonly string[] = [...DEFAULT_SKIP_NAMES];
-const BAKU_SKIP_IDS: readonly string[] = [];
+const BAKU_SKIP_IDS: readonly string[] = ['way/1502989778', 'way/1502989779'];
 
 /** Big props baked while the game loads, before the first frame needs them. */
 const PRELOAD: readonly PropId[] = [
