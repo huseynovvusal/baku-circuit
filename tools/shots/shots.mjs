@@ -8,8 +8,8 @@
 const HD = { width: 1280, height: 720 };
 
 export const shots = [
-  { name: 'p0-map-overview', query: '', viewport: HD },
-  { name: 'p0-map-start-pit', query: '?x=780&y=-420&zoom=1.1', viewport: HD },
-  { name: 'p0-map-castle', query: '?x=-560&y=40&zoom=2.4', viewport: HD },
+  { name: 'p0-map-overview', query: '?scene=map', viewport: HD },
+  { name: 'p0-map-start-pit', query: '?scene=map&x=780&y=-420&zoom=1.1', viewport: HD },
+  { name: 'p0-map-castle', query: '?scene=map&x=-560&y=40&zoom=2.4', viewport: HD },
   { name: 'p1-gallery', query: '?scene=gallery', viewport: HD },
 ];

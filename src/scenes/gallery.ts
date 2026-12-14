@@ -1,6 +1,5 @@
 import { TAU } from '@/core/math';
 import { buildFormulaCar, LIVERIES } from '@/models/formulaCar';
-import { BakedSprite } from '@/render/BakedSprite';
 import { makeSurface } from '@/render/canvas';
 import { LiveStack } from '@/render/LiveStack';
 import { VoxelModel } from '@/voxel/VoxelModel';
@@ -13,24 +12,18 @@ export function runGallery(canvas: HTMLCanvasElement, scale: number): void {
   ctx.fillStyle = '#4a4a52';
   ctx.fillRect(0, 0, W, H);
   const cars = LIVERIES.map((l) => VoxelModel.fromVox(buildFormulaCar(l)));
-  const live = new LiveStack(20, 8);
+  const live = new LiveStack(26, 10);
   const shadow = makeSurface(W, H);
   cars.forEach((m, row) => {
     for (let i = 0; i < 8; i++)
-      live.drawShadow(shadow.ctx, m, 30 + i * 44, 30 + row * 34, (i / 8) * TAU + 0.2);
+      live.drawShadow(shadow.ctx, m, 34 + i * 52, 28 + row * 38, (i / 8) * TAU + 0.2);
   });
   ctx.globalAlpha = 0.3;
   ctx.drawImage(shadow.canvas, 0, 0);
   ctx.globalAlpha = 1;
   cars.forEach((m, row) => {
-    for (let i = 0; i < 8; i++) live.draw(ctx, m, 30 + i * 44, 30 + row * 34, (i / 8) * TAU + 0.2);
+    for (let i = 0; i < 8; i++) live.draw(ctx, m, 34 + i * 52, 28 + row * 38, (i / 8) * TAU + 0.2);
   });
-  const first = cars[0];
-  if (first) {
-    const baked = new BakedSprite(first, 32);
-    for (let i = 0; i < 8; i++)
-      baked.draw(ctx, 30 + i * 44, 30 + cars.length * 34, (i / 8) * TAU + 0.2);
-  }
   canvas.width = W * scale;
   canvas.height = H * scale;
   const out = canvas.getContext('2d');

@@ -30,3 +30,18 @@ export function strSeed(s: string): number {
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return h >>> 0;
 }
+
+/** Smooth value noise in [0, 1), one unit per lattice cell. */
+export function vnoise(x: number, y: number, s: number): number {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const fx = x - xi;
+  const fy = y - yi;
+  const u = fx * fx * (3 - 2 * fx);
+  const v = fy * fy * (3 - 2 * fy);
+  const a = hashf(xi, yi, s);
+  const b = hashf(xi + 1, yi, s);
+  const c = hashf(xi, yi + 1, s);
+  const d = hashf(xi + 1, yi + 1, s);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
