@@ -85,6 +85,14 @@ export function radioLines(e: RaceEvent, ctx: RadioContext): RadioLine[] {
         control('DÖVRƏ GERİDƏ QALAN MAŞINLAR ÖTƏ BİLƏR'),
         engineer('Dövrə geridə qalanlar keçir, yerini saxla.'),
       ];
+    case 'restart':
+      return [
+        engineer(
+          e.kind === 'standing'
+            ? 'İşıqlar söndü, yenidən start! Get, get!'
+            : 'Yaşıl, yaşıl! Yenidən start, hücuma keç.',
+        ),
+      ];
     case 'retired':
     case 'lightsOut':
     case 'lap':
@@ -164,10 +172,15 @@ function stateLines(state: TrackState, resumption: boolean): (readonly [RadioSou
             ['engineer', 'Təhlükəsizlik maşını! Sürəti azalt, ötmək olmaz.'],
           ];
     case 'scIn':
-      return [
-        ['control', 'TƏHLÜKƏSİZLİK MAŞINI BU DÖVRƏ PİTƏ GİRİR'],
-        ['engineer', 'SC bu dövrə girir. Restartə hazırlaş, xətdən əvvəl ötmə.'],
-      ];
+      return resumption
+        ? [
+            ['control', 'TƏHLÜKƏSİZLİK MAŞINI BU DÖVRƏ PİTƏ GİRİR · YERİNDƏN START'],
+            ['engineer', 'SC bu dövrə girir. Start yerinə dur, restart yerindən olacaq.'],
+          ]
+        : [
+            ['control', 'TƏHLÜKƏSİZLİK MAŞINI BU DÖVRƏ PİTƏ GİRİR'],
+            ['engineer', 'SC bu dövrə girir. Restartə hazırlaş, xətdən əvvəl ötmə.'],
+          ];
     case 'red':
       return [
         ['control', 'QIRMIZI BAYRAQ · YARIŞ DAYANDIRILDI'],
@@ -176,7 +189,10 @@ function stateLines(state: TrackState, resumption: boolean): (readonly [RadioSou
     case 'suspended':
       return [
         ['control', 'YARIŞ DAYANDIRILIB · TƏKƏR DƏYİŞMƏK OLAR'],
-        ['engineer', 'Yeni təkərlər taxılır. Restart təhlükəsizlik maşınının arxasında.'],
+        [
+          'engineer',
+          'Yeni təkərlər taxılır. SC-nin arxasında bir dövrə, sonra start sırasından yerindən start.',
+        ],
       ];
     case 'green':
       return [['control', 'YAŞIL BAYRAQ · YARIŞ DAVAM EDİR']];

@@ -32,6 +32,8 @@ export interface CarRecord {
   readonly progress: number;
   /** laps whose times were deleted for track limits (1-based): they never count as the best lap */
   readonly deleted?: readonly number[];
+  /** laps driven under the VSC, the safety car or the red flag (1-based): never the best lap either */
+  readonly neutral?: readonly number[];
 }
 
 export type Gap =
@@ -52,7 +54,10 @@ export interface ResultRow {
   /** covered enough of the winner's laps */
   readonly classified: boolean;
   readonly points: number;
-  /** fastest lap, seconds (lap 1 includes the standing start); null without a full lap */
+  /**
+   * fastest lap, seconds (lap 1 includes the standing start), deleted and neutralised laps left out; null
+   * without a lap that counts
+   */
   readonly bestLap: number | null;
 }
 
@@ -123,7 +128,7 @@ export function classify(
       status: r.status,
       classified,
       points: classified ? (points[i] ?? 0) : 0,
-      bestLap: bestLap(r.lineTimes.slice(0, r.laps), r.deleted),
+      bestLap: bestLap(r.lineTimes.slice(0, r.laps), [...(r.deleted ?? []), ...(r.neutral ?? [])]),
     };
   });
 }

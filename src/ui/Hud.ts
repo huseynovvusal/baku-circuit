@@ -207,6 +207,8 @@ export class Hud {
     }
     const results = this.race?.results;
     if (results) this.result.showResults(results);
+    // laps under the VSC, the safety car or the red flag are no session best (race control's rule too)
+    if (this.race?.neutralised === true) for (const c of cars) this.board.deleteLap(c.id);
     this.board.observe(cars, time);
     const shown = cars.find((c) => c.id === this.focusId);
     if (shown) this.telemetry.observe(shown, time - (this.lastObserved ?? time));

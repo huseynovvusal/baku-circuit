@@ -7,7 +7,12 @@ import {
   type CarStatus,
   type ResultRow,
 } from './classification';
-import { Neutralisation, type FlagEvent, type NeutralConfig } from './Neutralisation';
+import {
+  Neutralisation,
+  type FlagEvent,
+  type NeutralConfig,
+  type RestartKind,
+} from './Neutralisation';
 import type { StartLights } from './StartLights';
 import type { LimitsCheck } from './TrackLimits';
 
@@ -79,7 +84,7 @@ export type RaceEvent =
       readonly tick: number;
     }
   | {
-      /** a new fastest lap of the race (deleted laps do not count) */
+      /** a new fastest lap of the race (deleted laps and laps under neutralisation do not count) */
       readonly type: 'fastestLap';
       readonly carId: number;
       readonly lap: number;
@@ -159,6 +164,11 @@ export const FORMATION_GIVE_BACK = 8;
 export const FORMATION_PASS_PENALTY = 5;
 /** Standing restart: a car takes the grid box up the road, or one at most this far behind it, metres. */
 const RESTART_REACH = 30;
+/**
+ * Lining up for a standing restart: a car with a car that starts ahead of it on the grid this far behind it on
+ * the road (a lapped car in the queue) makes way, metres.
+ */
+const YIELD_REACH = 450;
 /** Passing a car slower than this (delayed off the grid, stopped) on the formation lap is allowed, m/s. */
 export const FORMATION_DELAYED = 6;
 /** Track-limits offences that are only warnings; the next one costs LIMITS_PENALTY. */
@@ -192,6 +202,10 @@ interface Runner {
   lastOffence: string;
   /** standing in its box after the formation lap */
   parked: boolean;
+  /** the lap being driven saw the VSC, the safety car, the red flag or a standing restart */
+  neutral: boolean;
+  /** laps driven under neutralisation (1-based): never the fastest lap, never a best */
+  readonly neutralLaps: number[];
   /** the car that starts one place ahead on the grid; null on pole */
   ahead: Runner | null;
   /** place on the grid, 0 = pole */
@@ -228,6 +242,8 @@ export class RaceControl {
   private formationEnd: number | null = null;
   private firstParked: number | null = null;
   private fastest: { carId: number; time: number } | null = null;
+  /** the latest restart after a neutralisation: how and at which tick */
+  private restartAt: { readonly kind: RestartKind; readonly tick: number } | null = null;
   /**
    * A red flag's standing restart: none; forming (the field drives to its grid boxes after the lap behind
    * the safety car, with the formation lap's rules); lights (the start lights run again).
@@ -299,6 +315,8 @@ export class RaceControl {
           deleted: [],
           lastOffence: '',
           parked: false,
+          neutral: false,
+          neutralLaps: [],
           ahead: null,
           place: 0,
         };
@@ -347,6 +365,19 @@ export class RaceControl {
     return this.restart === 'forming';
   }
 
+  /**
+   * The race is neutralised: VSC, safety car or red flag, or a standing restart lining up or waiting for its
+   * lights. A lap that sees any of it is no fastest lap and no best.
+   */
+  get neutralised(): boolean {
+    return this.restart !== 'none' || (this.flags !== null && this.flags.state !== 'green');
+  }
+
+  /** The latest restart after a neutralisation (VSC, safety car, red flag), or null before the first. */
+  get lastRestart(): { readonly kind: RestartKind; readonly tick: number } | null {
+    return this.restartAt;
+  }
+
   /** Standing restarts begun so far. */
   get restartCount(): number {
     return this.restarts;
@@ -356,6 +387,21 @@ export class RaceControl {
   restartPlace(carId: number): number | null {
     const k = this.restartIds.indexOf(carId);
     return k < 0 ? null : k;
+  }
+
+  /**
+   * Lining up for a standing restart, a car is out of grid order in front: a car that starts ahead of it
+   * (by the race classification) is behind it on the road. It makes way (aside and slow) until they passed.
+   */
+  mustYield(carId: number): boolean {
+    const r = this.byId.get(carId);
+    if (!r || this.restart !== 'forming' || r.status !== 'running' || r.parked) return false;
+    for (const b of this.runners) {
+      if (b === r || b.place >= r.place || b.status !== 'running' || b.parked) continue;
+      const gap = this.roadGap(r.progress - b.progress);
+      if (gap > 0 && gap <= YIELD_REACH) return true;
+    }
+    return false;
   }
 
   /** The car one box ahead on the restart grid; null on pole. */
@@ -529,6 +575,8 @@ export class RaceControl {
     if (this.greenTick !== null && before < this.greenTick && tick >= this.greenTick)
       events.push({ type: 'formation', tick });
     const forming = this.lining;
+    // the state the step ran under (flags change after the cars moved)
+    const neutral = this.neutralised;
     const start = this.startTick;
     if (this.lightsNow && before < start && tick >= start) {
       events.push({ type: 'lightsOut', tick });
@@ -548,6 +596,7 @@ export class RaceControl {
       else if (moved < -this.length / 2) moved += this.length;
       r.last = car.lapDistance;
       if (r.status !== 'running') continue;
+      if (neutral) r.neutral = true;
       const from = r.progress;
       r.progress += moved;
       if (forming) {
@@ -583,8 +632,12 @@ export class RaceControl {
       r.lineTimes.push(at);
       events.push({ type: 'lap', carId: r.carId, lap: r.laps, time: at, tick });
       const lap = lapTimes(r.lineTimes).at(-1);
+      // a lap under neutralisation is no fastest lap (the next one is judged after the flags' step)
+      const uncounted = r.neutral;
+      if (uncounted) r.neutralLaps.push(r.laps);
       if (
         lap !== undefined &&
+        !uncounted &&
         !r.deleted.includes(r.laps) &&
         (!this.fastest || lap < this.fastest.time)
       ) {
@@ -633,6 +686,12 @@ export class RaceControl {
         events.push({ type: 'classified', tick });
       }
     }
+    for (const e of events)
+      if (e.type === 'restart') this.restartAt = { kind: e.kind, tick: e.tick };
+    // a lap begun in this step starts neutral only if the race still is after it (the leader's crossing
+    // that ends the safety car starts a racing lap)
+    const after = this.neutralised;
+    for (const { runner } of crossings) runner.neutral = after;
     return events;
   }
 
@@ -641,7 +700,7 @@ export class RaceControl {
     return this.finishedCount;
   }
 
-  /** The fastest lap of the race so far (deleted laps left out). */
+  /** The fastest lap of the race so far (deleted laps and laps under neutralisation left out). */
   get fastestLap(): { readonly carId: number; readonly time: number } | null {
     return this.fastest;
   }
@@ -649,6 +708,11 @@ export class RaceControl {
   /** Track-limits offences of a car so far. */
   offences(carId: number): number {
     return this.byId.get(carId)?.offences ?? 0;
+  }
+
+  /** Laps of a car driven under neutralisation (no fastest lap, no best), 1-based. */
+  neutralLaps(carId: number): readonly number[] {
+    return this.byId.get(carId)?.neutralLaps ?? [];
   }
 
   /** Laps of a car whose times were deleted, 1-based. */
@@ -789,28 +853,27 @@ export class RaceControl {
 
   /**
    * After the lap behind the safety car of a red flag's restart: the field lines up in the boxes of the
-   * start grid, in the order it runs on the road (the race order: the queue kept it), for a standing start.
-   * Each car's box is the next one up the road from it; the formation lap's rules hold until it stands.
+   * start grid in race order (the classification as it stands: a lapped car goes behind the cars on the lead
+   * lap, wherever the queue had it), for a standing start. Each car's box is the next one up the road from
+   * it; the formation lap's rules hold until it stands. A car out of order in front makes way (mustYield):
+   * its place is excused, not a pass.
    */
   private lineUp(cars: readonly Car[]): void {
     const L = this.length;
-    const lead = this.standings().find((s) => s.status === 'running');
-    const leadCar = lead ? cars.find((c) => c.id === lead.carId) : undefined;
-    if (!leadCar) return;
-    // road order behind the leader
-    const behind = (c: Car): number => (((leadCar.lapDistance - c.lapDistance) % L) + L) % L;
-    const field = cars
-      .filter((c) => this.byId.get(c.id)?.status === 'running')
-      .sort((a, b) => behind(a) - behind(b) || a.id - b.id);
+    const running = new Set(cars.map((c) => c.id));
+    const field = this.standings()
+      .filter((s) => s.status === 'running' && running.has(s.carId))
+      .map((s) => s.carId);
+    if (field.length === 0) return;
     this.raceZero ??= this.startTick;
     this.restart = 'forming';
     this.restarts++;
-    this.restartIds = field.map((c) => c.id);
+    this.restartIds = field;
     this.firstParked = null;
     this.formationPasses.clear();
     let ahead: Runner | null = null;
-    field.forEach((car, k) => {
-      const r = this.byId.get(car.id);
+    field.forEach((id, k) => {
+      const r = this.byId.get(id);
       if (!r) return;
       // the box is RESTART_REACH behind the car at most, else the one a lap on
       const box = this.boxes[k] ?? this.boxes.at(-1) ?? 0;
@@ -821,6 +884,15 @@ export class RaceControl {
       r.ahead = ahead;
       ahead = r;
     });
+    // out of grid order on the road already (lapped cars in the queue): no formation pass
+    for (const a of this.runners)
+      for (const b of this.runners) {
+        if (a === b || b.place >= a.place || a.status !== 'running' || b.status !== 'running')
+          continue;
+        if (this.roadGap(a.progress - b.progress) <= 0) continue;
+        const key = `${String(a.carId)}:${String(b.carId)}`;
+        this.formationPasses.set(key, { since: this.tick, excused: true, penalised: false });
+      }
   }
 
   /**
@@ -861,6 +933,7 @@ export class RaceControl {
       status: r.status,
       progress: r.progress,
       deleted: r.deleted,
+      neutral: r.neutralLaps,
     };
   }
 

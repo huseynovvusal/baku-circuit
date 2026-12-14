@@ -36,8 +36,11 @@ const LANE_START_SECONDS = 4;
 const TRIP_LIMIT = 90;
 /** A standing car: no pedals (the brake at a standstill selects reverse). */
 const PARKED: Readonly<CarInput> = { steer: 0, throttle: 0, brake: 0 };
-/** Time skip: wall-clock ms of extra steps per frame (about ten pictures a second), first batch. */
-const SKIP_STEP_MS = 90;
+/**
+ * Time skip: wall-clock ms of extra steps per frame (about four pictures a second: less drawing, a faster
+ * skip), first batch. Only how many steps run per frame, never what they do (sessionSim.test.ts).
+ */
+const SKIP_STEP_MS = 250;
 const SKIP_FIRST_STEPS = 240;
 /** Steps per call when the skip must finish within one picture (frozen screenshots). */
 const INSTANT_CHUNK = 120 * 60;

@@ -115,7 +115,7 @@
   bottom: 2.4em;
   display: none;
   box-sizing: border-box;
-  width: 15em;
+  min-width: 15em;
   align-items: center;
   gap: 0.5em;
   height: 2.4em;

@@ -180,6 +180,17 @@
   background: repeating-conic-gradient(#fff 0 25%, #111 0 50%) 0 0 / 0.58em 0.58em;
 }
 
+/* racing again after the VSC, the safety car or a red flag: the laps-to-go card's place, a green flag */
+#race-hud .bc-restart .bc-flag {
+  background: #1fb84a;
+}
+#race-hud .bc-restart small {
+  font-size: 0.62em;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--dim);
+}
+
 /* the podium: second, winner, third */
 #race-hud .bc-podium {
   left: 50%;

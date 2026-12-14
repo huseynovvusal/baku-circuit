@@ -37,6 +37,8 @@ export class LapTimer {
   /** the lap being driven is deleted, and the last completed one was */
   private deleting = false;
   private lastDeleted = false;
+  /** the lap being driven saw a neutralisation (VSC, safety car, red flag): shown, never a best */
+  private uncounted = false;
 
   /**
    * @param trackLength lap length in metres
@@ -80,6 +82,11 @@ export class LapTimer {
     this.deleting = true;
   }
 
+  /** The lap being driven is under neutralisation (VSC, safety car, red flag): not deleted, never a best. */
+  neutralise(): void {
+    this.uncounted = true;
+  }
+
   get times(): LapTimes {
     return {
       laps: this.laps,
@@ -104,7 +111,8 @@ export class LapTimer {
       if (isLine) {
         this.last = at - this.lapStart;
         this.lastDeleted = this.deleting;
-        if (!this.deleting && (this.best === null || this.last < this.best)) this.best = this.last;
+        const counts = !this.deleting && !this.uncounted;
+        if (counts && (this.best === null || this.last < this.best)) this.best = this.last;
         this.laps++;
       }
     }
@@ -113,6 +121,7 @@ export class LapTimer {
       this.lapStart = at;
       this.sectors = [];
       this.deleting = false;
+      this.uncounted = false;
     }
     this.splitStart = at;
     this.nextGate = (this.nextGate + 1) % this.gates.length;

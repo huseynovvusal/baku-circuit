@@ -49,6 +49,13 @@ const PLAN_STEP = 4;
 const OTHERS_REACH = 150;
 const OTHERS_LANE = 2.6;
 const PLAN_HORIZON = 200;
+/**
+ * Making way for the cars that start ahead (a lapped car lining up for a standing restart): this far off the
+ * centre line, on its own box's side, at most this fast, metres and m/s. Wide of OTHERS_LANE, so the cars
+ * coming by on the centre line do not queue behind it.
+ */
+const YIELD_OFFSET = 4.6;
+const YIELD_SPEED = 14;
 
 /** The box a car parks in after the formation lap. */
 export interface FormationBox {
@@ -81,6 +88,8 @@ export class FormationDriver implements Driver {
     spec: Car['spec'],
     /** every car on the track: one out of grid order in front (a person who passed) is followed too */
     private readonly cars: readonly Car[] = [],
+    /** the car must make way for cars that start ahead of it (race control's mustYield) */
+    private readonly yieldWay: (car: Car) => boolean = () => false,
   ) {
     this.brakes = brakeModel(spec, BRAKE_SHARE);
   }
@@ -103,7 +112,10 @@ export class FormationDriver implements Driver {
     // in the grid column at the start and at the end, on the centre line in between
     const out = clamp((driven - COLUMN_HOLD) / COLUMN_BLEND, 0, 1);
     const back = clamp((remaining - COLUMN_HOLD) / COLUMN_BLEND, 0, 1);
-    const line = this.box.offset * (1 - Math.min(out, back));
+    const yielding = this.yieldWay(car);
+    const line = yielding
+      ? (this.box.offset < 0 ? -1 : 1) * YIELD_OFFSET
+      : this.box.offset * (1 - Math.min(out, back));
     const steer = steerAlong(this.track, car, line);
 
     const d = car.lapDistance;
@@ -121,7 +133,8 @@ export class FormationDriver implements Driver {
     const reach = v * PEDAL_LEAD;
     const cornersAhead = envelope((s) => plan(s + reach), this.brakes, PLAN_HORIZON, PLAN_STEP);
     let target = this.cap * (this.ahead ? 1 : LEADER_SHARE);
-    if (this.ahead) {
+    if (yielding) target = Math.min(target, YIELD_SPEED);
+    else if (this.ahead) {
       const lead = this.ahead.speed;
       // the car ahead brakes no harder than this car plans to: room to slow to its speed is enough
       target = Math.min(target, entrySpeed(lead, Math.max(0, room), this.brakes));

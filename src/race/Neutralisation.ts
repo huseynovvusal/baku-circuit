@@ -53,7 +53,15 @@ export type FlagEvent =
       readonly tick: number;
     }
   /** lapped cars in the queue may overtake the field and the safety car */
-  | { readonly type: 'unlap'; readonly tick: number };
+  | { readonly type: 'unlap'; readonly tick: number }
+  /** racing again after a neutralisation (comes with the green trackState) */
+  | { readonly type: 'restart'; readonly kind: RestartKind; readonly tick: number };
+
+/**
+ * How the race resumed: at the end of the VSC; at the line after the safety car went in; at lights out of a
+ * red flag's standing restart.
+ */
+export type RestartKind = 'vsc' | 'sc' | 'standing';
 
 export interface NeutralConfig {
   readonly track: Track;
@@ -345,7 +353,7 @@ export class Neutralisation {
     this.gridCalled = false;
     this.standingStartTick = tick;
     for (const w of this.watch.values()) w.releaseAt = -Infinity;
-    this.enter('green', tick, events);
+    this.enter('green', tick, events, 'standing');
     return events;
   }
 
@@ -762,7 +770,13 @@ export class Neutralisation {
     this.enter(want === 3 ? 'red' : want === 2 ? 'sc' : 'vsc', tick, events);
   }
 
-  private enter(state: TrackState, tick: number, events: FlagEvent[]): void {
+  private enter(
+    state: TrackState,
+    tick: number,
+    events: FlagEvent[],
+    /** the standing restart's lights out; left out: from the state left */
+    restart?: RestartKind,
+  ): void {
     const was = this.stateNow;
     this.stateNow = state;
     this.stateTick = tick;
@@ -793,6 +807,10 @@ export class Neutralisation {
       // a fresh delta from where every car is now
       for (const w of this.watch.values()) w.ghost = null;
     events.push({ type: 'trackState', state, resumption: this.resumption, tick });
+    if (state === 'green' && was !== 'green') {
+      const kind = restart ?? (was === 'vsc' || was === 'vscEnding' ? 'vsc' : 'sc');
+      events.push({ type: 'restart', kind, tick });
+    }
   }
 
   /** The state's own course: VSC ending, the safety car's lap, the red flag's queue and restart. */

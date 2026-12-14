@@ -3,6 +3,8 @@ import type { ResultRow } from '@/race/classification';
 import { DRIVERS, driverFor, type DriverInfo } from '@/race/drivers';
 import type { RaceControl } from '@/race/RaceControl';
 import { formatLapTime } from '@/race/LapTimer';
+import type { RestartKind } from '@/race/Neutralisation';
+import { SIM_DT } from '@/sim/Simulation';
 import { hex, teamColour } from './format';
 import { resultTimeText } from './RaceResult';
 import './broadcast.css';
@@ -15,6 +17,19 @@ const PODIUM_SECONDS = 12;
 const LAP_CARD_METRES = 450;
 /** Laps to go (the current one included) that get a card; 1 is the final lap. */
 const LAP_CARDS: readonly number[] = [10, 5, 3, 2, 1];
+/** The restart card stays up this long after racing resumes, seconds. */
+const RESTART_SECONDS = 4;
+/** What the restart card says under its title, by how the race resumed. */
+const RESTART_TEXT: Readonly<Record<RestartKind, string>> = {
+  vsc: 'VSC BİTDİ',
+  sc: 'TƏHLÜKƏSİZLİK MAŞINI PİTDƏ',
+  standing: 'YERİNDƏN START',
+};
+
+/** The restart card's words for a restart `since` seconds ago, or null when it is not up. Pure. */
+export function restartCard(kind: RestartKind, since: number): string | null {
+  return since >= 0 && since < RESTART_SECONDS ? RESTART_TEXT[kind] : null;
+}
 
 /** A car in the race and its paint, as the game lists them. */
 export interface CardEntry {
@@ -68,7 +83,7 @@ export function lapCard(laps: number, lap: number): string | null {
 /**
  * Broadcast cards over the race, world-feed style: the starting grid while the cars wait for the lights,
  * a driver card when the camera picks up another car, laps to go and the final lap as the leader starts it,
- * and the podium once the classification is final (the full results follow). The fastest-lap card is the
+ * "YENİDƏN START" when racing resumes after the VSC, the safety car or a red flag, and the podium once the classification is final (the full results follow). The fastest-lap card is the
  * lap box's banner (Popups.ts). Reads race control and simulation time only, so a frozen screenshot shows
  * what was up at that moment.
  */
@@ -76,10 +91,12 @@ export class BroadcastCards {
   private readonly grid = document.createElement('div');
   private readonly intro = document.createElement('div');
   private readonly lap = document.createElement('div');
+  private readonly restart = document.createElement('div');
   private readonly podium = document.createElement('div');
   private gridShown = false;
   private introUntil = -Infinity;
   private lapText = '';
+  private restartText = '';
   private podiumFrom: number | null = null;
   private podiumClosed = false;
   /** the car on the driver card and its place there, kept up to date while the card is up */
@@ -98,11 +115,12 @@ export class BroadcastCards {
     this.grid.className = 'bc-card bc-grid';
     this.intro.className = 'bc-card bc-intro';
     this.lap.className = 'bc-card bc-lap';
+    this.restart.className = 'bc-card bc-lap bc-restart';
     this.podium.className = 'bc-card bc-podium';
     this.podium.addEventListener('click', () => {
       this.podiumClosed = true;
     });
-    parent.append(this.grid, this.intro, this.lap, this.podium);
+    parent.append(this.grid, this.intro, this.lap, this.restart, this.podium);
   }
 
   /** The camera picked up this car: its driver card, from simulation time `time`. */
@@ -132,6 +150,7 @@ export class BroadcastCards {
     this.podiumFrom = null;
     this.podiumClosed = false;
     toggle(this.intro, false);
+    toggle(this.restart, false);
     toggle(this.podium, false);
     document.documentElement.classList.remove('pg-podium');
   }
@@ -151,9 +170,24 @@ export class BroadcastCards {
       const posText = standing ? `P${String(standing.position)}` : '';
       if (this.introPos.textContent !== posText) this.introPos.textContent = posText;
     }
+    // racing again after a neutralisation: it takes the laps-to-go card's place for a few seconds
+    const resumed = race.lastRestart;
+    const restartText = resumed
+      ? (restartCard(resumed.kind, time - resumed.tick * SIM_DT) ?? '')
+      : '';
+    if (restartText !== this.restartText) {
+      this.restartText = restartText;
+      if (restartText)
+        this.restart.replaceChildren(
+          el('i', 'bc-flag'),
+          el('span', '', 'YENİDƏN START'),
+          el('small', '', restartText),
+        );
+    }
+    toggle(this.restart, restartText !== '');
     // laps to go, as the leader starts the lap
     let lapText = '';
-    if (phase === 'racing') {
+    if (phase === 'racing' && !restartText) {
       const lead = race.standings()[0];
       if (lead) {
         const into = lead.progress - lead.laps * this.trackLength;

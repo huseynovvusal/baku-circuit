@@ -608,6 +608,8 @@ export class Game {
             ? { ...input, brake: 0 }
             : HELD;
       });
+      // a lap that sees the VSC, the safety car or the red flag is no best (the state this step ran under)
+      const neutralStep = this.race.neutralised;
       const simEvents = this.sim.step(this.inputs);
       for (const e of simEvents) this.events.push(e);
       const stepEvents = this.race.step(this.sim.cars, this.sim.tick, simEvents);
@@ -628,9 +630,12 @@ export class Game {
       }
       // the formation lap is not timed; laps are timed from the race's line
       if (!this.race.forming)
-        this.sim.cars.forEach((car, i) =>
-          this.timers[i]?.update(this.track.wrap(car.lapDistance - this.lineAt), this.sim.time),
-        );
+        this.sim.cars.forEach((car, i) => {
+          const timer = this.timers[i];
+          if (!timer) return;
+          if (neutralStep) timer.neutralise();
+          timer.update(this.track.wrap(car.lapDistance - this.lineAt), this.sim.time);
+        });
       this.order.update(this.sim.cars);
     }
     this.hud.observe(this.sim.cars, this.sim.time, this.events, this.raceEvents);

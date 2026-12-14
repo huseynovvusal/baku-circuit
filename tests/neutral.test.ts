@@ -6,9 +6,11 @@ import {
   type ForcedIncident,
   type NeutralRunner,
 } from '@/race/Neutralisation';
+import { RaceControl, type RaceEvent } from '@/race/RaceControl';
 import { incidentOption } from '@/scenes/gameScene';
 import { Car } from '@/sim/Car';
 import { FORMULA_SPEC } from '@/sim/CarSpec';
+import { restartCard } from '@/ui/BroadcastCards';
 import { radioLines } from '@/ui/radio';
 import { bakuTrack } from '@/world/baku';
 
@@ -133,6 +135,53 @@ describe('virtual safety car', () => {
     h.run(40);
     expect(h.states()).toEqual(['vsc', 'vscEnding', 'green']);
     expect(h.flags.mayPass(1)).toBe(true);
+    // racing again: one restart event, with the green state
+    const restarts = h.events.filter((e) => e.type === 'restart');
+    const green = h.events.find((e) => e.type === 'trackState' && e.state === 'green');
+    expect(restarts).toEqual([{ type: 'restart', kind: 'vsc', tick: green?.tick }]);
+  });
+
+  it('a lap under the VSC is never the fastest lap nor a best', () => {
+    const cars = [0, 1].map((i) => {
+      const car = new Car(i, FORMULA_SPEC);
+      car.lapDistance = 1000 - 30 * i;
+      return car;
+    });
+    const race = new RaceControl(
+      {
+        laps: 5,
+        trackLength: L,
+        lineAt: 0,
+        dt: DT,
+        lights: null,
+        neutral: {
+          track: bakuTrack,
+          lane: null,
+          pace: () => PACE,
+          forced: { at: 3000, time: 1, type: 'vsc' },
+        },
+      },
+      cars,
+    );
+    const events: RaceEvent[] = [];
+    let wasNeutral = false;
+    // the first (short) lap sees the VSC; the second is a full one at the same speed
+    for (let tick = 1; tick <= Math.round(330 / DT); tick++) {
+      for (const car of cars) {
+        car.lapDistance = bakuTrack.wrap(car.lapDistance + 40 * DT);
+        car.vx = 40;
+      }
+      events.push(...race.step(cars, tick));
+      wasNeutral ||= race.neutralised;
+    }
+    expect(wasNeutral).toBe(true);
+    expect(race.neutralised).toBe(false);
+    expect(race.lastRestart?.kind).toBe('vsc');
+    expect(race.neutralLaps(0)).toEqual([1]);
+    const fastest = events.filter((e) => e.type === 'fastestLap');
+    expect(fastest.map((e) => [e.carId, e.lap])).toEqual([[0, 2]]);
+    const best = race.provisional().find((r) => r.carId === 0)?.bestLap ?? 0;
+    expect(best).toBeCloseTo(L / 40, 1);
   });
 
   it('without a pit lane the safety car and the red flag fall back to the VSC', () => {
@@ -198,6 +247,27 @@ describe('race control radio', () => {
     const lines = radioLines({ type: 'trackState', state: 'sc', resumption: false, tick: 1 }, ctx);
     expect(lines.length).toBeGreaterThan(0);
     expect(lines.map((l) => l.text).join(' ')).toMatch(/TƏHLÜKƏSİZLİK|SC/);
+  });
+
+  it('says the red-flag restart is a standing start', () => {
+    const lines = radioLines(
+      { type: 'trackState', state: 'suspended', resumption: false, tick: 1 },
+      ctx,
+    );
+    expect(lines.map((l) => l.text).join(' ')).toMatch(/yerindən start/);
+    const lineUp = radioLines(
+      { type: 'trackState', state: 'scIn', resumption: true, tick: 1 },
+      ctx,
+    );
+    expect(lineUp.map((l) => l.text).join(' ')).toMatch(/YERİNDƏN START/);
+  });
+
+  it('calls the restart and shows its card for a few seconds', () => {
+    expect(radioLines({ type: 'restart', kind: 'sc', tick: 1 }, ctx).length).toBe(1);
+    expect(restartCard('standing', 0.5)).toBe('YERİNDƏN START');
+    expect(restartCard('vsc', 3.9)).toBe('VSC BİTDİ');
+    expect(restartCard('sc', 4.1)).toBeNull();
+    expect(restartCard('sc', -1)).toBeNull();
   });
 
   it('announces a sector yellow', () => {

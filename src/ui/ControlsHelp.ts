@@ -2,7 +2,10 @@ import { button, card, layer, type ShellScreen } from './MenuList';
 
 type Binding = readonly [action: string, keys: readonly string[]];
 
-/** Every key the race reads: KeyboardDriver, PitButtons, the shell (Esc), the sound (M) and the tower (G). */
+/**
+ * Every key the race reads: KeyboardDriver, PitButtons, the formation-lap skip (Game, FORMATION_SKIP_KEY), the
+ * shell (Esc), the sound (M) and the tower (G).
+ */
 export const KEYBOARD: readonly Binding[] = [
   ['QAZ', ['↑', 'W']],
   ['ƏYLƏC', ['↓', 'S', 'BOŞLUQ']],
@@ -10,6 +13,7 @@ export const KEYBOARD: readonly Binding[] = [
   ['ÖTMƏ REJİMİ (BASILI)', ['O']],
   ['PİTƏ GİR (BOX)', ['P']],
   ['PİT LİMİTERİ', ['L']],
+  ['FORMASİYA DÖVRƏSİNİ KEÇ', ['F']],
   ['FASİLƏ', ['ESC']],
   ['SƏS', ['M']],
   ['FƏRQ: İNTERVAL / LİDERƏ', ['G']],

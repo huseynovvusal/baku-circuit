@@ -109,7 +109,13 @@ export class RaceNeutral {
     if (!race.liningUp) return null;
     const remaining = race.formationRemaining(car.id);
     if (remaining === null) return null;
-    if (car.id === (this.o.human ?? null) && remaining > LINE_UP_HAND_OVER) return null;
+    // (a person's car out of order in front is moved aside by the driver too, so the field can come by)
+    if (
+      car.id === (this.o.human ?? null) &&
+      remaining > LINE_UP_HAND_OVER &&
+      !race.mustYield(car.id)
+    )
+      return null;
     return this.lineUpDriver(car)?.control(car) ?? null;
   }
 
@@ -136,6 +142,7 @@ export class RaceNeutral {
       FORMATION_SPEED,
       car.spec,
       cars,
+      (c) => race.mustYield(c.id),
     );
     this.lineUpDrivers.set(car.id, driver);
     return driver;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { POINTS, SPRINT_POINTS } from '@/race/classification';
 import { LapTimer } from '@/race/LapTimer';
+import { KEYBOARD } from '@/ui/ControlsHelp';
 import type { PenaltyReason } from '@/race/RaceControl';
 import { PENALTY_TEXT, penaltyLines, penaltyNotice } from '@/ui/penalties';
 import { engineerPenalty } from '@/ui/radio';
@@ -264,5 +265,42 @@ describe('LapTimer last sectors', () => {
     expect(times.laps).toBe(1);
     expect(times.lastSectors).toHaveLength(3);
     for (const s of times.lastSectors) expect(s).toBeCloseTo(40, 3);
+  });
+});
+
+describe('LapTimer under neutralisation', () => {
+  it('shows a neutralised lap but never makes it the best, and it is not deleted', () => {
+    const L = 6000;
+    const timer = new LapTimer(L, [2000, 4000]);
+    // two laps from 10 m before the line: the first at 50 m/s under the VSC, the second at 40 m/s
+    let d = 5990;
+    let t = 0;
+    const drive = (v: number, seconds: number, neutral: boolean): void => {
+      for (let i = 0; i < Math.round(seconds * 120); i++) {
+        if (neutral) timer.neutralise();
+        d = (d + v / 120) % L;
+        t += 1 / 120;
+        timer.update(d, t);
+      }
+    };
+    drive(50, 100, true);
+    drive(50, 20.5, false);
+    expect(timer.times.laps).toBe(1);
+    expect(timer.times.last).toBeCloseTo(120, 2);
+    expect(timer.times.best).toBeNull();
+    expect(timer.times.lastDeleted).toBe(false);
+    drive(40, 150, false);
+    expect(timer.times.laps).toBe(2);
+    expect(timer.times.best).toBeCloseTo(150, 0);
+  });
+});
+
+describe('controls help', () => {
+  it('lists every keyboard key once, the formation-lap skip (F) included', () => {
+    const keys = KEYBOARD.flatMap(([, k]) => k);
+    expect(keys).toContain('F');
+    expect(new Set(keys).size).toBe(keys.length);
+    for (const k of ['W', 'S', 'A', 'D', 'BOŞLUQ', 'O', 'P', 'L', 'ESC', 'M', 'G'])
+      expect(keys).toContain(k);
   });
 });

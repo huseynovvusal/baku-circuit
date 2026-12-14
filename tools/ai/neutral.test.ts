@@ -24,6 +24,7 @@ import { gameStyle } from './raceRun';
  * flags, a forced incident. Prints the track states, hits during the neutralisation, the running order when it
  * started and at the restart, penalties. Run with
  *   TYPE=sc AT=2600 TIME=150 CARS=10 LAPS=5 npx vitest run --config tools/ai/vitest.config.ts tools/ai/neutral.test.ts
+ * SLOW=<grid place>:<pace> makes one car slow (for lapped cars at the restart).
  */
 const env = (key: string, fallback: number): number => {
   const v = Number(process.env[key]);
@@ -48,7 +49,10 @@ it('race with a forced incident', { timeout: 600000 }, () => {
   const drivers = places.map((p) => {
     const slot = grid[p] ?? { back: 0, offset: 0 };
     sim.addCar(FORMULA_SPEC, slotCentre(slot, FORMULA_SPEC.length), slot.offset);
-    const style = p === place ? { pace: 1, line: 0 } : gameStyle(p);
+    // SLOW=<grid place>:<pace>: one slow car (lapped cars in the queue at a late red flag)
+    const [slowPlace, slowPace] = (process.env.SLOW ?? '').split(':').map(Number);
+    const base = p === place ? { pace: 1, line: 0 } : gameStyle(p);
+    const style = p === slowPlace && slowPace !== undefined ? { ...base, pace: slowPace } : base;
     return new RaceDriver(track, profile, aware, style, SIM_DT);
   });
   aware.push(...sim.cars);
@@ -124,6 +128,8 @@ it('race with a forced incident', { timeout: 600000 }, () => {
   let orderAtRestart: number[] = [];
   let scMax = 0;
   let queueMax = 0;
+  let linedUp = false;
+  const yielded = new Set<number>();
   const order = (): number[] => race.standings().map((s) => s.carId);
   while (race.phase !== 'classified' && sim.tick < maxTicks) {
     const hold = race.holding(sim.tick);
@@ -164,6 +170,28 @@ it('race with a forced incident', { timeout: 600000 }, () => {
       } else if (e.type === 'penalty' || e.type === 'incident' || e.type === 'unlap')
         log.push(`  ${sim.time.toFixed(1)}s ${JSON.stringify(e)}`);
     }
+    // a standing restart: the grid order (race order) against the road order, and who makes way
+    if (race.liningUp && !linedUp) {
+      linedUp = true;
+      const grid = [...sim.cars]
+        .map((c) => ({ id: c.id, place: race.restartPlace(c.id) ?? 99 }))
+        .sort((a, b) => a.place - b.place)
+        .map(({ id }) => `${String(id)}(${String(race.standingOf(id)?.laps ?? 0)})`);
+      const road = [...sim.cars].sort(
+        (a, b) => (race.progressOf(b.id) % track.length) - (race.progressOf(a.id) % track.length),
+      );
+      log.push(`  ${sim.time.toFixed(1)}s restart grid ${grid.join(' ')}`);
+      log.push(`  ${sim.time.toFixed(1)}s road order   ${road.map((c) => String(c.id)).join(' ')}`);
+    }
+    for (const c of sim.cars)
+      if (race.mustYield(c.id) && !yielded.has(c.id)) {
+        yielded.add(c.id);
+        log.push(
+          `  ${sim.time.toFixed(1)}s car ${String(c.id)} makes way at lap metre ${c.lapDistance.toFixed(0)}`,
+        );
+      }
+    if (race.lastRestart && race.lastRestart.tick === sim.tick)
+      log.push(`  ${sim.time.toFixed(1)}s restart (${race.lastRestart.kind})`);
     const sc = flags?.safetyCar;
     if (sc?.place === 'track') scMax = Math.max(scMax, sc.speed);
     if (neutralNow && flags)
@@ -191,6 +219,7 @@ it('race with a forced incident', { timeout: 600000 }, () => {
       `Order at neutralisation: ${orderAtStart.join(' ')}`,
       `Order at the restart:    ${orderAtRestart.join(' ')}`,
       `Safety car top speed ${(scMax * 3.6).toFixed(0)} km/h, most cars queued ${String(queueMax)}`,
+      `Fastest lap: ${race.fastestLap ? `${String(race.fastestLap.carId)} ${race.fastestLap.time.toFixed(3)} s` : '-'}; neutral laps by car: ${sim.cars.map((c) => `${String(c.id)}:${race.neutralLaps(c.id).join(',')}`).join(' ')}`,
       `Result: ${res.map((r) => `${String(r.carId)}${r.penalty > 0 ? `(+${String(r.penalty)})` : ''}`).join(' ')}`,
     ].join('\n'),
   );
