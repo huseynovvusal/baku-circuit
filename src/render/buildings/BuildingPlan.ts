@@ -112,9 +112,7 @@ const MALL_NAME = /mall|univermaq|ticarət mərkəzi|bulvar$/;
 
 /** Seed of a building: from its map id, or from where it stands when it has none. */
 export function seedOf(f: BuildingFacts): number {
-  return f.id !== null
-    ? strSeed(f.id)
-    : hash3(Math.round(f.cx * 4), Math.round(f.cy * 4), 0x5eed);
+  return f.id !== null ? strSeed(f.id) : hash3(Math.round(f.cx * 4), Math.round(f.cy * 4), 0x5eed);
 }
 
 /** A float in [0, 1) that depends on the seed and a channel number. */
@@ -147,7 +145,8 @@ export function chooseStyle(f: BuildingFacts, seed = seedOf(f)): StyleId {
     return chance(seed, 2) < (f.area > 700 ? 0.45 : 0.22) ? 'soviet' : 'mansion';
   }
   if (h <= 13.5) return chance(seed, 2) < 0.16 ? 'soviet' : 'mansion';
-  if (h <= 20) return chance(seed, 2) < 0.5 ? 'soviet' : chance(seed, 3) < 0.5 ? 'civic' : 'mansion';
+  if (h <= 20)
+    return chance(seed, 2) < 0.5 ? 'soviet' : chance(seed, 3) < 0.5 ? 'civic' : 'mansion';
   return chance(seed, 2) < 0.75 ? 'soviet' : 'civic';
 }
 

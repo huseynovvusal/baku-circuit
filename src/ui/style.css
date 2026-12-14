@@ -59,7 +59,20 @@ html:not([data-scene='map']) #hud {
   left: 16px;
   top: 14px;
   padding: 6px 12px 7px;
-  min-width: 108px;
+  min-width: 150px;
+  white-space: nowrap;
+}
+#race-hud .place {
+  position: absolute;
+  right: 12px;
+  top: 5px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #f2c230;
+  font-variant-numeric: tabular-nums;
+}
+#race-hud .place:empty {
+  display: none;
 }
 #race-hud .lap {
   font-size: 10px;

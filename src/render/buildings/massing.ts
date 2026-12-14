@@ -45,7 +45,9 @@ export function massBuilding(plan: BuildingPlan, ring: Ring): PrismSpec[] {
       const out = [body, ...centreDome(ring, h, 0.2, DOME_GREY, skin.facade.wall)];
       const corners = cornerPoints(ring, 5, 100);
       for (let i = 0; i + 1 < corners.length && i < 8; i += 2)
-        out.push(...dome(corners[i] ?? 0, corners[i + 1] ?? 0, 2.6, h, DOME_GREY, skin.facade.wall));
+        out.push(
+          ...dome(corners[i] ?? 0, corners[i + 1] ?? 0, 2.6, h, DOME_GREY, skin.facade.wall),
+        );
       return out;
     }
     default:
@@ -54,13 +56,17 @@ export function massBuilding(plan: BuildingPlan, ring: Ring): PrismSpec[] {
     const tone = chance(plan.seed, 31) < 0.5 ? DOME_TURQUOISE : DOME_STONE;
     const out = [body, ...centreDome(ring, h, 0.3, tone, skin.facade.wall)];
     const box = ringBox(ring);
-    if ((box.x1 - box.x0) * (box.y1 - box.y0) > 300) out.push(...minaret(ring, h, skin.facade.wall));
+    if ((box.x1 - box.x0) * (box.y1 - box.y0) > 300)
+      out.push(...minaret(ring, h, skin.facade.wall));
     return out;
   }
   if (plan.style === 'glass' && h >= 45 && isConvex(ring) && chance(plan.seed, 32) < 0.7) {
     // plant floor set back from the edge
     const [cx, cy] = ringCentroid(ring);
-    return [body, { ring: scaleRing(ring, cx, cy, 0.7), z0: h, z1: h + 4.5, skin: plainSkin(PLANT_GREY) }];
+    return [
+      body,
+      { ring: scaleRing(ring, cx, cy, 0.7), z0: h, z1: h + 4.5, skin: plainSkin(PLANT_GREY) },
+    ];
   }
   return [body];
 }
@@ -76,7 +82,12 @@ function dome(
 ): PrismSpec[] {
   const out: PrismSpec[] = [];
   const drum = Math.max(0.8, radius * 0.3);
-  out.push({ ring: circleRing(cx, cy, radius, 12), z0: base, z1: base + drum, skin: plainSkin(drumTone) });
+  out.push({
+    ring: circleRing(cx, cy, radius, 12),
+    z0: base,
+    z1: base + drum,
+    skin: plainSkin(drumTone),
+  });
   const steps = radius > 4 ? 6 : 4;
   for (let k = 0; k < steps; k++) {
     const a0 = (k / steps) * (Math.PI / 2);
@@ -118,8 +129,18 @@ function minaret(ring: Ring, base: number, tone: number): PrismSpec[] {
     { ring: circleRing(cx, cy, 1.3, 8), z0: base, z1: top, skin },
     { ring: circleRing(cx, cy, 1.9, 8), z0: top, z1: top + 0.8, skin },
     { ring: circleRing(cx, cy, 1.1, 8), z0: top + 0.8, z1: top + 3, skin },
-    { ring: circleRing(cx, cy, 0.7, 8), z0: top + 3, z1: top + 4.2, skin: plainSkin(DOME_TURQUOISE) },
-    { ring: circleRing(cx, cy, 0.3, 6), z0: top + 4.2, z1: top + 5.4, skin: plainSkin(DOME_TURQUOISE) },
+    {
+      ring: circleRing(cx, cy, 0.7, 8),
+      z0: top + 3,
+      z1: top + 4.2,
+      skin: plainSkin(DOME_TURQUOISE),
+    },
+    {
+      ring: circleRing(cx, cy, 0.3, 6),
+      z0: top + 4.2,
+      z1: top + 5.4,
+      skin: plainSkin(DOME_TURQUOISE),
+    },
   ];
 }
 
@@ -132,8 +153,18 @@ function turrets(ring: Ring, base: number, tone: number, max: number): PrismSpec
     const x = corners[i] ?? 0;
     const y = corners[i + 1] ?? 0;
     out.push({ ring: boxRing(x - 1.6, y - 1.6, x + 1.6, y + 1.6), z0: base, z1: base + 3.2, skin });
-    out.push({ ring: boxRing(x - 0.9, y - 0.9, x + 0.9, y + 0.9), z0: base + 3.2, z1: base + 5.4, skin });
-    out.push({ ring: boxRing(x - 0.3, y - 0.3, x + 0.3, y + 0.3), z0: base + 5.4, z1: base + 7.4, skin });
+    out.push({
+      ring: boxRing(x - 0.9, y - 0.9, x + 0.9, y + 0.9),
+      z0: base + 3.2,
+      z1: base + 5.4,
+      skin,
+    });
+    out.push({
+      ring: boxRing(x - 0.3, y - 0.3, x + 0.3, y + 0.3),
+      z0: base + 5.4,
+      z1: base + 7.4,
+      skin,
+    });
   }
   return out;
 }

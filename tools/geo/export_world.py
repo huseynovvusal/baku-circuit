@@ -1,13 +1,16 @@
 """OSM GeoJSON -> compact world data (metres, same origin as track.json).
 Usage: python3 tools/geo/export_world.py tools/geo/baku-osm.geojson assets/tracks/baku/track.json assets/tracks/baku/world.json
 """
-import json, math, sys
+import json, sys
+
+import geo
 
 osm = json.load(open(sys.argv[1]))["features"]
 trk = json.load(open(sys.argv[2]))
 LAT0, LON0 = trk["lat0"], trk["lon0"]
-KX = 111320 * math.cos(math.radians(LAT0)); KY = 110574
-xy = lambda c: [round((c[0] - LON0) * KX, 1), round(-(c[1] - LAT0) * KY, 1)]
+if (LAT0, LON0) != (geo.LAT0, geo.LON0): sys.exit("track.json has another origin than tools/geo/geo.py")
+# same projection as the track (geo.xy), so buildings and roads line up with the centre line
+xy = lambda c: [round(v, 1) for v in geo.xy(c)]
 
 def num(v):
     try: return float(str(v).split()[0].replace(",", "."))

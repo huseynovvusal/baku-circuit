@@ -1,4 +1,4 @@
-import { AutoDriver } from '@/ai/AutoDriver';
+import { RaceDriver, type DriverStyle } from '@/ai/RaceDriver';
 import { SpeedProfile } from '@/ai/SpeedProfile';
 import { FixedLoop } from '@/core/FixedLoop';
 import { clamp, smoothstep } from '@/core/math';
@@ -11,6 +11,7 @@ import {
   CAR_LENGTH_VOX,
   CAR_WIDTH_VOX,
   LIVERIES,
+  type Livery,
 } from '@/models/formulaCar';
 import { CarLayer } from '@/render/CarLayer';
 import { FollowCamera } from '@/render/FollowCamera';
@@ -18,6 +19,8 @@ import { GameView } from '@/render/GameView';
 import { GroundRenderer } from '@/render/GroundRenderer';
 import { Scene, type SceneLayer } from '@/render/Scene';
 import { LapTimer } from '@/race/LapTimer';
+import { RaceOrder } from '@/race/RaceOrder';
+import { startGrid } from '@/race/StartGrid';
 import type { Car } from '@/sim/Car';
 import { FORMULA_SPEC } from '@/sim/CarSpec';
 import { SIM_DT, Simulation } from '@/sim/Simulation';
@@ -33,8 +36,10 @@ import { VoxelModel } from '@/voxel/VoxelModel';
 export interface GameOptions {
   /** the autopilot drives instead of the keyboard */
   readonly demo: boolean;
-  /** lap distance to start from, metres */
+  /** lap distance the player starts from, metres */
   readonly startAt: number;
+  /** how many computer-driven cars share the track */
+  readonly opponents: number;
   /** simulate exactly this many seconds, draw one frame and stop: repeatable screenshots */
   readonly freezeAt: number | null;
   /** fixed camera for pictures: looks at (x, y) metres with `angle` radians pointing up the screen */
@@ -44,8 +49,21 @@ export interface GameOptions {
 }
 
 /** Below this speed (m/s) the camera sits at its nearest, above the far speed at its widest. */
-const ZOOM_NEAR_SPEED = 30;
-const ZOOM_FAR_SPEED = 62;
+const ZOOM_NEAR_SPEED = 28;
+const ZOOM_FAR_SPEED = 70;
+/** Where the player lines up among the opponents, counted from the front (0 = pole). */
+const PLAYER_GRID_PLACE = 4;
+
+/** A car in the race with the colours it wears. */
+export interface Entry {
+  readonly car: Car;
+  readonly livery: Livery;
+}
+
+/** Opponents differ a little in pace and in the line they like, by a fixed pattern. */
+function styleOf(i: number): DriverStyle {
+  return { pace: 0.9 + ((i * 7) % 10) * 0.009, line: ((i * 5) % 7) * 0.5 - 1.5 };
+}
 
 /** Something drawn over the finished scene and fed by what happened in the simulation. */
 export interface GameEffects {
@@ -77,8 +95,11 @@ export class Game {
   private readonly loop = new FixedLoop(SIM_DT);
   private readonly hud: Hud;
   private readonly jitter = mulberry32(7);
+  /** every car in the race, the player first */
+  readonly entries: Entry[] = [];
   private readonly player: Car;
   private readonly timer: LapTimer;
+  private readonly order: RaceOrder;
   /** 1 = camera at its nearest (slow), 0 = pulled back to the widest view (fast) */
   private closeness = 1;
   private effects: GameEffects | null = null;
@@ -99,12 +120,23 @@ export class Game {
       Math.ceil(Math.hypot(CAR_LENGTH_VOX, CAR_WIDTH_VOX) / 2) + 2,
       CAR_HEIGHT_VOX + 4,
     );
-    this.player = this.addCar(0, options.startAt, 0);
+    const grid = startGrid(options.opponents + 1);
+    const place = Math.min(PLAYER_GRID_PLACE, options.opponents);
+    const mine = grid[place] ?? { back: 0, offset: 0 };
+    const profile = new SpeedProfile(track, FORMULA_SPEC);
+    this.player = this.addCar(0, options.startAt, mine.offset);
     this.drivers.push(
       options.demo
-        ? new AutoDriver(track, new SpeedProfile(track, FORMULA_SPEC))
+        ? new RaceDriver(track, profile, this.sim.cars, { pace: 1, line: 0 }, SIM_DT)
         : new KeyboardDriver(window),
     );
+    grid.forEach((slot, i) => {
+      if (i === place) return;
+      this.addCar(i + 1, options.startAt + mine.back - slot.back, slot.offset);
+      this.drivers.push(new RaceDriver(track, profile, this.sim.cars, styleOf(i), SIM_DT));
+    });
+    this.order = new RaceOrder(track.length);
+    this.order.update(this.sim.cars);
     this.scene.add(this.cars);
     // three equal sectors until the official timing lines are placed
     this.timer = new LapTimer(track.length, [track.length / 3, (2 * track.length) / 3]);
@@ -152,7 +184,10 @@ export class Game {
   private addCar(livery: number, lapDistance: number, offset: number): Car {
     const car = this.sim.addCar(FORMULA_SPEC, lapDistance, offset);
     const colours = LIVERIES[livery % LIVERIES.length] ?? LIVERIES[0];
-    if (colours) this.cars.add(car, VoxelModel.fromVox(buildFormulaCar(colours)));
+    if (colours) {
+      this.cars.add(car, VoxelModel.fromVox(buildFormulaCar(colours)));
+      this.entries.push({ car, livery: colours });
+    }
     return car;
   }
 
@@ -166,6 +201,7 @@ export class Game {
       });
       for (const e of this.sim.step(this.inputs)) this.events.push(e);
       this.timer.update(this.player.lapDistance, this.sim.time);
+      this.order.update(this.sim.cars);
     }
     for (const e of this.events)
       if (e.carId === this.player.id)
@@ -206,6 +242,11 @@ export class Game {
     this.scene.draw(v.ctx, v.shadows.ctx, this.cam, v.width, v.height);
     this.cars.drawGhosts(v.ctx, this.cam);
     this.effects?.draw(v.ctx, this.cam);
-    this.hud.update(this.player, this.timer.times);
+    this.hud.update(
+      this.player,
+      this.timer.times,
+      this.order.positionOf(this.player.id),
+      this.order.size,
+    );
   }
 }

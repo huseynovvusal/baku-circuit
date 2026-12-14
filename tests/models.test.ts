@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { vx } from '@/core/units';
 import { buildConcreteBarrier, buildPlasticBarrier } from '@/models/barriers';
+import { BRANDS } from '@/models/brands';
 import { MAIDEN_TOWER } from '@/models/maidenTower';
 import { textWidth } from '@/models/pixelFont';
 import { isPropId, PROP_IDS, PropCatalog } from '@/models/PropCatalog';
@@ -28,9 +29,9 @@ function same(a: Vox, b: Vox): boolean {
   return true;
 }
 
-/** Are the columns x = a and x = b of a volume the same? */
-function sameColumn(v: Vox, a: number, b: number): boolean {
-  for (let z = 0; z < v.sz; z++)
+/** Are the columns x = a and x = b of a volume the same from level z0 up? */
+function sameColumn(v: Vox, a: number, b: number, z0: number): boolean {
+  for (let z = z0; z < v.sz; z++)
     for (let y = 0; y < v.sy; y++) {
       if (v.kindAt(a, y, z) !== v.kindAt(b, y, z)) return false;
       if (v.kindAt(a, y, z) && v.colourAt(a, y, z) !== v.colourAt(b, y, z)) return false;
@@ -134,19 +135,36 @@ describe('real sizes', () => {
 });
 
 describe('barriers tile', () => {
-  it('fence posts repeat every 2 m, so pieces can follow each other', () => {
+  it('the fence repeats every 4 m, so pieces can follow each other', () => {
     const v = buildConcreteBarrier({ fence: true, lengthM: 8 });
-    for (const x of [0, 1, 5, 9])
-      expect(sameColumn(v, x, x + vx(4)), `column ${String(x)}`).toBe(true);
+    for (let x = 0; x < vx(4); x++)
+      expect(sameColumn(v, x, x + vx(4), vx(1)), `column ${String(x)}`).toBe(true);
   });
 
-  it('the mesh leaves most of the fence open', () => {
+  it('has one fence post per 4 m and a mesh that leaves the fence open', () => {
     const v = buildConcreteBarrier({ fence: true });
-    let mesh = 0;
-    for (let z = vx(1); z < v.sz; z++)
-      for (let y = 0; y < v.sy; y++) for (let x = 0; x < v.sx; x++) if (v.kindAt(x, y, z)) mesh++;
-    // seen from the side the fence is 32 x 20 voxels and two deep at most
-    expect(mesh / (v.sx * (v.sz - vx(1)) * 2)).toBeLessThan(0.3);
+    const fenceVoxels = (x: number): number => {
+      let n = 0;
+      for (let z = vx(1); z < v.sz; z++) for (let y = 0; y < v.sy; y++) if (v.kindAt(x, y, z)) n++;
+      return n;
+    };
+    const columns = Array.from({ length: v.sx }, (_, x) => fenceVoxels(x));
+    const height = v.sz - vx(1);
+    // a post fills its column, two voxels deep
+    expect(columns.filter((n) => n >= 2 * height)).toHaveLength(2);
+    const between = columns.slice(2);
+    const open = between.reduce((sum, n) => sum + n, 0) / (between.length * height);
+    expect(open).toBeLessThan(0.45);
+  });
+
+  it('a banner covers the track side only', () => {
+    const plain = buildConcreteBarrier({ fence: true });
+    const printed = buildConcreteBarrier({ fence: true, banner: BRANDS.navy });
+    const face = (v: Vox, y: number): number => v.colourAt(3, y, 4);
+    const trackSide = printed.sy - 5;
+    expect(face(printed, trackSide)).toBe(BRANDS.navy.field);
+    expect(face(printed, 4)).toBe(face(plain, 4));
+    expect(printed.sx).toBe(plain.sx);
   });
 
   it('plastic blocks keep alternating across a joint', () => {

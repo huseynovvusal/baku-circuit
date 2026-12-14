@@ -8,6 +8,8 @@ const DEAD_ZONE = 0.24;
 const MAX_TURN = 1.25;
 const MAX_OFF = 1.4;
 const LEAD_SECONDS = 0.24;
+/** The lead stops growing here, metres, so a fast car does not slide off the bottom of the screen. */
+const LEAD_MAX = 6.5;
 
 /**
  * Chase camera. It turns with the run of the road ahead, not with the steering wheel: small bends leave it
@@ -73,8 +75,9 @@ export class FollowCamera {
       }
     }
     const k = snap ? 1 : Math.min(1, dt * 2.2);
-    this.lookX += (car.vx * LEAD_SECONDS - this.lookX) * k;
-    this.lookY += (car.vy * LEAD_SECONDS - this.lookY) * k;
+    const lead = v * LEAD_SECONDS > LEAD_MAX ? LEAD_MAX / v : LEAD_SECONDS;
+    this.lookX += (car.vx * lead - this.lookX) * k;
+    this.lookY += (car.vy * lead - this.lookY) * k;
     this.x = car.x + this.lookX;
     this.y = car.y + this.lookY;
     this.shake = Math.max(0, this.shake - dt * 3.2);

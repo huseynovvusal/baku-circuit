@@ -391,7 +391,14 @@ class WallPainter {
         case 'arcade': {
           const w = bay - 8;
           this.arch(x + 4, top + 5, w, h - 5, shade(s.wall, 0.3), s.trim);
-          if (w >= 10) b.rect(this.glass(roll), x + 7, top + Math.round(h * 0.45), w - 6, h - Math.round(h * 0.45));
+          if (w >= 10)
+            b.rect(
+              this.glass(roll),
+              x + 7,
+              top + Math.round(h * 0.45),
+              w - 6,
+              h - Math.round(h * 0.45),
+            );
           break;
         }
         case 'shop': {

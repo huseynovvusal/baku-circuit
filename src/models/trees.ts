@@ -3,7 +3,7 @@ import { TAU } from '@/core/math';
 import { hashf, mulberry32, type Rng } from '@/core/rng';
 import { vx } from '@/core/units';
 import { Vox } from '@/voxel/Vox';
-import { leaves, speck, type VoxelPaint } from './paint';
+import { leaves, speck, sunlit, type VoxelPaint } from './paint';
 
 /**
  * Street and park trees of Baku at real size. Every builder takes a variant number: the same number always
@@ -123,7 +123,12 @@ export function buildPlaneTree(variant: number): Vox {
   v.cylinder(c, c, 0, trunkTop + 6, (t) => 3.4 - t * 1, bark);
   v.cylinder(c, c, 0, 2, 4.4, bark);
   const crown = h - trunkTop;
-  const foliage = planeFoliage(variant, trunkTop, h);
+  const foliage = sunlit(planeFoliage(variant, trunkTop, h), {
+    x: c,
+    y: c,
+    z: h - (h - trunkTop) * 0.5,
+    radius: r,
+  });
   const limbs = 5;
   for (let i = 0; i < limbs; i++) {
     const a = (i / limbs) * TAU + between(rnd, -0.3, 0.3);
@@ -175,7 +180,11 @@ export function buildCypress(variant: number): Vox {
   const c = S / 2;
   const v = new Vox(S, S, h + 1);
   v.cylinder(c, c, 0, 6, 1.6, 0x5c4630);
-  const foliage = leaves(0x1c3a26, 0x27502f, 0x366a3b, 53 + variant);
+  const foliage = sunlit(
+    leaves(0x1c3a26, 0x27502f, 0x366a3b, 53 + variant),
+    { x: c, y: c, z: h * 0.45, radius: r * 1.6 },
+    0.34,
+  );
   const skew = between(rnd, -0.8, 0.8);
   for (let z = 4; z < h; z++) {
     const t = (z - 4) / (h - 4);
@@ -186,6 +195,126 @@ export function buildCypress(variant: number): Vox {
     v.cylinder(c + skew * t, c, z, z + 1, rz, (x, y, zz) =>
       mix(foliage(x, y, zz), 0x4c7f43, t * 0.25),
     );
+  }
+  return v;
+}
+
+/**
+ * Eldar (stone) pine, the common park and roadside pine of Baku: a bare reddish trunk that often leans, limbs
+ * that fan out at the top and a dark, flat-bottomed umbrella crown.
+ */
+export function buildStonePine(variant: number): Vox {
+  const rnd = mulberry32(5501 + variant * 113);
+  const h = vx(between(rnd, 9, 12));
+  const r = vx(between(rnd, 3.1, 4.1));
+  const depth = vx(between(rnd, 2.6, 3.4));
+  const S = 2 * r + 12;
+  const c = S / 2;
+  const v = new Vox(S, S, h + 2);
+  const base = h - depth;
+  const lean = between(rnd, 0, 7);
+  const leanDir = rnd() * TAU;
+  const at = (z: number): { x: number; y: number } => {
+    const t = z / base;
+    return { x: c + Math.cos(leanDir) * lean * t * t, y: c + Math.sin(leanDir) * lean * t * t };
+  };
+  const top = at(base);
+  const foliage = sunlit(
+    leaves(0x1d4429, 0x2a5a34, 0x3d7543, 91 + variant),
+    { x: top.x, y: top.y, z: base + depth * 0.35, radius: r },
+    0.4,
+  );
+  // the crown: a low dome with smaller domes on it, cut flat underneath
+  v.ellipsoid(top.x, top.y, base + 1, r * 0.9, r * 0.9, depth * 0.85, foliage);
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * TAU + between(rnd, -0.3, 0.3);
+    const d = r * between(rnd, 0.35, 0.62);
+    const rr = r * between(rnd, 0.36, 0.5);
+    const lift = between(rnd, 0.1, 0.45) * depth;
+    v.ellipsoid(
+      top.x + Math.cos(a) * d,
+      top.y + Math.sin(a) * d,
+      base + lift,
+      rr,
+      rr,
+      depth * 0.6,
+      foliage,
+    );
+  }
+  v.cut(0, 0, 0, S, S, base - 1);
+  v.repaint((_x, _y, z, col) => (z < base + 1 ? mix(col, 0x0f2416, 0.45) : null));
+  const bark = speck(
+    [
+      [0x8a5a3c, 4],
+      [0x6f4630, 3],
+      [0xa87450, 2],
+    ],
+    19 + variant,
+  );
+  for (let z = 0; z <= base; z++) {
+    const p = at(z);
+    v.cylinder(p.x, p.y, z, z + 1, z < 3 ? 3 : 2.4 - z / base, (x, y) =>
+      bark(x >> 1, y >> 1, z >> 1),
+    );
+  }
+  // limbs fan out under the crown
+  const fork = Math.round(base * 0.72);
+  const from = at(fork);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * TAU + between(rnd, -0.3, 0.3);
+    const d = r * between(rnd, 0.4, 0.6);
+    for (const o of [0, 1])
+      v.line(
+        from.x + o,
+        from.y,
+        fork,
+        top.x + Math.cos(a) * d + o,
+        top.y + Math.sin(a) * d,
+        base,
+        0x6f4630,
+      );
+  }
+  return v;
+}
+
+/** Olive: a short, thick, twisted trunk and a loose round crown of grey-green leaves. */
+export function buildOlive(variant: number): Vox {
+  const rnd = mulberry32(6607 + variant * 151);
+  const h = vx(between(rnd, 4.2, 5.4));
+  const r = vx(between(rnd, 1.9, 2.4));
+  const S = 2 * r + 10;
+  const c = S / 2;
+  const v = new Vox(S, S, h + 2);
+  const fork = vx(between(rnd, 1.2, 1.6));
+  const bark = speck(
+    [
+      [0x6b6152, 4],
+      [0x857a68, 3],
+      [0x4f473c, 2],
+    ],
+    23 + variant,
+  );
+  const twist = rnd() * TAU;
+  for (let z = 0; z < fork + 3; z++) {
+    const wob = Math.sin(z * 0.5 + twist) * 1.1;
+    v.cylinder(c + wob, c - wob * 0.6, z, z + 1, z < 2 ? 3.4 : 2.6, bark);
+  }
+  const crown = h - fork;
+  const foliage = sunlit(
+    leaves(0x4f6846, 0x6b8659, 0x97ad84, 97 + variant),
+    { x: c, y: c, z: fork + crown * 0.55, radius: r },
+    0.36,
+  );
+  const clumps = 6;
+  for (let i = 0; i < clumps; i++) {
+    const a = (i / clumps) * TAU + between(rnd, -0.4, 0.4);
+    const d = i === 0 ? 0 : r * between(rnd, 0.35, 0.55);
+    const bx = c + Math.cos(a) * d;
+    const by = c + Math.sin(a) * d;
+    const bz = fork + crown * between(rnd, 0.45, 0.68);
+    for (const o of [0, 1]) v.line(c + o, c, fork, bx + o, by, bz - 2, 0x5a5144);
+    const rr = r * between(rnd, 0.48, 0.62);
+    v.ellipsoid(bx, by, bz, rr, rr, crown * between(rnd, 0.3, 0.4), foliage);
   }
   return v;
 }

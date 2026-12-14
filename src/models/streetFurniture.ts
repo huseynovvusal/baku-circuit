@@ -2,6 +2,7 @@ import { shade, type Rgb } from '@/core/color';
 import { hashf, mulberry32 } from '@/core/rng';
 import { vx } from '@/core/units';
 import { Vox, VoxKind } from '@/voxel/Vox';
+import { BRANDS, type Brand } from './brands';
 import { GLYPH_HEIGHT, textWidth, writeText } from './pixelFont';
 
 /**
@@ -234,19 +235,9 @@ function lightPods(v: Vox, cx: number, depth: number, beam: number, lit: number)
 export const AD_BOARD_LENGTH_M = 6;
 export const AD_BOARD_HEIGHT_M = 1.125;
 
-export interface AdBrand {
-  readonly text: string;
-  readonly ink: Rgb;
-  readonly field: Rgb;
-  readonly stripe: Rgb;
-}
+export type AdBrand = Brand;
 
-/** Invented sponsors. None of these is a real company. */
-export const AD_BRANDS: readonly AdBrand[] = [
-  { text: 'ALOVNET', ink: 0xfff3d6, field: 0xd9541e, stripe: 0xf6c42d },
-  { text: 'QARTAL', ink: 0xf2f0e6, field: 0x1f4f9a, stripe: 0x6fb2e8 },
-  { text: 'ZƏFƏR', ink: 0x1b1b20, field: 0xf2c230, stripe: 0x1b1b20 },
-];
+export const AD_BRANDS: readonly AdBrand[] = [BRANDS.red, BRANDS.navy, BRANDS.yellow];
 
 /**
  * Track-side advertising board, 6 m long, printed on the front (+y) and bare on the back. Boards tile end to

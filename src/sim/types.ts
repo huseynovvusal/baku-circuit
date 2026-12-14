@@ -11,7 +11,7 @@ export interface CarInput {
 export const NO_INPUT: Readonly<CarInput> = { steer: 0, throttle: 0, brake: 0 };
 
 /** Things that happened during a tick. The renderer and audio react to these; the simulation never calls them. */
-export type SimEvent = WallHitEvent;
+export type SimEvent = WallHitEvent | CarHitEvent;
 
 export interface WallHitEvent {
   type: 'wallHit';
@@ -26,4 +26,19 @@ export interface WallHitEvent {
   impact: number;
   /** car speed along the wall after the hit, m/s */
   slide: number;
+}
+
+export interface CarHitEvent {
+  type: 'carHit';
+  /** the two cars, lower id first */
+  carId: number;
+  otherId: number;
+  /** contact point, metres */
+  x: number;
+  y: number;
+  /** direction from the other car towards `carId` */
+  nx: number;
+  ny: number;
+  /** closing speed, m/s */
+  impact: number;
 }

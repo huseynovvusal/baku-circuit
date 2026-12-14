@@ -21,9 +21,11 @@ export class Hud {
   private readonly lap = document.createElement('div');
   private readonly current = document.createElement('div');
   private readonly record = document.createElement('div');
+  private readonly place = document.createElement('div');
   private readonly map: Minimap;
   private shown = '';
   private shownTimes = '';
+  private shownPlace = '-';
 
   constructor(parent: HTMLElement, hint: string, lap: readonly Pt[]) {
     const root = document.createElement('div');
@@ -43,14 +45,21 @@ export class Hud {
     this.lap.className = 'lap';
     this.current.className = 'current';
     this.record.className = 'record';
-    timing.append(this.lap, this.current, this.record);
+    this.place.className = 'place';
+    timing.append(this.place, this.lap, this.current, this.record);
     root.append(timing, dash, this.note);
     this.map = new Minimap(root, lap);
     parent.append(root);
   }
 
-  update(car: Car, times: LapTimes): void {
+  /** @param position place in the race, 1 = leading, out of `field` cars */
+  update(car: Car, times: LapTimes, position: number, field: number): void {
     this.showTimes(times);
+    const place = field > 1 ? `${String(position)}/${String(field)}` : '';
+    if (place !== this.shownPlace) {
+      this.shownPlace = place;
+      this.place.textContent = place;
+    }
     this.map.update(car.x, car.y);
     const kmh = Math.round(car.speed * 3.6);
     const text = `${gearAt(kmh, car.forwardSpeed < -0.5)}|${String(kmh)}`;

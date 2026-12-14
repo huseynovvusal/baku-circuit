@@ -24,6 +24,9 @@ HOLD = 10.0        # metres, a shift away from a building is held this far befor
 SIGMA = 6.0        # metres, smoothing of the shifts away from buildings
 LEG_SIGMA = 20.0   # metres, smoothing of the shifts away from the other leg (long and gentle, the kinks keep their shape)
 MAX_SHIFT = 3.0
+NARROW = 10.0      # metres: narrower than this is the castle section
+RELAX_ROUNDS = 10   # elastic band rounds in the narrow section (one round is about 2.8 m of Gaussian smoothing)
+RELAX_BLEND = 8.0  # metres, fade of the relaxing at the ends of the narrow section
 
 
 def frame(P):
@@ -90,11 +93,10 @@ def other_leg(P, width, step):
     return out, worst
 
 
-def fit(track):
-    """Returns the shifted centre line (same samples as track['pts'])."""
-    P = np.array(track['pts'])
-    n, step = len(P), track['step']
-    width = np.array(track['width'])
+def clear(P, width, step):
+    """One pass: every sample moves sideways by the least that clears buildings and the other leg.
+    Returns (new points, samples that were too close to a building, room before, closest legs before)."""
+    n = len(P)
     need = width / 2 + BARRIER + MARGIN
     left, right = side_room(P, building_points(P))
     lack_l, lack_r = np.maximum(0, need - left), np.maximum(0, need - right)
@@ -102,6 +104,7 @@ def fit(track):
     shift = np.where(lack_l > 0, np.minimum(lack_l, np.maximum(centre, 0)), 0.0)
     shift = np.where(lack_r > 0, -np.minimum(lack_r, np.maximum(-centre, 0)), shift)
     shift = np.where((lack_l > 0) & (lack_r > 0), centre, shift)
+    shift = np.clip(shift, -MAX_SHIFT, MAX_SHIFT)
     leg, worst = other_leg(P, width, step)
 
     # hold every shift a little before and after its obstacle, then smooth
@@ -111,18 +114,32 @@ def fit(track):
     smooth = smooth_closed(held, SIGMA / step) + smooth_closed(leg, LEG_SIGMA / step)
     smooth = np.clip(smooth, -MAX_SHIFT, MAX_SHIFT)
     _, nrm = frame(P)
-    Q = P + nrm * smooth[:, None]
+    return P + nrm * smooth[:, None], int(((lack_l > 0) | (lack_r > 0)).sum()), np.minimum(left, right), worst
 
-    tight = np.where((lack_l > 0) | (lack_r > 0))[0]
+
+def fit(track):
+    """Returns the shifted centre line (same samples as track['pts'])."""
+    P = np.array(track['pts'])
+    step = track['step']
+    width = np.array(track['width'])
+    Q, tight, room, worst = clear(P, width, step)
+    # Where the track is narrow (the castle) the barriers leave no room to straighten a bend while driving, so the
+    # line itself is relaxed there like an elastic band and pushed back off the walls after every round.
+    narrow = smooth_closed((width < NARROW).astype(float), RELAX_BLEND / step)[:, None]
+    for _ in range(RELAX_ROUNDS):
+        band = (np.roll(Q, 1, 0) + 2 * Q + np.roll(Q, -1, 0)) / 4
+        Q, _, _, _ = clear(Q + (band - Q) * narrow, width, step)
+
     left2, right2 = side_room(Q, building_points(Q))
     still = np.minimum(left2, right2) - width / 2
-    leg2, worst2 = other_leg(Q, width, step)
-    big = int(np.abs(smooth).argmax())
-    print(f'clearance: {len(tight)} samples too close to a building (worst room {np.minimum(left, right).min():.1f} m '
-          f'at {int(np.minimum(left, right).argmin()) * step:.0f} m), '
+    _, worst2 = other_leg(Q, width, step)
+    moved = np.hypot(*(Q - P).T)
+    big = int(moved.argmax())
+    print(f'clearance: {tight} samples too close to a building (least room {room.min():.1f} m at '
+          f'{int(room.argmin()) * step:.0f} m), '
           + (f'legs {worst[0]:.1f} m apart at {worst[1]:.0f}/{worst[2]:.0f} m (need {worst[3]:.1f}); ' if worst else '')
-          + f'largest shift {abs(smooth[big]):.1f} m at {big * step:.0f} m, {int((np.abs(smooth) > 0.2).sum() * step)} m '
-          f'of the lap moved, length {closed_length(P):.1f} -> {closed_length(Q):.1f} m')
+          + f'largest move {moved[big]:.1f} m at {big * step:.0f} m, {int((moved > 0.2).sum() * step)} m of the lap '
+          f'moved, length {closed_length(P):.1f} -> {closed_length(Q):.1f} m')
     print(f'  after: asphalt edge to nearest building at least {still.min():.1f} m (at {int(still.argmin()) * step:.0f} m)'
           + (f', legs at least {worst2[0]:.1f} m apart (need {worst2[3]:.1f})' if worst2 else ', legs clear'))
     return Q

@@ -1,14 +1,13 @@
 import { CarEffects } from '@/fx/CarEffects';
 import { Game, type GameOptions } from '@/game/Game';
 import { Scenery } from '@/game/Scenery';
-import { LIVERIES } from '@/models/formulaCar';
 import { bakuTrack, bakuWorld } from '@/world/baku';
 
 /** Where the Maiden Tower stands, metres. The default drive starts a little before it. */
 const MAIDEN_TOWER = [-490, 316] as const;
 
 /**
- * The game itself. URL parameters: demo=1 (autopilot), at=<lap distance in metres>, t=<seconds> (simulate
+ * The game itself. URL parameters: demo=1 (autopilot), at=<lap distance in metres>, cars=<cars on track, 1..20>, t=<seconds> (simulate
  * that long, draw one frame and stop), h=<screen height in game pixels>, px/py/pa=<fixed camera: metres and
  * degrees, pa is the world direction that points up the screen>.
  */
@@ -27,6 +26,7 @@ export function runGame(
   const game = new Game(canvas, overlay, bakuWorld, bakuTrack, {
     demo: q.get('demo') === '1',
     startAt: num('at') ?? nearTower - 320,
+    opponents: Math.max(0, Math.min(19, Math.round(num('cars') ?? 10) - 1)),
     freezeAt: num('t'),
     photo: photoView(num('px'), num('py'), num('pa')),
     viewHeight: num('h'),
@@ -39,8 +39,7 @@ export function runGame(
     },
     track: bakuTrack,
   });
-  const livery = LIVERIES[0];
-  if (livery) effects.setLivery(0, livery.body, livery.accent);
+  for (const { car, livery } of game.entries) effects.setLivery(car.id, livery.body, livery.accent);
   game.setEffects(effects);
   game.start(onFrame);
   return game;

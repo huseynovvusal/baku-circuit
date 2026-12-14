@@ -79,10 +79,7 @@ export function ringPerimeter(ring: Ring): number {
 export function edgeLength(ring: Ring, i: number): number {
   const n = ring.length >> 1;
   const j = (i + 1) % n;
-  return Math.hypot(
-    at(ring, 2 * j) - at(ring, 2 * i),
-    at(ring, 2 * j + 1) - at(ring, 2 * i + 1),
-  );
+  return Math.hypot(at(ring, 2 * j) - at(ring, 2 * i), at(ring, 2 * j + 1) - at(ring, 2 * i + 1));
 }
 
 export function ringBox(ring: Ring): Box {

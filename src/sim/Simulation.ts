@@ -1,5 +1,6 @@
 import type { Track } from '@/world/track';
 import { Car } from './Car';
+import { CarCollider } from './CarCollider';
 import { CarPhysics } from './CarPhysics';
 import type { CarSpec } from './CarSpec';
 import { NO_INPUT, type CarInput, type SimEvent } from './types';
@@ -18,6 +19,7 @@ export class Simulation {
   readonly cars: Car[] = [];
   tick = 0;
   private readonly physics = new CarPhysics();
+  private readonly contacts = new CarCollider();
 
   constructor(
     readonly track: Track,
@@ -41,8 +43,10 @@ export class Simulation {
   /** Advance one tick. inputs[i] drives cars[i]; a missing input means hands off. */
   step(inputs: readonly CarInput[]): SimEvent[] {
     const events: SimEvent[] = [];
+    for (const car of this.cars) this.physics.step(car, inputs[car.id] ?? NO_INPUT, 1, SIM_DT);
+    this.contacts.resolve(this.cars, events);
     for (const car of this.cars) {
-      this.physics.step(car, inputs[car.id] ?? NO_INPUT, 1, SIM_DT);
+      // walls last: whatever the cars did to each other, nobody ends a tick inside a barrier
       this.walls.resolve(car, events);
       this.updateTrackPosition(car, false);
     }

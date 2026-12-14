@@ -2,7 +2,7 @@ import type { Rgb } from '@/core/color';
 import { mulberry32 } from '@/core/rng';
 import type { FollowCamera } from '@/render/FollowCamera';
 import type { Car } from '@/sim/Car';
-import type { CarInput, SimEvent } from '@/sim/types';
+import type { CarInput, SimEvent, WallHitEvent } from '@/sim/types';
 import { CarFxState } from './CarFxState';
 import { FloorSparks } from './FloorSparks';
 import type { StampFn } from './MarkTrail';
@@ -80,9 +80,13 @@ export class CarEffects {
     const h = Math.min(Math.max(dt, 0), MAX_DT);
     for (const car of cars) this.trackMovement(car);
     for (const e of events) {
-      const car =
-        cars[e.carId]?.id === e.carId ? cars[e.carId] : cars.find((c) => c.id === e.carId);
-      if (car) this.walls.hit(e, car, this.state(car.id));
+      if (e.type === 'wallHit') this.hit(cars, e);
+      else {
+        // two cars touching throw the same sparks and carbon as a wall: one burst from each car
+        const blow = { type: 'wallHit', x: e.x, y: e.y, impact: e.impact, slide: 0 } as const;
+        this.hit(cars, { ...blow, carId: e.carId, nx: e.nx, ny: e.ny });
+        this.hit(cars, { ...blow, carId: e.otherId, nx: -e.nx, ny: -e.ny });
+      }
     }
     if (h > 0)
       for (const car of cars) {
@@ -95,6 +99,11 @@ export class CarEffects {
         this.walls.scrape(car, st, h);
       }
     this.particles.update(h);
+  }
+
+  private hit(cars: readonly Car[], e: WallHitEvent): void {
+    const car = cars[e.carId]?.id === e.carId ? cars[e.carId] : cars.find((c) => c.id === e.carId);
+    if (car) this.walls.hit(e, car, this.state(car.id));
   }
 
   /** Draw the particles. See ParticleSystem.draw for the layers. */

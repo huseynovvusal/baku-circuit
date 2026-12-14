@@ -17,9 +17,10 @@ function ramp(pal: readonly Rgb[], value: number, wx: number, wy: number): Rgb {
   return pal[dither(wx, wy, v - i) ? i + 1 : i] ?? pal[i] ?? 0;
 }
 
-const ASPHALT: readonly Rgb[] = [0x2f2f36, 0x3a3a42, 0x41414a, 0x4d4d57];
-const RUBBER: readonly Rgb[] = [0x27272d, 0x303037, 0x36363e, 0x404049];
-const STREET: readonly Rgb[] = [0x4c4c56, 0x585863, 0x5f5f6a, 0x6b6b77];
+// sunlit race asphalt is a mid grey, not black: cars and their shadows have to stand out on it
+const ASPHALT: readonly Rgb[] = [0x4a4b53, 0x54555e, 0x5b5c66, 0x666772];
+const RUBBER: readonly Rgb[] = [0x3d3e45, 0x46474f, 0x4c4d56, 0x565761];
+const STREET: readonly Rgb[] = [0x65666f, 0x70717b, 0x777882, 0x83848e];
 const GRASS: readonly Rgb[] = [0x3f8438, 0x4c9442, 0x5ca64c, 0x70b858, 0x88c868];
 const SEA: readonly Rgb[] = [0x1f5c9c, 0x2668aa, 0x2f76b8, 0x3b86c6];
 const PAVING: readonly Rgb[] = [0xb4aa94, 0xc2b8a2, 0xcdc4af, 0xd6cebb];
@@ -50,7 +51,7 @@ export function groundColour(kind: Ground, wx: number, wy: number, around: Surro
         ? asphalt(RUBBER, wx, wy, hv)
         : asphalt(ASPHALT, wx, wy, hv);
     case Ground.Street: {
-      if (around.edge && around.next === Ground.Paving) return 0x3c3c45; // gutter
+      if (around.edge && around.next === Ground.Paving) return 0x4e4f58; // gutter
       return street(wx, wy, hv);
     }
     case Ground.Line:
@@ -77,9 +78,10 @@ export function groundColour(kind: Ground, wx: number, wy: number, around: Surro
 }
 
 function asphalt(pal: readonly Rgb[], wx: number, wy: number, hv: number): Rgb {
-  const c = hv < 26 ? pal[0] : hv < 52 ? pal[2] : hv < 58 ? pal[3] : pal[1];
-  // long soft stains, so a wide road is not one flat tone
-  return vnoise(wx / 46, wy / 46, 12) > 0.64 ? shade(c ?? 0, 0.92) : (c ?? 0);
+  const c = hv < 22 ? pal[0] : hv < 44 ? pal[2] : hv < 49 ? pal[3] : pal[1];
+  // long soft stains with dithered edges, so a wide road is not one flat tone
+  const stain = vnoise(wx / 58, wy / 58, 12) * 0.7 + vnoise(wx / 17, wy / 17, 13) * 0.3;
+  return dither(wx, wy, (stain - 0.5) * 5) ? shade(c ?? 0, 0.93) : (c ?? 0);
 }
 
 /** City street: lighter, worn asphalt with repair patches and the odd manhole cover. */
@@ -91,7 +93,7 @@ function street(wx: number, wy: number, hv: number): Rgb {
     const cx = gx * 96 + 20 + (hash3(gx, gy, 32) % 56);
     const cy = gy * 96 + 20 + (hash3(gx, gy, 33) % 56);
     const d2 = (wx - cx) ** 2 + (wy - cy) ** 2;
-    if (d2 < 9) return d2 < 4 ? 0x3a3a42 : 0x2e2e35;
+    if (d2 < 9) return d2 < 4 ? 0x4a4b53 : 0x3a3b42;
   }
   // rectangular repair patches
   const px = Math.floor(wx / 40);

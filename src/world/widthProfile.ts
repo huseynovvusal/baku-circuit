@@ -27,3 +27,21 @@ export function widthWithNarrowZones(
     return w;
   };
 }
+
+/** Width measured at evenly spaced samples around the lap (sample 0 at the start line), linear in between. */
+export function widthFromSamples(
+  samples: readonly number[],
+  lapLength: number,
+  fallback = DEFAULT_TRACK_WIDTH,
+): WidthProfile {
+  const n = samples.length;
+  if (n === 0) return () => fallback;
+  const step = lapLength / n;
+  return (d) => {
+    const u = (((d / step) % n) + n) % n;
+    const i = Math.floor(u) % n;
+    const a = samples[i] ?? fallback;
+    const b = samples[(i + 1) % n] ?? fallback;
+    return a + (b - a) * (u - Math.floor(u));
+  };
+}

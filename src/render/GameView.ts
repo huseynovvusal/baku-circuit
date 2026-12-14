@@ -4,10 +4,11 @@ import { makeSurface, type Surface } from './canvas';
 /** Most game pixels drawn per frame; a bigger screen gets a bigger pixel instead. */
 const MAX_PIXELS = 1_100_000;
 /**
- * Dustline Rally shows 468 game pixels of height on a desktop, 304 on a short screen and 480 upright, at about
- * 6.5 pixels per metre. The same distances at our scale:
+ * Metres of ground from the top of the screen to the bottom at the widest view. Dustline Rally shows about
+ * 72 m on a desktop; a formula car is a third narrower than a rally car, so the camera sits closer to keep
+ * the car a readable size. The speed zoom in Game closes in further when the car is slow.
  */
-const VIEW_METRES = { desktop: 72, short: 47, upright: 74 } as const;
+const VIEW_METRES = { desktop: 46, short: 34, upright: 56 } as const;
 
 /** True when the canvas already has this size, so a resize can be skipped. */
 function hasSize(canvas: HTMLCanvasElement, width: number, height: number): boolean {

@@ -40,7 +40,7 @@ CLASS_COST = {'raceway': 0.5, 'trunk': 1, 'primary': 1, 'secondary': 1, 'tertiar
 ONEWAY_CLASSES = {'trunk'}
 WRONG_WAY_COST = 8.0
 DENSE = 0.5           # metres, working resolution before the final resample
-CORNER_SIGMA = 2.5    # metres
+CORNER_SIGMA = 3.0    # metres
 # OSM has no start line. Pole position is 111 m before the T1 braking point (official), the braking zone is
 # about 120 m long, so the line is put this far before the T1 apex.
 START_TO_T1_APEX = 230.0

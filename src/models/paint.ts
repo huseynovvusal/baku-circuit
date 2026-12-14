@@ -1,4 +1,5 @@
 import { mix, shade, type Rgb } from '@/core/color';
+import { clamp } from '@/core/math';
 import { hash3, hashf, vnoise } from '@/core/rng';
 
 /** A colour for every voxel position. */
@@ -62,5 +63,27 @@ export function limestone(base: Rgb, stain: Rgb, m: Masonry): (u: number, z: num
     const patch = vnoise(u / 22, z / 24, m.seed + 11);
     const c = patch > 0.55 ? mix(base, stain, (patch - 0.55) * 0.9) : base;
     return shade(c, masonryTone(u, z, m));
+  };
+}
+
+/** the voxel shader's light: from the upper left of model space */
+export const LIGHT = { x: -0.55, y: -0.83 } as const;
+
+export interface Lump {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly radius: number;
+}
+
+/**
+ * Make a rounded mass (a tree crown, a tent roof) read as a solid: brighter where it faces the light and the
+ * sky, darker underneath and on the far side. The voxel shader alone lights all top faces the same.
+ */
+export function sunlit(paint: VoxelPaint, lump: Lump, strength = 0.3): VoxelPaint {
+  return (x, y, z) => {
+    const side = ((x - lump.x) * LIGHT.x + (y - lump.y) * LIGHT.y) / lump.radius;
+    const up = (z - lump.z) / lump.radius;
+    return shade(paint(x, y, z), 1 + strength * clamp(0.55 * side + 0.75 * up, -1, 1));
   };
 }
