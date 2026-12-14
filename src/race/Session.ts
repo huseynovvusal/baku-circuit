@@ -5,8 +5,11 @@
 
 export type SessionKind = 'practice' | 'qualifying' | 'race';
 
-/** Short: one qualifying session, best lap sets the grid. Knockout: Q1, Q2, Q3 with the slowest cut. */
-export type QualiFormat = 'short' | 'knockout';
+/**
+ * Short: one qualifying session, best lap sets the grid. Knockout: Q1, Q2, Q3 with the slowest cut.
+ * Sprint: Sprint Qualifying, SQ1, SQ2, SQ3 (shorter segments, same cuts), sets the sprint grid.
+ */
+export type QualiFormat = 'short' | 'knockout' | 'sprint';
 
 /** One timed part of a session: practice and short qualifying have one, knockout qualifying three. */
 export interface SegmentSpec {
@@ -31,6 +34,10 @@ export const SESSION_MINUTES = {
   q1: 10,
   q2: 10,
   q3: 8,
+  /** Sprint Qualifying: real 12 / 10 / 8 minutes against qualifying's 18 / 15 / 12, the same ratio */
+  sq1: 7,
+  sq2: 6,
+  sq3: 5,
 } as const;
 
 /** Pause between Q1 and Q2 and between Q2 and Q3, seconds of simulation time (7 minutes in reality). */
@@ -59,8 +66,14 @@ export function sessionSegments(
   const ticks = (minutes: number): number => Math.max(1, Math.round((minutes * 60 * scale) / dt));
   if (kind === 'practice')
     return [{ name: 'P', ticks: ticks(SESSION_MINUTES.practice), cut: 0, pushLaps: 3 }];
-  const cut = format === 'knockout' ? knockoutCut(field) : 0;
+  const cut = format === 'short' ? 0 : knockoutCut(field);
   if (cut === 0) return [{ name: 'Q', ticks: ticks(SESSION_MINUTES.short), cut: 0, pushLaps: 1 }];
+  if (format === 'sprint')
+    return [
+      { name: 'SQ1', ticks: ticks(SESSION_MINUTES.sq1), cut, pushLaps: 1 },
+      { name: 'SQ2', ticks: ticks(SESSION_MINUTES.sq2), cut, pushLaps: 1 },
+      { name: 'SQ3', ticks: ticks(SESSION_MINUTES.sq3), cut: 0, pushLaps: 1 },
+    ];
   return [
     { name: 'Q1', ticks: ticks(SESSION_MINUTES.q1), cut, pushLaps: 1 },
     { name: 'Q2', ticks: ticks(SESSION_MINUTES.q2), cut, pushLaps: 1 },

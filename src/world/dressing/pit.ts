@@ -4,7 +4,9 @@ import type { Track } from '../track';
 import type { Building, WorldFile } from '../types';
 import type { DressingContext } from './context';
 import { PIT_LANE_HALF_WIDTH, type Rect } from './FreeSpace';
-import { inLapRange, walkPieces } from './lap';
+import { walkPieces } from './lap';
+import { PitLane } from '../PitLane';
+import { laneWallPieces } from '../TrackWalls';
 import { SIZE } from './types';
 
 /** Gap between the garage fronts and the edge of the pit lane, metres. */
@@ -32,20 +34,25 @@ export function dressPit(ctx: DressingContext): void {
   const building = SIZE.pitBuilding;
   const tent = SIZE.tent;
 
-  // garages: along the stretch where the pit wall separates the lane from the track
-  let hint: number | undefined;
+  // garages: one 8 m bay after another along the pit wall stretch; the two bays either side of a team's box
+  // are that team's garage (variant 1 + team), the rest carry the title sponsor (variant 0)
+  const geo = new PitLane(track);
   let garage = 0;
-  walkPieces(lane, building.length, false, (x, y, a) => {
-    const at = track.locate(x, y, hint);
-    hint = at.index;
-    if (!inLapRange(at.d, pit.wallFrom, pit.wallTo, track.length)) return;
+  for (let s = 0; s + building.length <= geo.length; s += building.length) {
+    const mid = s + building.length / 2;
+    if (s < geo.limitFrom || s + building.length > geo.limitTo) continue;
+    const [x, y] = geo.pointAt(mid);
+    const a = geo.headingAt(mid);
     // left of the lane in the racing direction; the front (+y, right of the angle) looks onto the lane
     const nx = Math.sin(a);
     const ny = -Math.cos(a);
     const off = half + GARAGE_APRON + building.depth / 2;
     const r: Rect = { x: x + nx * off, y: y + ny * off, angle: a, ...dims(building) };
-    if (!space.claim(r, { roads: false })) return;
-    ctx.add('pitBuilding', r.x, r.y, a, garage++);
+    const team = geo.boxes.find((b) => Math.abs(b.s - mid) < building.length);
+    // a team garage stands even where the map is crowded: the boxes in front of it are where cars stop
+    if (!space.claim(r, { roads: false }) && !team) continue;
+    ctx.add('pitBuilding', r.x, r.y, a, team ? 1 + team.team : 0);
+    garage++;
     // two rows of team tents behind, with a parasol here and there
     for (const row of [0, 1]) {
       const back = off + building.depth / 2 + PADDOCK_GAP + tent.depth / 2 + row * (tent.depth + 2);
@@ -56,20 +63,25 @@ export function dressPit(ctx: DressingContext): void {
       const t: Rect = { x: x + nx * back, y: y + ny * back, angle: a, ...dims(size) };
       if (space.claim(t, { roads: false })) ctx.add(kind, t.x, t.y, a, garage + row);
     }
-  });
+  }
 
-  // low fenced walls on both sides of the lane wherever it is not beside a garage, and only where they stand
-  // well clear of the track wall: where the lane runs close to the track the track wall is the pit wall
-  for (const side of [1, -1] as const) {
+  // low fenced walls along the lane's own walls (TrackWalls.laneWallPieces): not in front of the garages, and
+  // not where the lane wall stands right behind the track barrier (that barrier is the pit wall)
+  for (const wall of laneWallPieces(track, geo)) {
+    const side = wall.side;
     let near: number | undefined;
-    walkPieces(lane, SIZE.block.length, false, (x, y, a) => {
+    walkPieces(wall.points, SIZE.block.length, false, (x, y, a) => {
       const nx = -Math.sin(a) * side;
       const ny = Math.cos(a) * side;
-      const off = half + SIZE.block.depth / 2;
+      const off = SIZE.block.depth / 2;
       const r: Rect = { x: x + nx * off, y: y + ny * off, angle: a, ...dims(SIZE.block) };
       const at = track.locate(r.x, r.y, near);
       near = at.index;
       if (Math.abs(at.offset) < track.widthAt(at.d) / 2 + LANE_FENCE_CLEAR) return;
+      if (side < 0) {
+        const s = geo.locate(x, y).s;
+        if (s >= geo.limitFrom && s <= geo.limitTo) return;
+      }
       if (!space.claim(r, { roads: false, pitLane: false })) return;
       // the front looks onto the lane
       ctx.add('fence', r.x, r.y, side > 0 ? a + Math.PI : a, 0);

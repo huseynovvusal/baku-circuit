@@ -1,3 +1,4 @@
+import { fitTyres } from '@/sim/Tyres';
 import type { SpeedProfile } from '@/ai/SpeedProfile';
 import { clamp } from '@/core/math';
 import { sessionSegments, SEGMENT_BREAK_SECONDS, type QualiFormat } from '@/race/Session';
@@ -283,6 +284,8 @@ export class SessionRules implements GameRules {
     const o = this.options;
     const d = o.track.wrap(o.pit.exit + EXIT_AHEAD);
     this.put(car, d, -(o.track.widthAt(d) / 2 - EXIT_EDGE), EXIT_SPEED);
+    // every run on a new set of softs, warm from the blankets
+    fitTyres(car.tyres, 'soft');
   }
 
   /** Move a car to a lap metre and offset, pointing along the lap, rolling at `speed`. */

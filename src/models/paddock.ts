@@ -103,7 +103,7 @@ const ROOF_RISE = 8;
  * team's sponsor, a glazed hospitality floor with a balcony above it and a white vaulted roof. The garage door
  * looks towards +y (the pit lane). Bays tile end to end along x.
  */
-export function buildPitBuilding(brand: Brand): Vox {
+export function buildPitBuilding(brand: Brand, team?: Rgb): Vox {
   const L = vx(PIT_MODULE_M);
   const D = vx(PIT_DEPTH_M);
   const eaves = vx(PIT_HEIGHT_M) - ROOF_RISE;
@@ -143,7 +143,7 @@ export function buildPitBuilding(brand: Brand): Vox {
   v.box(0, D - 2, floor + 13, L, D, floor + 14, STEEL, VoxKind.Flat);
   for (let x = 0; x < L; x += 8)
     v.box(x, D - 2, floor + 8, x + 1, D, floor + 13, STEEL, VoxKind.Flat);
-  vaultedRoof(v, L, D, eaves);
+  vaultedRoof(v, L, D, eaves, team);
   return v;
 }
 
@@ -166,23 +166,21 @@ function pitWall(
   return WALL;
 }
 
-/** A white barrel vault across the bay, overhanging the balcony. The side that faces the light is brighter. */
-function vaultedRoof(v: Vox, L: number, D: number, eaves: number): void {
+/**
+ * A white barrel vault across the bay, overhanging the balcony. The side that faces the light is brighter. A
+ * team garage has its colour on the front third of the roof, the part seen from the pit lane and from above.
+ */
+function vaultedRoof(v: Vox, L: number, D: number, eaves: number, team?: Rgb): void {
+  const band = Math.round(D * 0.62);
   for (let x = 0; x < L; x++) {
     const a = (Math.PI * (x + 0.5)) / L;
     const top = eaves + Math.max(1, Math.round(ROOF_RISE * Math.sin(a)));
     const tone = x === 0 || x === L - 1 ? 0.72 : facing(-Math.cos(a), 0, 0.22);
-    for (let z = eaves; z < top; z++)
-      v.box(
-        x,
-        0,
-        z,
-        x + 1,
-        D,
-        z + 1,
-        shade(WHITE, z === top - 1 ? tone : tone * 0.9),
-        VoxKind.Flat,
-      );
+    for (let z = eaves; z < top; z++) {
+      const k = z === top - 1 ? tone : tone * 0.9;
+      v.box(x, 0, z, x + 1, band, z + 1, shade(WHITE, k), VoxKind.Flat);
+      v.box(x, band, z, x + 1, D, z + 1, shade(team ?? WHITE, k), VoxKind.Flat);
+    }
   }
 }
 

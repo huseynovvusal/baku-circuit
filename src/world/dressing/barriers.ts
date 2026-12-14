@@ -56,10 +56,13 @@ export function dressBarriers(
   const { track } = ctx;
   // the barrier follows the collision wall the whole way; it opens only where the pit lane leaves and joins
   const pit = ctx.pit;
+  // walls built with the pit lane know where it passes through the left barrier; otherwise a gap at each end
   const mouth = (d: number): boolean =>
-    pit !== null &&
-    (lapDistance(d, pit.entry, track.length) < PIT_MOUTH ||
-      lapDistance(d, pit.exit, track.length) < PIT_MOUTH);
+    walls.leftGaps.length > 0
+      ? walls.leftOpenAt(d, track.length)
+      : pit !== null &&
+        (lapDistance(d, pit.entry, track.length) < PIT_MOUTH ||
+          lapDistance(d, pit.exit, track.length) < PIT_MOUTH);
   const length = track.length;
   // along the pit wall (the left wall beside the pit lane) the banners are the title sponsor's
   const pitWall = (d: number): boolean =>

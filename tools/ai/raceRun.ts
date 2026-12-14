@@ -4,6 +4,7 @@ import { rollingSpeed, SpeedProfile } from '@/ai/SpeedProfile';
 import { slotCentre, startGrid } from '@/race/StartGrid';
 import { FORMULA_SPEC } from '@/sim/CarSpec';
 import { SIM_DT, Simulation } from '@/sim/Simulation';
+import { fitTyres, type Compound, type TyreSettings } from '@/sim/Tyres';
 import type { CarInput } from '@/sim/types';
 import { WallCollider } from '@/sim/WallCollider';
 import type { Track } from '@/world/track';
@@ -43,6 +44,8 @@ export interface RaceSetup {
   readonly fixedWalls?: boolean;
   /** start on the move at this share of the speed profile, as the game does without a grid start */
   readonly rolling?: number;
+  /** race with tyre wear and temperature; `compounds[i]` is car i's starting set (medium when missing) */
+  readonly tyres?: { readonly settings: TyreSettings; readonly compounds?: readonly Compound[] };
   /** called after every step, for debugging */
   readonly onStep?: (
     sim: Simulation,
@@ -86,7 +89,7 @@ export function runRace(track: Track, setup: RaceSetup): RaceResult {
   const walls = setup.fixedWalls
     ? (new ProbeWallCollider(segments) as unknown as WallCollider)
     : new WallCollider(segments);
-  const sim = new Simulation(track, walls);
+  const sim = new Simulation(track, walls, setup.tyres?.settings);
   const profile = new SpeedProfile(track, FORMULA_SPEC);
   const grid = startGrid(setup.cars);
   const place = Math.min(PLAYER_GRID_PLACE, setup.cars - 1);
@@ -101,6 +104,10 @@ export function runRace(track: Track, setup: RaceSetup): RaceResult {
     drivers.push(new RaceDriver(track, profile, sim.cars, style, SIM_DT));
   }
 
+  if (setup.tyres)
+    sim.cars.forEach((car, i) => {
+      fitTyres(car.tyres, setup.tyres?.compounds?.[i] ?? 'medium');
+    });
   if (setup.rolling !== undefined)
     for (const car of sim.cars) {
       const v = setup.rolling * rollingSpeed(profile, car.lapDistance);

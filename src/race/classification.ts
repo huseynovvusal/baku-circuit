@@ -3,8 +3,10 @@
  * Pure functions, no state: the same records give the same table on every machine.
  */
 
-/** Grand Prix points for first to tenth. No point for the fastest lap (gone since 2025). */
+/** Grand Prix points for first to tenth. No point for the fastest lap (gone since 2025, also in 2026). */
 export const POINTS: readonly number[] = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+/** Sprint points for first to eighth (2026 sporting regulations, unchanged since 2022). */
+export const SPRINT_POINTS: readonly number[] = [8, 7, 6, 5, 4, 3, 2, 1];
 /** A car must cover this share of the winner's laps (rounded down) to be classified. */
 export const CLASSIFIED_SHARE = 0.9;
 
@@ -82,7 +84,11 @@ function raceTime(r: CarRecord): number | null {
  * by distance covered. Unclassified cars come after all classified ones. Points go to classified cars in
  * the first ten places.
  */
-export function classify(records: readonly CarRecord[]): ResultRow[] {
+export function classify(
+  records: readonly CarRecord[],
+  /** points for first, second, ...: the Grand Prix table unless given (SPRINT_POINTS for a sprint) */
+  points: readonly number[] = POINTS,
+): ResultRow[] {
   const winnerLaps = Math.max(0, ...records.map((r) => r.laps));
   const needed = Math.floor(winnerLaps * CLASSIFIED_SHARE);
   const isClassified = (r: CarRecord): boolean => winnerLaps > 0 && r.laps >= needed;
@@ -116,7 +122,7 @@ export function classify(records: readonly CarRecord[]): ResultRow[] {
       penalty: r.penalty,
       status: r.status,
       classified,
-      points: classified ? (POINTS[i] ?? 0) : 0,
+      points: classified ? (points[i] ?? 0) : 0,
       bestLap: bestLap(r.lineTimes.slice(0, r.laps), r.deleted),
     };
   });

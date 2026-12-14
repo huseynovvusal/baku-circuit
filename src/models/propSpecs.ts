@@ -1,3 +1,4 @@
+import { TEAMS } from './car/liveries';
 import { PX_PER_M } from '@/core/units';
 import type { Vox } from '@/voxel/Vox';
 import type { OutlineStyle } from '@/voxel/VoxelModel';
@@ -185,6 +186,16 @@ export const PROP_IDS = [
   'bannerGantryKismis',
   'bannerGantryFalci',
   'pitBuilding',
+  'pitGarage0',
+  'pitGarage1',
+  'pitGarage2',
+  'pitGarage3',
+  'pitGarage4',
+  'pitGarage5',
+  'pitGarage6',
+  'pitGarage7',
+  'pitGarage8',
+  'pitGarage9',
   'tent',
   'parasol',
 ] as const;
@@ -385,6 +396,20 @@ const spectators = (variant: number, length: number): PropSpec =>
   person(length, 16, PERSON_HEIGHT + 13, () => buildSpectators(variant));
 
 /** Every track-side prop: how to build it, how to bake it and how big it is. */
+/** A pit building bay in a team's colours with its name on the fascia: the team's garage (two bays). */
+const teamGarage = (team: number): PropSpec => {
+  const t = TEAMS[team % TEAMS.length];
+  const brand = t
+    ? { text: t.name.toUpperCase(), ink: t.trim, field: t.body, stripe: t.accent }
+    : brandOf(sponsor(TITLE_SPONSOR));
+  return aligned(
+    { length: PIT_MODULE_M, width: PIT_DEPTH_M, height: PIT_HEIGHT_M },
+    'track',
+    () => buildPitBuilding(brand, t?.body),
+    { tiles: true, angles: 32 },
+  );
+};
+
 export const PROP_SPECS: Readonly<Record<PropId, PropSpec>> = {
   maidenTower: aligned(
     { length: 26.625, width: 2 * MAIDEN_TOWER.radius, height: MAIDEN_TOWER.height },
@@ -527,6 +552,16 @@ export const PROP_SPECS: Readonly<Record<PropId, PropSpec>> = {
     () => buildPitBuilding(brandOf(sponsor(TITLE_SPONSOR))),
     { tiles: true, angles: 32 },
   ),
+  pitGarage0: teamGarage(0),
+  pitGarage1: teamGarage(1),
+  pitGarage2: teamGarage(2),
+  pitGarage3: teamGarage(3),
+  pitGarage4: teamGarage(4),
+  pitGarage5: teamGarage(5),
+  pitGarage6: teamGarage(6),
+  pitGarage7: teamGarage(7),
+  pitGarage8: teamGarage(8),
+  pitGarage9: teamGarage(9),
   tent: aligned(
     { length: TENT_SIZE_M, width: TENT_SIZE_M, height: TENT_HEIGHT_M },
     'track',

@@ -97,6 +97,8 @@ export interface RaceConfig {
   readonly formation?: boolean;
   /** track limits at the marked corners; null or left out: not policed */
   readonly limits?: LimitsCheck | null;
+  /** points for first, second, ...; left out: the Grand Prix table (a sprint passes SPRINT_POINTS) */
+  readonly points?: readonly number[];
 }
 
 /** A car's place in the running order. */
@@ -179,6 +181,7 @@ export class RaceControl {
   /** the lights sequence to use once the formation lap is over */
   private readonly pendingLights: StartLights | null;
   private readonly limits: LimitsCheck | null;
+  private readonly points: readonly number[] | undefined;
   /** formation lap: tick of the green lights; null without a formation lap */
   private readonly greenTick: number | null;
   /** tick every car stood in its box again (null while the formation lap runs), and the first car's */
@@ -207,6 +210,7 @@ export class RaceControl {
     this.length = config.trackLength;
     this.dt = config.dt;
     this.limits = config.limits ?? null;
+    this.points = config.points;
     const formation = config.formation === true;
     this.greenTick = formation ? tick + Math.round(FORMATION_GREEN_AT / config.dt) : null;
     // with a formation lap the red lights wait until the cars are back in their boxes
@@ -345,7 +349,13 @@ export class RaceControl {
 
   /** Provisional results at any time: the finishing order as it stands, time penalties applied. */
   provisional(): ResultRow[] {
-    return this.final ?? classify(this.runners.map((r) => this.record(r)));
+    return (
+      this.final ??
+      classify(
+        this.runners.map((r) => this.record(r)),
+        this.points,
+      )
+    );
   }
 
   /** Running order: distance covered, finished cars in the order they took the flag, retired cars last. */
@@ -494,7 +504,10 @@ export class RaceControl {
     if (this.chequerTick !== null) {
       const running = this.runners.some((r) => r.status === 'running');
       if (!running || tick >= this.closeTick) {
-        this.final = classify(this.runners.map((r) => this.record(r)));
+        this.final = classify(
+          this.runners.map((r) => this.record(r)),
+          this.points,
+        );
         events.push({ type: 'classified', tick });
       }
     }

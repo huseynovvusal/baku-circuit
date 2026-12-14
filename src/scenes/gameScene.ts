@@ -1,3 +1,5 @@
+import { compoundParam } from '@/race/TyreSetup';
+import type { Compound } from '@/sim/Tyres';
 import { exposeCapture, FrameCapture } from '@/audio/capture';
 import { GameSound } from '@/audio/GameSound';
 import { castleSpan, SoundscapeMap } from '@/audio/soundscape';
@@ -22,7 +24,8 @@ const MAIDEN_TOWER = [-491, 317] as const;
  * degrees, pa is the world direction that points up the screen>, rec=<seconds> (recording mode: a tool steps
  * the frames and takes the sound, see audio/capture.ts and tools/perf/recordAv.mjs), formation=1 (a formation
  * lap before the start lights; puts the grid at at=0), ff=1 or ff=<n> (the formation lap runs 8 or n times
- * faster), wide=1 with demo=1 (the autopilot runs wide at the marked corners: track-limits test).
+ * faster), wide=1 with demo=1 (the autopilot runs wide at the marked corners: track-limits test), box=<laps>
+ * (every car boxes at the end of those laps).
  * A bare URL opens the title screen and then the main menu (as `session=menu`), the autopilot racing behind.
  */
 export function runGame(
@@ -66,6 +69,10 @@ export function runGame(
     formation,
     fastForward: ff === null ? 1 : ff === 1 ? 8 : ff,
     wide: q.get('wide') === '1',
+    // box=<lap>[,<lap>...]: every car (the demo car too) boxes at the end of these laps (pit stop tests)
+    boxLaps: q.get('box')?.split(',').map(Number).filter((n) => Number.isFinite(n) && n > 0),
+    // tyres: tyre=s|m|h the player's starting set, wear=<x> wear multiplier, tyrerule=1 two-compound rule
+    ...tyreOptions(q.get('tyre'), num('wear'), q.get('tyrerule') === '1'),
     ...weekend.options,
   });
   const scenery = new Scenery(bakuTrack, game.walls, bakuWorld, game.sim.cars, {
@@ -144,4 +151,18 @@ export function runGame(
 function photoView(x: number | null, y: number | null, angle: number | null): GameOptions['photo'] {
   if (x === null || y === null) return null;
   return { x, y, angle: ((angle ?? -90) * Math.PI) / 180 };
+}
+
+/** Tyre options from the URL; only those given. */
+function tyreOptions(
+  tyre: string | null,
+  wear: number | null,
+  rule: boolean,
+): { startTyre?: Compound; tyreWear?: number; compoundRule?: boolean } {
+  const startTyre = compoundParam(tyre);
+  return {
+    ...(startTyre ? { startTyre } : {}),
+    ...(wear !== null && wear >= 0 ? { tyreWear: wear } : {}),
+    ...(rule ? { compoundRule: true } : {}),
+  };
 }

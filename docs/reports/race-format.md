@@ -501,3 +501,66 @@ side, full-width speed lines at s 260 and s 631 with "80" after the first, fast/
 
 **Timing.** Limit zone 371 m: 16.7 s at 22.2 m/s against ~4.5 s at race speed; with braking, the 2.4 s stop and
 the box manoeuvre the loss should land near the real 19.3 s. Limit zone and lane length are not scaled.
+
+## Phase 3B: tyres (built 2026-12-14)
+
+**Built.**
+
+| Item | Where | What it does |
+|---|---|---|
+| Tyre model | `src/sim/Tyres.ts`, `Car.tyres` | Compound, wear (0..1) and temperature per corner (FL, FR, RL, RR). Load per corner from the car's motion (lateral = speed x yaw rate to the outside pair, braking 70 % front, traction 85 % rear, divided by the downforce load so fast bends cost less rubber); work = load^2 x speed + slide term. Wear = work x compound rate x race wear scale, faster above the window. Temperature: heat from work, cooling towards 38 C track temperature with air speed (time constant ~35 s, a "carcass" number). Grip = peak x wear factor (-4.5 % at the cliff, then down to -25 % at full wear) x temperature factor (-0.35 %/C cold, -0.4 %/C hot). Car grip = mean of the four. |
+| Grip hook | `Simulation` | `surfaceGrip` = `car.tyres.grip` when `sim.tyres.enabled` (grip of the previous tick), then `stepCarTyres` after the walls. Off by default: tests and tools that do not ask for tyres are unchanged. **`CarPhysics.ts` not changed.** |
+| AI feels the grip | `RaceDriver` | Brake model from `BRAKE_SHARE x grip`; corner speeds x sqrt(grip), fading out above 70-90 m/s (worn tyres do not lower top speed). With grip 1 the numbers are bit-identical to before. |
+| Sets | `fitTyres` | New set from the blankets (70 C), `used` bit per compound, `sets` count, age = laps on the set (`distance` / lap length). Pit stops call `fitTyres(car.tyres, strategy.nextCompound(id))`. |
+| Settings | `race/TyreSetup.ts` | Race wear scale = 51 / laps x the wear option (`?wear=`), so a 10 % race needs a stop like the full one; sessions 1x. |
+| Start sets | `Strategy.startingCompound`, `Game` | Most of the grid on mediums, every fifth car from P3 on softs, the back quarter on hards; player `?tyre=s|m|h`. Practice/quali: a new set of softs every run (`SessionRules.toTrack`). |
+| Strategy | `src/ai/Strategy.ts` (`PitStrategy`) | Plans stints by brute force over stop laps with a lap-cost model (base pace + fade x age per compound) and 21 s pit loss; a stint must end before 70 % wear. One stop unless none fits or two are 8 s quicker. Fixed per-driver offset of -2..+2 laps on the first stop. Boxes early when the next lap would pass 78 % wear; replans after every stop; forces the second compound before the last lap. |
+| Two-compound rule | `race/TyreRule.ts` | `CompoundRule` judged at the chequered flag: one compound only = +30 s (`addPenalty`, reason `stewards`). `?tyrerule=1`; off by default until pit stops are in. |
+| HUD | `TimingTower`, `TyrePanel`, `tyres.css` | Tower: live compound circle and laps on the set. Telemetry: tyre strip over the box with compound, name, age and four corners (life %, temperature, colour by band: blue cold, cyan cool, green in window, orange warm, red hot). |
+
+**Compounds (game numbers).** Baku 2026: C3/C4/C5 as hard/medium/soft; Pirelli expected a one-stop, medium to
+hard, window laps 16-22; softs and mediums were durable in practice [22][23].
+
+| | Peak grip | Wear rate | Heat rate | Window C |
+|---|---|---|---|---|
+| Soft (C5) | 1.014 | 1.4 | 1.10 | 80-112 |
+| Medium (C4) | 1.000 | 1.0 | 1.00 | 85-110 |
+| Hard (C3) | 0.986 | 0.62 | 0.88 | 90-120 |
+
+Assumptions: the deltas (soft ~0.5-0.8 s quicker than medium over the first laps, hard ~0.5 s slower) and wear
+lives are tuned to give the real Baku strategy picture, not taken from Pirelli data (none is public per lap).
+Temperatures are a single carcass-like number per corner, not surface temperature. No graining, blistering,
+fuel burn or track evolution.
+
+**Stint probe** (`LAPS=51 EVERY=5 npx vitest run --config tools/ai/vitest.config.ts tools/ai/tyres.test.ts`:
+race AI at full pace alone, rolling start, wear x1; lap time s, worst-corner wear):
+
+| Lap | Soft | Medium | Hard |
+|---|---|---|---|
+| 1 (out lap, from 70 C) | 120.77 / 5 % | 121.55 / 3 % | 122.64 / 2 % |
+| 5 | 121.40 / 25 % | 121.53 / 16 % | 121.99 / 8 % |
+| 10 | 122.11 / 51 % | 122.01 / 32 % | 122.23 / 16 % |
+| 15 | 122.56 / 76 % | 122.32 / 48 % | 122.42 / 24 % |
+| 20 | 126.73 / 100 % | 122.63 / 64 % | 122.61 / 32 % |
+| 25 | 132.11 | 123.01 / 80 % | 122.79 / 40 % |
+| 30 | 135.63 | 125.54 / 95 % | 122.97 / 48 % |
+| 40 | 143.60 | 134.11 / 100 % | 123.43 / 63 % |
+| 51 | 143.62 | 142.10 | 123.99 / 80 % |
+
+Plans for the full race: medium start stops lap 21 for hards, soft start lap 13 for hards, hard start lap 30
+for mediums; wear x2 gives two stops. `RACE=1` in the same probe races 10 cars with tyres on and off (5 laps: no
+hits either way; the field is ~1 s/lap slower on tyres, mostly cold first laps and mediums just under the window).
+
+**Open.**
+- The voxel car's wheel band still shows a compound by livery number (baked sprite); it should follow
+  `car.tyres.compound`.
+- Short races without pit stops: wear is scaled 51/laps, so until stops are wired a short race ends on the
+  cliff. The strategy is built but nothing calls it yet (`Game.strategy` for the pit system).
+- Last-lap stops do not count for the compound rule (judged at the flag). No DSQ option; no tyre allocation
+  (sets per weekend) or parc fermé; no blanket rule changes for 2026 checked.
+- One grip number per car: no front/rear balance change from wear (no understeer from worn fronts).
+
+Sources added: 22. Formula 1, "What tyres will the teams and drivers have for the 2026 Azerbaijan Grand Prix?",
+https://www.formula1.com/en/latest/article/what-tyres-will-the-teams-and-drivers-have-for-the-2026-azerbaijan-grand-prix.1UFiasleBnLs9s0hyRCpS0 ;
+23. GPblog, "One stop, three routes: how Azerbaijan GP strategy could unfold",
+https://www.gpblog.com/en/analysis/one-stop-three-routes-how-azerbaijan-gp-strategy-could-unfold

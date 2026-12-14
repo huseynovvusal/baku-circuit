@@ -18,7 +18,9 @@ import { RaceBoard } from './RaceBoard';
 import { SessionInfo, type FlagState } from './SessionInfo';
 import { StartGraphic } from './StartGraphic';
 import { Telemetry, type Plate } from './Telemetry';
-import { TimingTower, type TowerEntry, type TowerStanding } from './TimingTower';
+import { TimingTower, type TowerEntry, type TowerStanding, type TowerTyre } from './TimingTower';
+import { tyreLetter } from './TyrePanel';
+import { tyreAge } from '@/sim/Tyres';
 
 export { gearAt } from './format';
 
@@ -75,6 +77,8 @@ export class Hud {
     /** lap metre of the race's start/finish line */
     private readonly lineAt: number,
     private readonly race: RaceControl | null = null,
+    /** the race runs with tyre wear: live compounds and ages in the tower, the tyre graphic onboard */
+    private readonly tyres = false,
   ) {
     this.totalLaps = race?.laps ?? RACE_LAPS;
     const root = this.root;
@@ -116,7 +120,7 @@ export class Hud {
     this.map = new Minimap(right, track.points, colours);
     this.lights = new StartGraphic(root);
     this.popups = new Popups(root, playerId, tags);
-    this.telemetry = new Telemetry(root, plate);
+    this.telemetry = new Telemetry(root, plate, tyres ? track.length : null);
     this.result = new RaceResult(root, tags, this.totalLaps);
     const note = document.createElement('div');
     note.className = 'note';
@@ -150,6 +154,13 @@ export class Hud {
         this.yellowUntil = time + YELLOW_SECONDS;
   }
 
+  /** The set a car runs now, for the tower. */
+  private tyreOf(id: number): TowerTyre | null {
+    const car = this.cars[id]?.id === id ? this.cars[id] : this.cars.find((c) => c.id === id);
+    if (!car) return null;
+    return { letter: tyreLetter(car.tyres.compound), age: tyreAge(car.tyres, this.track.length) };
+  }
+
   /** Draw the graphics for this frame. `time` and `tick` are the simulation's. */
   update(player: Car, times: LapTimes, time: number, tick: number): void {
     if (++this.frames === 2) this.root.classList.add('live');
@@ -170,6 +181,7 @@ export class Hud {
         final,
         // the formation lap is not timed
         forming ? undefined : (id) => this.board.sectorColours(id),
+        this.tyres ? (id) => this.tyreOf(id) : undefined,
       );
       const flag: FlagState =
         phase === 'finishing' || phase === 'classified'

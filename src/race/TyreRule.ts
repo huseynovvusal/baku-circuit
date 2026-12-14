@@ -1,5 +1,5 @@
-import type { TyreState } from '@/sim/Tyres';
-import { compoundsUsed } from '@/sim/Tyres';
+import type { Car } from '@/sim/Car';
+import { compoundsUsed, type TyreState } from '@/sim/Tyres';
 import type { PenaltyReason, RaceEvent } from './RaceControl';
 
 /**
@@ -33,23 +33,21 @@ export class CompoundRule {
 
   /**
    * Look at what race control announced this step; at the chequered flag penalise every car that ran one
-   * compound only. `tyres(id)` is the car's tyre state. Returns the cars penalised now.
+   * compound only. Returns the cars penalised now.
    */
   observe(
     events: readonly RaceEvent[],
-    carIds: readonly number[],
-    tyres: (carId: number) => TyreState | undefined,
+    cars: readonly Pick<Car, 'id' | 'tyres'>[],
     desk: PenaltyDesk,
     wet = false,
   ): number[] {
     if (!this.enabled || this.judged || !events.some((e) => e.type === 'chequered')) return [];
     this.judged = true;
     const now: number[] = [];
-    for (const id of [...carIds].sort((a, b) => a - b)) {
-      const t = tyres(id);
-      if (!t || keepsCompoundRule(t, wet)) continue;
-      desk.addPenalty(id, this.seconds, 'stewards');
-      now.push(id);
+    for (const car of [...cars].sort((a, b) => a.id - b.id)) {
+      if (keepsCompoundRule(car.tyres, wet)) continue;
+      desk.addPenalty(car.id, this.seconds, 'stewards');
+      now.push(car.id);
     }
     this.broken.push(...now);
     return now;

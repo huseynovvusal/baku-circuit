@@ -5,6 +5,11 @@
 
 /** Laps of the full Baku Grand Prix. */
 export const FULL_RACE_LAPS = 51;
+/**
+ * Laps of a sprint: the fewest laps over 100 km. At Baku (6.003 km) that is 17 laps, 102.1 km; on the game's
+ * 5.962 km lap 101.4 km.
+ */
+export const SPRINT_LAPS = 17;
 /** The distance shares the menu offers, percent of a full Grand Prix. */
 export const DISTANCE_SHARES = [10, 25, 50, 100] as const;
 /** The most laps a race may be given. */

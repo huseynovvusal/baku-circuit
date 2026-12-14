@@ -23,7 +23,12 @@ export type PitPhase = 'track' | 'lane' | 'box';
 
 /** What the pit lane announces. `tick` is the simulation tick after the step that made it happen. */
 export type PitEvent =
-  | { readonly type: 'pitEntry'; readonly carId: number; readonly stop: boolean; readonly tick: number }
+  | {
+      readonly type: 'pitEntry';
+      readonly carId: number;
+      readonly stop: boolean;
+      readonly tick: number;
+    }
   | {
       /** the car stands in its box: held for `seconds` (penalty first, then the work) */
       readonly type: 'pitStop';
@@ -44,7 +49,12 @@ export type PitEvent =
       readonly laneTime: number;
       readonly tick: number;
     }
-  | { readonly type: 'pitSpeeding'; readonly carId: number; readonly kmh: number; readonly tick: number }
+  | {
+      readonly type: 'pitSpeeding';
+      readonly carId: number;
+      readonly kmh: number;
+      readonly tick: number;
+    }
   | {
       readonly type: 'pitPenalty';
       readonly carId: number;
@@ -341,7 +351,11 @@ export class PitControl {
     p.lateral = at.lateral;
     const v = car.speed;
     // the speed limit between the lines
-    if (!p.speeding && lane.inLimitZone(at.s) && v * 3.6 > PIT_SPEED_LIMIT * 3.6 + SPEEDING_TOLERANCE_KMH) {
+    if (
+      !p.speeding &&
+      lane.inLimitZone(at.s) &&
+      v * 3.6 > PIT_SPEED_LIMIT * 3.6 + SPEEDING_TOLERANCE_KMH
+    ) {
       p.speeding = true;
       events.push({ type: 'pitSpeeding', carId: p.carId, kmh: v * 3.6, tick });
       this.race?.addPenalty(p.carId, SPEEDING_PENALTY, 'pitSpeeding');
@@ -367,7 +381,11 @@ export class PitControl {
       }
     }
     // out of the lane: past its end, or back onto the track after the exit commit point
-    if (at.s > lane.length || (!inside && at.s > this.commitTo) || (!inside && at.s < this.commitFrom))
+    if (
+      at.s > lane.length ||
+      (!inside && at.s > this.commitTo) ||
+      (!inside && at.s < this.commitFrom)
+    )
       this.leave(p, tick, events);
   }
 
@@ -397,7 +415,13 @@ export class PitControl {
         served = this.race ? this.race.servePenalty(p.carId, p.owed) : p.owed;
         p.owed = 0;
         if (served > 0)
-          events.push({ type: 'penaltyServed', carId: p.carId, kind: 'time', seconds: served, tick });
+          events.push({
+            type: 'penaltyServed',
+            carId: p.carId,
+            kind: 'time',
+            seconds: served,
+            tick,
+          });
       }
       seconds = served + STOP_SECONDS;
       compound = this.strategy?.nextCompound(p.carId) ?? 'medium';
@@ -414,7 +438,13 @@ export class PitControl {
       const dt = p.pending.findIndex((q) => q.kind === 'driveThrough');
       if (dt >= 0) {
         p.pending.splice(dt, 1);
-        events.push({ type: 'penaltyServed', carId: p.carId, kind: 'driveThrough', seconds: 0, tick });
+        events.push({
+          type: 'penaltyServed',
+          carId: p.carId,
+          kind: 'driveThrough',
+          seconds: 0,
+          tick,
+        });
       }
     }
     events.push({
@@ -450,8 +480,7 @@ export class PitControl {
 
   /** The team-mate stands in the box (or is stopping there right now). */
   private boxTaken(p: PitCar): boolean {
-    for (const q of this.list)
-      if (q !== p && q.team === p.team && q.phase === 'box') return true;
+    for (const q of this.list) if (q !== p && q.team === p.team && q.phase === 'box') return true;
     return false;
   }
 

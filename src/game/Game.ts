@@ -31,6 +31,10 @@ import { raceGridOrder } from '@/race/Session';
 import { slotCentre, startGrid, type GridSlot } from '@/race/StartGrid';
 import { StartLights } from '@/race/StartLights';
 import { TrackLimits } from '@/race/TrackLimits';
+import { CompoundRule } from '@/race/TyreRule';
+import { tyreSettings } from '@/race/TyreSetup';
+import { startingCompound, Strategy } from '@/ai/Strategy';
+import { fitTyres, type Compound } from '@/sim/Tyres';
 import type { Car } from '@/sim/Car';
 import { FORMULA_SPEC } from '@/sim/CarSpec';
 import { SIM_DT, Simulation } from '@/sim/Simulation';
@@ -42,6 +46,11 @@ import type { Track } from '@/world/track';
 import { TrackWalls } from '@/world/TrackWalls';
 import type { WorldFile } from '@/world/types';
 import type { GameRules } from './GameRules';
+import { PitStops } from './PitStops';
+import { PitButtons } from '@/drivers/PitButtons';
+import type { PitEvent } from '@/race/PitControl';
+import { fixedStops } from '@/race/PitTypes';
+import { PitLane } from '@/world/PitLane';
 
 export interface GameOptions {
   /** the autopilot drives instead of the keyboard */
@@ -70,6 +79,14 @@ export interface GameOptions {
   readonly grid?: readonly number[];
   /** session rules stepped with the simulation (practice, qualifying) */
   readonly rules?: GameRules;
+  /** every car (the demo player too) boxes at the end of these laps, instead of the tyre strategy (`?box=`) */
+  readonly boxLaps?: readonly number[];
+  /** the player's starting compound; left out: the strategy's choice for the grid place (soft in sessions) */
+  readonly startTyre?: Compound;
+  /** tyre wear multiplier on top of the race-distance scaling; 0 = no wear; left out: 1 */
+  readonly tyreWear?: number;
+  /** two dry compounds or +30 s at the flag (switch on once cars can make pit stops) */
+  readonly compoundRule?: boolean;
 }
 
 /**
@@ -120,6 +137,12 @@ export class Game {
   readonly ground: GroundRenderer;
   readonly cam = new FollowCamera();
   readonly walls: TrackWalls;
+  /** the pit lane as drivable geometry (null on a track without one) */
+  readonly pitLane: PitLane | null;
+  /** pit stops: the lane rules, the computer cars' pit wall, the player's buttons and auto-park */
+  readonly pits: PitStops | null = null;
+  /** what the pit lane announced during the latest advance(), for the graphics and the sound */
+  readonly pitEvents: PitEvent[] = [];
   readonly view: GameView;
   private readonly cars: CarLayer;
   private readonly drivers: Driver[] = [];
@@ -131,6 +154,9 @@ export class Game {
   private readonly formation: FormationDriver[] | null;
   /** the race rules (phases, laps, flag, penalties, results), stepped with the simulation */
   readonly race: RaceControl;
+  /** the computer cars' tyre strategy (when to stop, which set), for the pit stops */
+  readonly strategy: Strategy;
+  private readonly compoundRule: CompoundRule;
   /** what race control announced during the latest advance(), for the graphics and the sound */
   readonly raceEvents: RaceEvent[] = [];
   /** camera shake as whole game pixels; 7 px either way at full shake */
@@ -171,7 +197,8 @@ export class Game {
     private readonly track: Track,
     private readonly options: GameOptions,
   ) {
-    this.walls = new TrackWalls(track);
+    this.pitLane = track.pitLane.length >= 3 ? new PitLane(track) : null;
+    this.walls = new TrackWalls(track, this.pitLane);
     this.kerbs = KerbMap.forTrack(track);
     this.sim = new Simulation(track, new WallCollider(this.walls.segments));
     this.view = new GameView(canvas, options.viewHeight);
@@ -249,6 +276,21 @@ export class Game {
       this.sim.tick,
     );
     this.formation = this.race.forming ? this.formationDrivers(profile, grid, places) : null;
+    // tyres: wear scaled to the race distance, every car on its starting set (fresh softs in a session)
+    const laps = options.laps ?? FULL_RACE_LAPS;
+    this.sim.tyres = tyreSettings(options.rules ? null : laps, options.tyreWear ?? 1);
+    this.sim.cars.forEach((car, i) => {
+      const own = car === this.player ? options.startTyre : undefined;
+      const set = options.rules ? 'soft' : startingCompound(places[i] ?? i, this.sim.cars.length);
+      fitTyres(car.tyres, own ?? set);
+    });
+    const rule = options.compoundRule === true && !options.rules;
+    this.strategy = new Strategy(
+      { laps, lapLength: track.length, wearScale: this.sim.tyres.wearScale, twoCompound: rule },
+      (i) => this.sim.cars[i]?.tyres,
+    );
+    this.compoundRule = new CompoundRule(rule);
+    this.pits = this.pitLane ? this.pitStops(this.pitLane, profile) : null;
     this.hud = new Hud(
       overlay,
       options.demo ? 'demo' : 'ox düymələri və ya WASD · boşluq: əyləc',
@@ -257,12 +299,50 @@ export class Game {
       this.player.id,
       options.startAt,
       this.race,
+      true,
     );
   }
 
   /** The red lights as scheduled now (null during a formation lap and without a start sequence), for sound. */
   get startLights(): StartLights | null {
     return this.race.lights;
+  }
+
+  /**
+   * Pit stops: the computer cars (and the demo car) get a pit wall around their driver; in a race it follows
+   * the tyre strategy (or `boxLaps`), in a session the session rules bring the cars in and out instead.
+   */
+  private pitStops(lane: PitLane, profile: SpeedProfile): PitStops {
+    const o = this.options;
+    const race = this.race;
+    const human = o.demo ? null : this.player.id;
+    const strategy = o.boxLaps ? fixedStops(o.boxLaps) : o.rules ? null : this.strategy;
+    const pits = new PitStops({
+      lane,
+      track: this.track,
+      profile,
+      cars: this.sim.cars,
+      dt: SIM_DT,
+      race: {
+        standingOf: (id) => race.standingOf(id),
+        addPenalty: (id, seconds, reason) => {
+          race.addPenalty(id, seconds, reason);
+        },
+        servePenalty: (id, seconds) => race.servePenalty(id, seconds),
+        retire: (id) => {
+          race.retire(id);
+        },
+        lapsDone: (id) => race.standingOf(id)?.laps ?? 0,
+        raceLaps: race.laps,
+      },
+      strategy,
+      human,
+      buttons: human === null ? null : new PitButtons(window),
+    });
+    this.drivers.forEach((d, i) => {
+      if (this.sim.cars[i]?.id !== human) this.drivers[i] = pits.wrap(d);
+    });
+    return pits;
   }
 
   /** The player's driver: the keyboard, or the autopilot in demo mode. */
@@ -357,6 +437,7 @@ export class Game {
   private advance(steps: number, dt: number, alpha: number): void {
     this.events.length = 0;
     this.raceEvents.length = 0;
+    this.pitEvents.length = 0;
     const rules = this.options.rules;
     // a session's time skip runs extra steps in this frame
     steps += rules?.extraSteps() ?? 0;
@@ -374,7 +455,9 @@ export class Game {
             : drive();
         if (!input) return;
         const free = car === this.player && !this.options.demo;
-        this.inputs[i] = !held ? input : free ? { ...input, brake: 0 } : HELD;
+        // the pit lane's rules: the box hold, the limiter assist and the player's pit buttons
+        const pitted = this.pits && !forming && !held ? this.pits.input(car, input) : input;
+        this.inputs[i] = !held ? pitted : free ? { ...input, brake: 0 } : HELD;
       });
       for (const e of this.sim.step(this.inputs)) this.events.push(e);
       const stepEvents = this.race.step(this.sim.cars, this.sim.tick);
@@ -382,7 +465,15 @@ export class Game {
         this.raceEvents.push(e);
         if (e.type === 'trackLimits' && e.carId === this.player.id) this.timer.deleteLap();
       }
+      this.compoundRule.observe(stepEvents, this.sim.cars, this.race);
       rules?.afterStep(this.sim.cars, this.sim.tick, stepEvents);
+      this.pits?.afterStep(this.sim.cars, this.inputs, this.sim.tick, stepEvents);
+      for (const e of this.pits?.drain() ?? []) {
+        this.pitEvents.push(e);
+        // the crew fits the new set during the stop
+        const car = this.sim.cars[e.carId];
+        if (e.type === 'pitStop' && e.compound && car) fitTyres(car.tyres, e.compound);
+      }
       // the formation lap is not timed; laps are timed from the race's line
       if (!this.race.forming)
         this.timer.update(this.track.wrap(this.player.lapDistance - this.lineAt), this.sim.time);

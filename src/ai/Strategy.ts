@@ -139,8 +139,11 @@ export function planStints(
   if (one) return one.stints;
   // nothing fits (very high wear): as many stops as it takes on the longest-lasting set (the wear check in
   // wantsPit brings a car in early if even that is not enough)
-  const stints: Stint[] = [{ compound: current, toLap: Math.min(laps, fromLap + Math.max(1, lifeNow)) }];
-  const spare: Compound = current === 'hard' && config.twoCompound && used.size === 0 ? 'medium' : 'hard';
+  const stints: Stint[] = [
+    { compound: current, toLap: Math.min(laps, fromLap + Math.max(1, lifeNow)) },
+  ];
+  const spare: Compound =
+    current === 'hard' && config.twoCompound && used.size === 0 ? 'medium' : 'hard';
   const life = Math.max(1, stintLife(spare, scale));
   for (let at = stints[0]?.toLap ?? laps; at < laps; at += life)
     stints.push({ compound: spare, toLap: Math.min(laps, at + life) });
@@ -189,12 +192,13 @@ export class Strategy implements PitStrategy {
   }
 
   /**
-   * Box at the end of `lap` (the lap being driven, 1-based)? The race distance comes from `state` when given,
-   * the rest from the tyres.
+   * Box at the end of the lap being driven? That lap is `state.lapsDone + 1` when the pit system passes its
+   * state (it hands laps completed as `lap` too); without a state `lap` is the lap being driven, 1-based.
    */
-  wantsPit(carIndex: number, lap: number, state?: PitCarState): boolean {
+  wantsPit(carIndex: number, lapArg: number, state?: PitCarState): boolean {
     const t = this.tyres(carIndex);
     const laps = state?.raceLaps ?? this.config.laps;
+    const lap = state ? state.lapsDone + 1 : lapArg;
     const plan = this.follow(carIndex, lap - 1);
     if (!t || !plan) return false;
     const left = laps - lap;

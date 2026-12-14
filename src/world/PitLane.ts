@@ -17,8 +17,12 @@ export const BOX_LINE = -2.75;
 export const PIT_TEAMS = 10;
 /** Distance between two team boxes (three 8 m bays: two for the team garage, one sponsor bay), metres. */
 export const BOX_PITCH = 24;
-/** The first box this far past the first speed line, metres (rounded to a whole bay). */
-const BOX_LEAD = 36;
+/**
+ * The first box this far past the first speed line, metres (rounded up to a whole bay). At Baku the first
+ * eleven bays stay sponsor bays: a map building stands behind bays 7 to 10, and the ten team garages need 30
+ * bays in a row.
+ */
+const BOX_LEAD = 88;
 /** One pit building bay, metres (SIZE.pitBuilding.length). */
 export const BAY_LENGTH = 8;
 /** A car waiting for its team-mate stops this far behind the box, metres. */
@@ -92,8 +96,7 @@ export class PitLane {
       const i0 = Math.max(0, i - 1);
       const i1 = Math.min(n - 1, i + 1);
       const ds = (this.cum[i1] ?? 0) - (this.cum[i0] ?? 0);
-      this.curvature[i] =
-        ds > 0 ? angDiff(this.headings[i1] ?? 0, this.headings[i0] ?? 0) / ds : 0;
+      this.curvature[i] = ds > 0 ? angDiff(this.headings[i1] ?? 0, this.headings[i0] ?? 0) / ds : 0;
     }
     let hint: number | undefined;
     for (let i = 0; i < n; i++) {
