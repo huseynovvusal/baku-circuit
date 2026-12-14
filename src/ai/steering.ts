@@ -6,6 +6,8 @@ import type { Track } from '@/world/track';
 const AIM_GAIN = 3.5;
 /** Share of the bend's own yaw rate given as steering up front, before the aim point asks for it. */
 const FEED_FORWARD = 0.6;
+/** Speed from which the feed-forward is given in full, m/s. */
+const FF_FULL_SPEED = 40;
 
 /**
  * The yaw rate full steering gives at a speed: the same limit the car model applies (steering fades at
@@ -35,6 +37,8 @@ export function steerAlong(track: Track, car: Car, offset: number): number {
   // the line beside the centre bends tighter on the inside of the curve
   const path = k / Math.max(0.5, 1 - k * offset);
   const authority = yawAuthority(car, v);
-  const ff = authority > 0.05 ? (FEED_FORWARD * path * v) / authority : 0;
+  // slow corners are tight: there the aim point alone tracks well, and more would cut the inside
+  const share = FEED_FORWARD * clamp(v / FF_FULL_SPEED, 0, 1);
+  const ff = authority > 0.05 ? (share * path * v) / authority : 0;
   return clamp(aim + ff, -1, 1);
 }
