@@ -64,13 +64,15 @@ const CORNER_OUT = 0.018;
 const SLOW_BELOW = 26;
 const FAST_ABOVE = 34;
 /**
- * The far view: above the first speed (m/s) on an open road with no bend to brake for within FAR_SLACK more
- * seconds; back to the base view below the second speed, or once a bend is that close, so the move is done
- * before the braking starts.
+ * The far view: above the first speed (m/s), on an open road with no bend to brake for within FAR_ENTER more
+ * seconds (beyond the usual look), so it is worth the move. Back to the base view below the second speed, or
+ * once a real braking corner is within FAR_STAY seconds, so the move is done before the braking starts; a
+ * fast kink alone does not end it.
  */
 const FAR_IN = 60;
-const FAR_OUT = 48;
-const FAR_SLACK = 1.4;
+const FAR_OUT = 45;
+const FAR_ENTER = 3;
+const FAR_STAY = 1.4;
 /** Extra seconds looked ahead before the view pulls back (see readAhead). */
 const PULL_BACK_SLACK = 2.5;
 /** Seconds a framing holds before the next change may start: no pumping between close corners. */
@@ -107,6 +109,11 @@ export function crispLevels(k: number, far = 1): number[] {
   return levels;
 }
 
+/** Extra seconds of road the far view looks at: more to enter it than to stay in it. */
+export function farSlack(current: Framing): number {
+  return current === Framing.Far ? FAR_STAY : FAR_ENTER;
+}
+
 /**
  * Look along the lap from `d` for a car going at `speed`. `slack` adds seconds of travel to both looks: used
  * before pulling back, so the view does not widen for a moment between two tight parts.
@@ -141,7 +148,10 @@ export function framingFor(
   road: RoadAhead,
   speed: number,
   current: Framing,
-  /** the same road looked at FAR_SLACK seconds further (readAhead with that slack); none: no far view */
+  /**
+   * the same road looked further ahead: FAR_ENTER seconds more while not far, FAR_STAY while far (see
+   * farSlack); none: no far view
+   */
   farRoad?: RoadAhead,
 ): Framing {
   const narrow = road.minWidth < (current === Framing.Close ? NARROW_OUT : NARROW_IN);
@@ -150,10 +160,11 @@ export function framingFor(
   const cornerLimit = open ? CORNER_IN : CORNER_OUT;
   const speedLimit = open ? SLOW_BELOW : FAST_ABOVE;
   if (road.peakCurvature > cornerLimit || speed < speedLimit) return Framing.Near;
+  const isFar = current === Framing.Far;
   const far =
     farRoad !== undefined &&
-    speed > (current === Framing.Far ? FAR_OUT : FAR_IN) &&
-    farRoad.peakCurvature <= CORNER_OUT &&
+    speed > (isFar ? FAR_OUT : FAR_IN) &&
+    farRoad.peakCurvature <= (isFar ? CORNER_IN : CORNER_OUT) &&
     farRoad.minWidth >= NARROW_OUT;
   return far ? Framing.Far : Framing.Wide;
 }
@@ -251,7 +262,7 @@ export class Director {
     this.held += dt;
     const farRoad =
       this.far < 1 && car.speed > FAR_OUT
-        ? readAhead(track, car.lapDistance, car.speed, FAR_SLACK)
+        ? readAhead(track, car.lapDistance, car.speed, farSlack(this.framing))
         : undefined;
     let want = framingFor(
       readAhead(track, car.lapDistance, car.speed),
