@@ -35,6 +35,7 @@ export function sidepods(v: Vox, l: Livery): void {
     const top = x >= 46 ? 9 : ramp(x, 20, 5, 46, 9);
     pair(v, x, 3, 2, x + 1, outer, top, l.body);
     pair(v, x, outer - 1, top - 1, x + 1, outer, top, null); // rounded top edge
+    pair(v, x, 3, 2, x + 1, outer, 3, CARBON); // the floor edge under the pod shows bare carbon
     if (x >= 36) pair(v, x, outer - 2, 2, x + 1, outer, 5, null); // undercut
   }
   // the intake: a wide slot under a lip, dark inside
@@ -74,7 +75,7 @@ export function monocoque(v: Vox, l: Livery): void {
     const half = ramp(x, 66, 4, 80, 2);
     const top = ramp(x, 64, 10, 88, 4);
     const bottom = x < 80 ? 3 : 2;
-    mid(v, x, half, bottom, x + 1, top, x >= 86 ? l.accent : l.body);
+    mid(v, x, half, bottom, x + 1, top, x >= 86 ? CARBON : l.body); // bare carbon nose tip
     if (half >= 3) pair(v, x, half - 1, top - 1, x + 1, half, top, null);
   }
 }

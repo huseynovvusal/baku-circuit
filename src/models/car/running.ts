@@ -149,7 +149,7 @@ function sidewall(r: number, compound: Rgb): Rgb {
  */
 export function frontWing(v: Vox, l: Livery): void {
   const F = VoxKind.Flat;
-  pair(v, 85, 0, 1, 90, 15, 2, l.body, F);
+  pair(v, 85, 0, 1, 90, 15, 2, CARBON, F); // main plane in bare carbon
   pair(v, 82, 3, 2, 85, 15, 3, l.body, F);
   pair(v, 80, 6, 3, 83, 15, 4, l.trim, F);
   pair(v, 78, 9, 4, 81, 15, 5, l.trim, F);

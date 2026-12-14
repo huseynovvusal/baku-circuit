@@ -65,8 +65,7 @@ export class GameSound {
     }
     const ctx = new AudioContext({ latencyHint: 'interactive' });
     this.ctx = ctx;
-    this.audio = new RaceAudio(ctx, this.options());
-    this.audio.mix.master.gain.value = 0;
+    this.audio = new RaceAudio(ctx, { ...this.options(), volume: 0 });
     this.audio.setMuted(this.muted, ctx.currentTime);
     void ctx.resume();
   }

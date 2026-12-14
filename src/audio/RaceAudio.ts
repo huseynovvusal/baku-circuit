@@ -27,6 +27,8 @@ export interface RaceAudioOptions {
   readonly kerbs?: KerbMap | null;
   readonly soundscape?: SoundscapeMap | null;
   readonly seed?: number;
+  /** master volume to start at; 0 fades in on the first setMuted(false) */
+  readonly volume?: number;
   /** which parts to build; all by default (the offline renders switch some off) */
   readonly parts?: Partial<Record<'engine' | 'opponents' | 'tyres' | 'ambience', boolean>>;
 }
@@ -57,7 +59,7 @@ export class RaceAudio {
     private readonly options: RaceAudioOptions,
   ) {
     const parts = { engine: true, opponents: true, tyres: true, ambience: true, ...options.parts };
-    this.mix = new Mixer(ctx, options.seed ?? 5);
+    this.mix = new Mixer(ctx, options.seed ?? 5, options.volume);
     this.engine = parts.engine ? new EngineVoice(this.mix) : null;
     this.opponents = parts.opponents ? new OpponentVoices(this.mix) : null;
     this.tyres = parts.tyres ? new TyreVoice(this.mix) : null;
