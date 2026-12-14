@@ -1,0 +1,222 @@
+import { LIVERIES } from '@/models/car/liveries';
+import type { ResultRow } from '@/race/classification';
+import { DRIVERS, driverFor, type DriverInfo } from '@/race/drivers';
+import type { RaceControl } from '@/race/RaceControl';
+import { formatLapTime } from '@/race/LapTimer';
+import { hex, teamColour } from './format';
+import { resultTimeText } from './RaceResult';
+import './broadcast.css';
+
+/** Seconds a driver card stays up. */
+const INTRO_SECONDS = 4.5;
+/** The podium stays up this long after the classification, then the full results show. */
+const PODIUM_SECONDS = 12;
+/** The laps-to-go card shows while the leader is this far into the lap, metres. */
+const LAP_CARD_METRES = 450;
+/** Laps to go (the current one included) that get a card; 1 is the final lap. */
+const LAP_CARDS: readonly number[] = [10, 5, 3, 2, 1];
+
+/** A car in the race and its paint, as the game lists them. */
+export interface CardEntry {
+  readonly car: { readonly id: number };
+  readonly livery: {
+    readonly team: string;
+    readonly number: number;
+    readonly body: number;
+    readonly trim: number;
+  };
+}
+
+export interface CardTag {
+  readonly code: string;
+  readonly first: string;
+  /** surname in capitals */
+  readonly last: string;
+  readonly team: string;
+  readonly colour: string;
+  readonly number: number;
+}
+
+/** Driver and team of every car, the way the timing graphics name them (the paint decides the driver). */
+export function cardTags(entries: readonly CardEntry[]): Map<number, CardTag> {
+  const tags = new Map<number, CardTag>();
+  const used = new Set<DriverInfo>();
+  entries.forEach(({ car, livery }, i) => {
+    const seat = LIVERIES.findIndex((l) => l.team === livery.team && l.number === livery.number);
+    let driver = driverFor(seat >= 0 ? seat : i);
+    if (used.has(driver)) driver = DRIVERS.find((d) => !used.has(d)) ?? driver;
+    used.add(driver);
+    tags.set(car.id, {
+      code: driver.code,
+      first: driver.first,
+      last: driver.last.toLocaleUpperCase('az'),
+      team: livery.team.toLocaleUpperCase('az'),
+      colour: hex(teamColour(livery.body, livery.trim)),
+      number: livery.number,
+    });
+  });
+  return tags;
+}
+
+/** Laps to go that get a card when the leader starts a lap, or null. Pure. */
+export function lapCard(laps: number, lap: number): string | null {
+  const left = laps - lap + 1;
+  if (laps < 2 || left < 1 || !LAP_CARDS.includes(left)) return null;
+  return left === 1 ? 'SON DÖVRƏ' : `${String(left)} DÖVRƏ QALIR`;
+}
+
+/**
+ * Broadcast cards over the race, world-feed style: the starting grid while the cars wait for the lights,
+ * a driver card when the camera picks up another car, laps to go and the final lap as the leader starts it,
+ * and the podium once the classification is final (the full results follow). The fastest-lap card is the
+ * lap box's banner (Popups.ts). Reads race control and simulation time only, so a frozen screenshot shows
+ * what was up at that moment.
+ */
+export class BroadcastCards {
+  private readonly grid = document.createElement('div');
+  private readonly intro = document.createElement('div');
+  private readonly lap = document.createElement('div');
+  private readonly podium = document.createElement('div');
+  private gridShown = false;
+  private introUntil = -Infinity;
+  private lapText = '';
+  private podiumFrom: number | null = null;
+  private podiumClosed = false;
+
+  constructor(
+    parent: HTMLElement,
+    private readonly tags: ReadonlyMap<number, CardTag>,
+    private readonly race: RaceControl,
+    private readonly trackLength: number,
+    /** 'QRAN PRİ' or 'SPRİNT' */
+    private readonly title: string,
+    private readonly venue = 'BAKI',
+  ) {
+    this.grid.className = 'bc-card bc-grid';
+    this.intro.className = 'bc-card bc-intro';
+    this.lap.className = 'bc-card bc-lap';
+    this.podium.className = 'bc-card bc-podium';
+    this.podium.addEventListener('click', () => {
+      this.podiumClosed = true;
+    });
+    parent.append(this.grid, this.intro, this.lap, this.podium);
+  }
+
+  /** The camera picked up this car: its driver card, from simulation time `time`. */
+  introduce(carId: number, time: number): void {
+    const tag = this.tags.get(carId);
+    if (!tag) return;
+    const standing = this.race.standingOf(carId);
+    const num = el('span', 'bc-num', String(tag.number));
+    num.style.color = tag.colour;
+    const bar = el('span', 'bc-bar');
+    bar.style.background = tag.colour;
+    const who = el('span', 'bc-who');
+    who.append(el('small', '', tag.first), el('b', '', tag.last));
+    const team = el('span', 'bc-team', tag.team);
+    const pos = el('span', 'bc-pos', standing ? `P${String(standing.position)}` : '');
+    this.intro.replaceChildren(pos, bar, num, who, team);
+    this.introUntil = time + INTRO_SECONDS;
+  }
+
+  /** Show what is up at simulation time `time` (seconds). */
+  update(time: number): void {
+    const race = this.race;
+    const phase = race.phase;
+    // the grid, while the cars wait in their boxes for the red lights
+    const onGrid = phase === 'grid' || phase === 'lights';
+    if (onGrid && !this.gridShown) this.fillGrid();
+    toggle(this.grid, onGrid);
+    toggle(this.intro, time < this.introUntil);
+    // laps to go, as the leader starts the lap
+    let lapText = '';
+    if (phase === 'racing') {
+      const lead = race.standings()[0];
+      if (lead) {
+        const into = lead.progress - lead.laps * this.trackLength;
+        if (into >= 0 && into < LAP_CARD_METRES) lapText = lapCard(race.laps, lead.lap) ?? '';
+      }
+    }
+    if (lapText !== this.lapText) {
+      this.lapText = lapText;
+      if (lapText) {
+        this.lap.className = `bc-card bc-lap${lapText === 'SON DÖVRƏ' ? ' final' : ''}`;
+        this.lap.replaceChildren(el('i', 'bc-flag'), el('span', '', lapText));
+      }
+    }
+    toggle(this.lap, lapText !== '');
+    // the podium, then the full results
+    const results = race.results;
+    if (results && this.podiumFrom === null) {
+      this.podiumFrom = time;
+      this.fillPodium(results);
+    }
+    const podium =
+      this.podiumFrom !== null && !this.podiumClosed && time - this.podiumFrom < PODIUM_SECONDS;
+    toggle(this.podium, podium);
+    document.documentElement.classList.toggle('pg-podium', podium);
+  }
+
+  private fillGrid(): void {
+    this.gridShown = true;
+    const head = el('div', 'bc-head');
+    head.append(el('i', 'bc-mark'), el('span', '', 'START SIRASI'), el('small', '', this.venue));
+    const rows = el('div', 'bc-grid-rows');
+    for (const s of this.race.standings()) {
+      const tag = this.tags.get(s.carId);
+      const slot = el('div', `bc-slot ${s.position % 2 === 1 ? 'left' : 'right'}`);
+      const bar = el('span', 'bc-bar');
+      bar.style.background = tag?.colour ?? '#888';
+      const name = el('span', 'bc-name');
+      name.append(el('b', '', tag?.last ?? `#${String(s.carId)}`));
+      slot.append(el('span', 'bc-p', String(s.position)), bar, name);
+      // the staggered grid: odd places on the left, each even one half a row lower on the right
+      slot.style.gridRow = `${String(s.position)} / span 2`;
+      rows.append(slot);
+    }
+    this.grid.replaceChildren(head, rows);
+  }
+
+  private fillPodium(results: readonly ResultRow[]): void {
+    const head = el('div', 'bc-head');
+    head.append(
+      el('i', 'bc-mark'),
+      el('span', '', `PODİUM · ${this.venue} ${this.title}`),
+      el('small', '', `${String(this.race.laps)} DÖVRƏ`),
+    );
+    const steps = el('div', 'bc-steps');
+    // second, winner, third: the podium as it stands
+    for (const place of [2, 1, 3]) {
+      const r = results.find((x) => x.position === place && x.classified);
+      const step = el('div', `bc-step p${String(place)}`);
+      if (r) {
+        const tag = this.tags.get(r.carId);
+        const bar = el('span', 'bc-bar');
+        bar.style.background = tag?.colour ?? '#888';
+        const who = el('span', 'bc-who');
+        who.append(el('small', '', tag?.first ?? ''), el('b', '', tag?.last ?? ''));
+        step.append(
+          el('span', 'bc-place', String(place)),
+          bar,
+          who,
+          el('span', 'bc-team', tag?.team ?? ''),
+          el('span', 'bc-time', resultTimeText(r)),
+          el('span', 'bc-best', r.bestLap === null ? '' : `ƏN YAXŞI ${formatLapTime(r.bestLap)}`),
+        );
+      }
+      steps.append(step);
+    }
+    this.podium.replaceChildren(head, steps);
+  }
+}
+
+function el(tag: string, className = '', text = ''): HTMLElement {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text) e.textContent = text;
+  return e;
+}
+
+function toggle(e: HTMLElement, on: boolean): void {
+  if (e.classList.contains('on') !== on) e.classList.toggle('on', on);
+}

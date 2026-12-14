@@ -8,6 +8,7 @@ import { packReplay, stateHash, toJson, unpackReplay } from '@/race/replay/Repla
 import { ReplayPlayer, ReplayRecorder, type InputTap } from '@/race/replay/ReplayTap';
 import { slotCentre, startGrid } from '@/race/StartGrid';
 import { StartLights } from '@/race/StartLights';
+import { Car } from '@/sim/Car';
 import { FORMULA_SPEC } from '@/sim/CarSpec';
 import { SIM_DT, Simulation } from '@/sim/Simulation';
 import { NO_INPUT, type CarInput } from '@/sim/types';
@@ -36,13 +37,19 @@ describe('input codec', () => {
     const enc = new InputEncoder(2);
     const ticks: (CarInput | undefined)[][] = [
       [{ steer: 0.1234567, throttle: 1, brake: 0 }, undefined],
-      [{ steer: -0.5, throttle: 0.75, brake: 0.2 }, { steer: 1, throttle: 0, brake: 1 }],
+      [
+        { steer: -0.5, throttle: 0.75, brake: 0.2 },
+        { steer: 1, throttle: 0, brake: 1 },
+      ],
       // a field another phase adds later: recorded without the codec knowing its name
       [
         { steer: -0.5, throttle: 0.75, brake: 0.2, pit: true },
         { steer: 1, throttle: 0, brake: 1, limiter: true },
       ],
-      [{ steer: 0, throttle: 0, brake: 0, pit: false }, { steer: 1, throttle: 0, brake: 1 }],
+      [
+        { steer: 0, throttle: 0, brake: 0, pit: false },
+        { steer: 1, throttle: 0, brake: 1 },
+      ],
     ];
     const odd = { steer: 0, throttle: 0, brake: 0, label: 'x' } as CarInput;
     ticks.push([odd, odd]);
@@ -63,13 +70,15 @@ describe('input codec', () => {
     const rec = new ReplayRecorder({
       track: 'baku',
       options: { laps: 3, opponents: 2 },
-      cars: 1,
       raceLaps: 3,
     });
     const inputs: (CarInput | undefined)[] = [{ steer: 0.3, throttle: 1, brake: 0 }];
-    rec.step(0, inputs, []);
-    rec.step(1, inputs, []);
-    const replay = rec.finish('2026-12-14T00:00:00Z', []);
+    const cars = [new Car(0, FORMULA_SPEC)];
+    rec.step(0, inputs, cars);
+    rec.step(1, inputs, cars);
+    const replay = rec.finish('2026-12-14T00:00:00Z', cars);
+    expect(replay.header.cars).toBe(1);
+    expect(replay.header.ticks).toBe(2);
     const back = unpackReplay(packReplay(replay));
     expect(back.header).toEqual(replay.header);
     expect([...back.frames]).toEqual([...replay.frames]);
@@ -77,41 +86,17 @@ describe('input codec', () => {
   });
 
   it('keeps plain JSON of game options, drops instances and functions', () => {
-    class Rules {}
+    class Rules {
+      readonly kind = 'x';
+    }
     expect(
       toJson({ a: 1, b: [1, 'x'], c: new Rules(), d: () => 1, e: NaN, f: { g: true }, h: null }),
     ).toEqual({ a: 1, b: [1, 'x'], f: { g: true }, h: null });
   });
 });
 
-/** A Baku race stepped the way Game.advance does: drivers, tap, start hold, simulation, race control. */
-function race(cars: number, tap: InputTap): { sim: Simulation; control: RaceControl } {
-  const sim = new Simulation(bakuTrack, new WallCollider(new TrackWalls(bakuTrack).segments));
-  const profile = new SpeedProfile(bakuTrack, FORMULA_SPEC);
-  for (const slot of startGrid(cars))
-    sim.addCar(FORMULA_SPEC, slotCentre(slot, FORMULA_SPEC.length), slot.offset);
-  const drivers = sim.cars.map(
-    (_, i) =>
-      new RaceDriver(bakuTrack, profile, sim.cars, { pace: 0.92 + i * 0.01, line: 0 }, SIM_DT),
-  );
-  const control = new RaceControl(
-    { laps: 2, trackLength: bakuTrack.length, lineAt: 0, dt: SIM_DT, lights: new StartLights(7, SIM_DT) },
-    sim.cars,
-  );
-  return {
-    sim,
-    control,
-    // the step function is returned through the closure below
-    ...{},
-  } as { sim: Simulation; control: RaceControl } & object &
-    Record<never, never> & { run?: never } extends infer T
-    ? T & { sim: Simulation; control: RaceControl }
-    : never;
-  void drivers;
-  void tap;
-}
-
 describe('replay determinism', () => {
+  // a Baku race stepped the way Game.advance does: drivers, tap, start hold, simulation, race control
   it('a replayed race ends in the recorded state, bit for bit', () => {
     const CARS = 6;
     const TICKS = Math.round(25 / SIM_DT);
@@ -147,7 +132,8 @@ describe('replay determinism', () => {
       if (tap instanceof ReplayPlayer) tap.check(sim.cars, sim.tick);
       return stateHash(sim.cars);
     };
-    const recorder = new ReplayRecorder({ track: 'baku', options: {}, cars: CARS, raceLaps: 2 });
+    const recorder = new ReplayRecorder({ track: 'baku' });
+    recorder.describe({ laps: 2 }, 2);
     const recorded = run(recorder);
     const replay = unpackReplay(packReplay(recorder.finish('now')));
     expect(replay.header.ticks).toBe(TICKS);
@@ -168,5 +154,3 @@ describe('replay determinism', () => {
     expect(run(tampered)).not.toBe(recorded);
   });
 });
-
-void race;

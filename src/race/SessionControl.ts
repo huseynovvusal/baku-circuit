@@ -348,15 +348,19 @@ export class SessionControl {
     for (const r of entries) if (r.mode === 'in') this.park(r, events, tick);
   }
 
-  /** Start following a car that was just put on the track (the step after its release). */
+  /**
+   * Start following a car that was just released (the step after). A car that starts between the pit entry
+   * and the line (in the pit lane, before the line) crosses the line in the lane first: that crossing is not
+   * the start of a lap, the next one on the track is.
+   */
   private placeOnLap(r: Runner, lapDistance: number): void {
     const L = this.L;
     const fromLine = (((lapDistance - this.config.lineAt) % L) + L) % L;
-    r.progress = fromLine;
+    const entry = (((this.config.pitEntry - this.config.lineAt) % L) + L) % L;
     r.last = lapDistance;
     r.nextLine = L;
-    const entry = (((this.config.pitEntry - this.config.lineAt) % L) + L) % L;
-    r.nextEntry = entry > fromLine ? entry : entry + L;
+    r.nextEntry = entry;
+    r.progress = fromLine >= entry ? fromLine - L : fromLine;
   }
 
   private onLine(r: Runner, at: number, events: SessionEvent[], tick: number): void {

@@ -7,6 +7,7 @@ import { SIM_DT, Simulation } from '@/sim/Simulation';
 import { NO_INPUT, type CarInput } from '@/sim/types';
 import { WallCollider } from '@/sim/WallCollider';
 import { bakuPitLane, bakuTrack } from '@/world/baku';
+import { PitLane } from '@/world/PitLane';
 import { TrackWalls } from '@/world/TrackWalls';
 
 const profile = new SpeedProfile(bakuTrack, FORMULA_SPEC);
@@ -15,7 +16,10 @@ const profile = new SpeedProfile(bakuTrack, FORMULA_SPEC);
 function qualifying(cars: number, batch: number): { grid: readonly number[] | null; log: string } {
   const pit = bakuPitLane;
   if (!pit) throw new Error('Baku has a pit lane');
-  const sim = new Simulation(bakuTrack, new WallCollider(new TrackWalls(bakuTrack).segments));
+  const sim = new Simulation(
+    bakuTrack,
+    new WallCollider(new TrackWalls(bakuTrack, new PitLane(bakuTrack)).segments),
+  );
   for (let i = 0; i < cars; i++) sim.addCar(FORMULA_SPEC, i * 30, 0);
   const drivers = sim.cars.map(
     (_, i) =>
@@ -30,7 +34,7 @@ function qualifying(cars: number, batch: number): { grid: readonly number[] | nu
     dt: SIM_DT,
     humans: [],
     playerId: 0,
-    scale: 0.25,
+    scale: 0.3,
   });
   const session = rules.bind(sim.cars, sim.tick);
   const log: string[] = [];

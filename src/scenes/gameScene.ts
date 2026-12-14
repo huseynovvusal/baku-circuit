@@ -10,7 +10,9 @@ import { startWhenLoaded } from '@/game/Preload';
 import { Scenery } from '@/game/Scenery';
 import { raceLaps } from '@/race/raceDistance';
 import { bakuCorners, bakuPitLane, bakuTrack, bakuWorld } from '@/world/baku';
+import type { Replay } from '@/race/replay/Replay';
 import { entryScreen } from './flow';
+import { raceExtras } from './raceExtras';
 import { Shell } from './shell';
 import { readChoice } from './weekend';
 import { weekendSetup } from './weekendScene';
@@ -32,6 +34,8 @@ export function runGame(
   canvas: HTMLCanvasElement,
   overlay: HTMLElement,
   onFrame: () => void,
+  /** play this replay back instead of racing (scene=replay, see replayScene.ts) */
+  replay: Replay | null = null,
 ): Game {
   const q = new URLSearchParams(location.search);
   const num = (key: string): number | null => {
@@ -52,7 +56,9 @@ export function runGame(
   const sessionQuery = entry === 'title' ? new URLSearchParams('session=menu') : q;
   // session=menu|practice|quali|race (see weekendScene.ts): its options replace the plain game's
   const weekend = weekendSetup(sessionQuery, bakuTrack, bakuPitLane);
-  const game = new Game(canvas, overlay, bakuWorld, bakuTrack, {
+  // replays and broadcast cards on race pages (raceExtras.ts); a replay's own options win over the URL's
+  const extras = raceExtras(q, entry === 'title' ? null : readChoice(q), replay);
+  const options: GameOptions = {
     demo: q.get('demo') === '1',
     startAt: at ?? nearTower - 320,
     opponents: Math.max(0, Math.min(19, Math.round(num('cars') ?? 10) - 1)),
@@ -70,11 +76,17 @@ export function runGame(
     fastForward: ff === null ? 1 : ff === 1 ? 8 : ff,
     wide: q.get('wide') === '1',
     // box=<lap>[,<lap>...]: every car (the demo car too) boxes at the end of these laps (pit stop tests)
-    boxLaps: q.get('box')?.split(',').map(Number).filter((n) => Number.isFinite(n) && n > 0),
+    boxLaps: q
+      .get('box')
+      ?.split(',')
+      .map(Number)
+      .filter((n) => Number.isFinite(n) && n > 0),
     // tyres: tyre=s|m|h the player's starting set, wear=<x> wear multiplier, tyrerule=1 two-compound rule
     ...tyreOptions(q.get('tyre'), num('wear'), q.get('tyrerule') === '1'),
     ...weekend.options,
-  });
+    ...extras.options,
+  };
+  const game = new Game(canvas, overlay, bakuWorld, bakuTrack, options);
   const scenery = new Scenery(bakuTrack, game.walls, bakuWorld, game.sim.cars, {
     corners: bakuCorners,
     pitLane: bakuPitLane,
@@ -116,8 +128,11 @@ export function runGame(
     choice: entry === 'title' ? null : readChoice(q),
     title: { points: bakuTrack.points, length: bakuTrack.length, corners: bakuCorners.length },
     frozen: num('t') !== null,
-    human: !(weekend.options.demo ?? q.get('demo') === '1') && rec === null,
+    human: !(weekend.options.demo ?? q.get('demo') === '1') && rec === null && replay === null,
     timed: weekend.options.rules !== undefined,
+    replay: replay !== null,
+    ...(extras.watchReplay ? { watchReplay: extras.watchReplay } : {}),
+    demoSeason: q.get('season') === 'demo',
   });
   let lightsTick = -1;
   game.setEffects({
@@ -143,7 +158,7 @@ export function runGame(
     scenery,
     bakuTrack,
     { frozen: num('t') !== null, warmMetres: num('warm') },
-    shell.wrap(weekend.attach(game, onFrame)),
+    shell.wrap(extras.attach(game, options, weekend.attach(game, onFrame))),
   );
   return game;
 }

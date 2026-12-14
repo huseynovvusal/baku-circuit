@@ -6,6 +6,7 @@ import type { CarInput } from '@/sim/types';
 import type { PitLane } from '@/world/PitLane';
 import type { Track } from '@/world/track';
 import type { PitDriver, PitRun } from './PitDriver';
+import { steerAlong } from './steering';
 
 /** The strategy is asked this far before the pit lane leaves the lap, metres. */
 const DECIDE_BEFORE = 700;
@@ -13,6 +14,13 @@ const DECIDE_BEFORE = 700;
 const TAKE_OVER = -20;
 /** After its stop the car is driven out by the pit driver until this far past its box, then to the lane end. */
 const DRIVE_OUT = 20;
+/**
+ * Out of the lane the car keeps to the left edge of the track for this many metres (the exit blend line;
+ * at Baku up to the next left-hander, the bend after is a right-hander where the edge is no line),
+ * this far in from the edge: it is slower than the cars coming past and must not cross their line.
+ */
+const EXIT_HOLD = 50;
+const EXIT_EDGE = 1.7;
 
 /** What the strategy needs from the race: laps a car has done, the race distance. */
 export interface LapSource {
@@ -31,6 +39,10 @@ export class PittingDriver implements Driver {
   private readonly decideAt: number;
   private last: number | null = null;
   private hint: number | undefined;
+  /** the car was in the lane at the last call */
+  private wasInLane = false;
+  /** lap distance where the exit hold ends (null: not holding) */
+  private holdUntil: number | null = null;
 
   constructor(
     private readonly base: Driver,
@@ -55,9 +67,14 @@ export class PittingDriver implements Driver {
     const id = car.id;
     const inLane = pits.positionOf(id);
     if (inLane) {
+      this.wasInLane = true;
       // the stop is done once the car has been released: no more request
       if (pits.stoppedThisVisit(id)) this.request = false;
       return { ...this.pitDriver.control(car, this.run(car)), pit: this.request };
+    }
+    if (this.wasInLane) {
+      this.wasInLane = false;
+      this.holdUntil = this.track.wrap(car.lapDistance + EXIT_HOLD);
     }
     const throughLane = this.request || pits.pendingPenalties(id).length > 0;
     if (throughLane) {
@@ -66,8 +83,22 @@ export class PittingDriver implements Driver {
       if (at.s >= TAKE_OVER && at.s < this.lane.length && Math.abs(at.lateral) < 12)
         return { ...this.pitDriver.control(car, this.run(car)), pit: this.request };
     }
-    const input = this.base.control(car);
+    const input = this.holdExit(car, this.base.control(car));
     return this.request ? { ...input, pit: true } : input;
+  }
+
+  /** Just out of the lane: the race driver's pedals, but the car stays on the left edge until the hold ends. */
+  private holdExit(car: Car, input: CarInput): CarInput {
+    const until = this.holdUntil;
+    if (until === null) return input;
+    const L = this.track.length;
+    const left = (((until - car.lapDistance) % L) + L) % L;
+    if (left > EXIT_HOLD + 1) {
+      this.holdUntil = null;
+      return input;
+    }
+    const edge = -(this.track.widthAt(car.lapDistance) / 2 - EXIT_EDGE);
+    return { ...input, steer: steerAlong(this.track, car, edge) };
   }
 
   private run(car: Car): PitRun {

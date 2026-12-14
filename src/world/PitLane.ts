@@ -66,6 +66,8 @@ export class PitLane {
   readonly trackOffset: Float64Array;
   /** lap distance of every point */
   readonly lapAt: Float64Array;
+  /** half width of the track beside every point, metres */
+  readonly trackHalf: Float64Array;
   /** speed lines: the limit applies from limitFrom to limitTo (metres along the lane) */
   readonly limitFrom: number;
   readonly limitTo: number;
@@ -81,6 +83,7 @@ export class PitLane {
     this.curvature = new Float64Array(n);
     this.trackOffset = new Float64Array(n);
     this.lapAt = new Float64Array(n);
+    this.trackHalf = new Float64Array(n);
     for (let i = 1; i < n; i++) {
       const a = p[i - 1] ?? [0, 0];
       const b = p[i] ?? [0, 0];
@@ -105,6 +108,7 @@ export class PitLane {
       hint = at.index;
       this.trackOffset[i] = at.offset;
       this.lapAt[i] = at.d;
+      this.trackHalf[i] = track.widthAt(at.d) / 2;
     }
     let first = -1;
     let last = -1;
@@ -158,6 +162,17 @@ export class PitLane {
     const a = this.trackOffset[i] ?? 0;
     const b = this.trackOffset[Math.min(this.points.length - 1, i + 1)] ?? a;
     return -(a + (b - a) * t);
+  }
+
+  /**
+   * Metres right of the lane centre at s of a line `inside` metres in from the track's left edge (where the lane
+   * runs on the track at its ends: the line a car joining or leaving the track keeps to).
+   */
+  edgeLateralAt(s: number, inside: number): number {
+    const { i, t } = this.segment(s);
+    const a = this.trackHalf[i] ?? 0;
+    const b = this.trackHalf[Math.min(this.points.length - 1, i + 1)] ?? a;
+    return this.leftOfTrackAt(s) - (a + (b - a) * t - inside);
   }
 
   /** A point `lateral` metres right of the lane centre at s. Past either end the lane carries on straight. */

@@ -1,3 +1,4 @@
+import type { Season, SeasonEvent } from '@/race/Championship';
 import type { WeekendChoice } from './weekend';
 
 /**
@@ -16,10 +17,10 @@ export function entryScreen(q: URLSearchParams): EntryScreen {
 }
 
 /** A screen over the game. 'title' and 'menu' are the bottom of the menu pages; the others stack on top. */
-export type Overlay = 'title' | 'menu' | 'sessions' | 'pause' | 'settings' | 'controls';
+export type Overlay = 'title' | 'menu' | 'sessions' | 'season' | 'pause' | 'settings' | 'controls';
 
 /** Overlays that can be opened over another one. */
-export type Panel = 'sessions' | 'settings' | 'controls';
+export type Panel = 'sessions' | 'season' | 'settings' | 'controls';
 
 /** The overlay stack: menu pages keep their base screen, the game runs while nothing is up. */
 export class UiFlow {
@@ -104,65 +105,133 @@ export class UiFlow {
   }
 }
 
-/** A weekend from the start: practice first, the standard grid until qualifying sets one; the player drives. */
-export function weekendStart(c: WeekendChoice): WeekendChoice {
-  return { ...c, session: 'practice', grid: null, demo: false, weekend: true };
-}
-
-/** One race at once, from the standard grid, outside any weekend; the player drives. */
-export function quickRace(c: WeekendChoice): WeekendChoice {
-  const { weekend: _weekend, ...rest } = c;
-  void _weekend;
-  return { ...rest, session: 'race', grid: null, demo: false };
+/** The race settings of a choice without anything that ties it to a weekend, a round or a panel. */
+function settingsOf(c: WeekendChoice): WeekendChoice {
+  const { weekend: _w, format: _f, sprint: _s, round: _r, panel: _p, ...rest } = c;
+  void [_w, _f, _s, _r, _p];
+  return rest;
 }
 
 /**
- * Where a finished session leads: practice to qualifying, qualifying to the race (from its grid, the seats
- * given or the stored one), the race back to the menu. A single session goes to the menu too, unless it is
- * practice or qualifying, which still offer the next step.
+ * A weekend from the start: practice first, the standard grid until qualifying sets one; the player drives.
+ * `sprint`: a sprint weekend (practice, Sprint Qualifying, sprint, qualifying, Grand Prix).
+ */
+export function weekendStart(c: WeekendChoice, sprint = c.format === 'sprint'): WeekendChoice {
+  const { sprint: _s, panel: _p, ...rest } = c;
+  void [_s, _p];
+  return {
+    ...rest,
+    session: 'practice',
+    grid: null,
+    demo: false,
+    weekend: true,
+    ...(sprint ? { format: 'sprint' as const } : {}),
+  };
+}
+
+/** One race at once, from the standard grid, outside any weekend; the player drives. A sprint stays one. */
+export function quickRace(c: WeekendChoice): WeekendChoice {
+  return {
+    ...settingsOf(c),
+    session: 'race',
+    grid: null,
+    demo: false,
+    ...(c.sprint === true ? { sprint: true } : {}),
+  };
+}
+
+/**
+ * The weekend of a championship round, at the race the season needs next: the round's practice, or (the
+ * sprint already run) the qualifying for its Grand Prix. Field and distance are the season's.
+ */
+export function seasonWeekend(c: WeekendChoice, season: Season, next: SeasonEvent): WeekendChoice {
+  const spec = season.rounds[next.round];
+  const base: WeekendChoice = {
+    ...settingsOf(c),
+    cars: season.cars,
+    dist: season.dist,
+    round: next.round,
+  };
+  const start = weekendStart(base, spec?.sprint === true);
+  if (spec?.sprint === true && next.kind === 'gp') return { ...start, session: 'quali' };
+  return start;
+}
+
+/**
+ * Where a finished session leads: practice to qualifying (Sprint Qualifying on a sprint weekend), qualifying
+ * to the race (from its grid, the seats given or the stored one), the sprint to the Grand Prix qualifying,
+ * the Grand Prix back to the menu (to the standings in a season). A single session goes to the menu too,
+ * unless it is practice or qualifying, which still offer the next step.
  */
 export function nextSession(c: WeekendChoice, grid?: readonly number[]): WeekendChoice {
   switch (c.session) {
     case 'practice':
-      return { ...c, session: 'quali' };
+      return { ...c, session: 'quali', ...(c.format === 'sprint' ? { sprint: true } : {}) };
     case 'quali':
       return { ...c, session: 'race', grid: grid ? [...grid] : 'quali' };
     default:
-      return menuChoice(c);
+      if (c.sprint === true && c.weekend === true) {
+        const { sprint: _s, ...rest } = c;
+        void _s;
+        return { ...rest, session: 'quali', grid: null };
+      }
+      return c.round !== undefined ? seasonMenu(c) : menuChoice(c);
   }
 }
 
 /** The main menu, keeping the race settings and dropping the weekend. */
 export function menuChoice(c: WeekendChoice): WeekendChoice {
-  const { weekend: _weekend, ...rest } = c;
-  void _weekend;
-  return { ...rest, session: 'menu', grid: null };
+  return { ...settingsOf(c), session: 'menu', grid: null };
+}
+
+/** The main menu with the championship standings up. */
+export function seasonMenu(c: WeekendChoice): WeekendChoice {
+  return { ...menuChoice(c), panel: 'season' };
 }
 
 /** What the race results offer. */
-export type RaceEndTarget = 'menu' | 'restart' | 'weekend';
+export type RaceEndTarget = 'menu' | 'restart' | 'weekend' | 'next' | 'season' | 'replay';
 
 export interface RaceEndAction {
   readonly label: string;
   readonly target: RaceEndTarget;
 }
 
-/** The buttons under the race results: a weekend ends at the menu or starts again; a single race may rerun. */
-export function raceEndActions(c: WeekendChoice): readonly RaceEndAction[] {
+/**
+ * The buttons under the race results: a sprint of a weekend leads on to qualifying; a championship Grand
+ * Prix to the standings; a weekend ends at the menu or starts again; a single race may rerun. `replay`: the
+ * race was saved as a replay, so it can be watched.
+ */
+export function raceEndActions(c: WeekendChoice, replay = false): readonly RaceEndAction[] {
+  const watch: readonly RaceEndAction[] = replay ? [{ label: 'TƏKRAR', target: 'replay' }] : [];
+  if (c.sprint === true && c.weekend === true)
+    return [
+      { label: 'KVALİFİKASİYA ▸', target: 'next' },
+      ...watch,
+      c.round !== undefined
+        ? { label: 'ÇEMPİONAT', target: 'season' }
+        : { label: 'MENYU', target: 'menu' },
+    ];
+  if (c.round !== undefined)
+    return [
+      { label: 'ÇEMPİONAT ▸', target: 'season' },
+      ...watch,
+      { label: 'MENYU', target: 'menu' },
+    ];
   if (c.weekend === true)
     return [
       { label: 'MENYU ▸', target: 'menu' },
+      ...watch,
       { label: 'YENİ HƏFTƏSONU', target: 'weekend' },
     ];
-  return [
-    { label: 'MENYU ▸', target: 'menu' },
-    { label: 'YENİDƏN', target: 'restart' },
-  ];
+  return [{ label: 'MENYU ▸', target: 'menu' }, ...watch, { label: 'YENİDƏN', target: 'restart' }];
 }
 
-/** The choice a race-end button starts, or null for a restart of this page. */
+/** The choice a race-end button starts, or null for one that is not a session (restart, replay). */
 export function raceEndChoice(c: WeekendChoice, target: RaceEndTarget): WeekendChoice | null {
   if (target === 'menu') return menuChoice(c);
-  if (target === 'weekend') return weekendStart(c);
+  if (target === 'weekend') return weekendStart(settingsOf(c), c.format === 'sprint');
+  if (target === 'next') return nextSession(c);
+  if (target === 'season') return seasonMenu(c);
   return null;
 }

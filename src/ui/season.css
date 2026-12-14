@@ -1,0 +1,163 @@
+/*
+ * Championship standings: the shell's card (shell.css) with a calendar strip, two tabs and a broadcast table
+ * (team colour stripe, surname in bold, points in a white box).
+ */
+.pg-card.sn-card {
+  width: 46em;
+}
+.sn-body {
+  padding: 0 0 0.3em;
+}
+.sn-empty {
+  padding: 1.4em 1.4em 1.2em;
+  font-size: 0.8em;
+  font-weight: 400;
+  line-height: 1.45;
+  color: #d8d8de;
+}
+
+/* the calendar */
+.sn-rounds {
+  display: flex;
+  align-items: stretch;
+  gap: 0.3em;
+  padding: 0.6em 1em;
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+.sn-round {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 0.35em;
+  padding: 0.3em 0.55em;
+  background: var(--panel-2);
+  border-radius: 0.2em;
+  font-size: 0.66em;
+  letter-spacing: 0.1em;
+  color: var(--dim);
+}
+.sn-round b {
+  font-weight: 900;
+  color: #fff;
+}
+.sn-round i {
+  font-style: normal;
+  font-weight: 900;
+  padding: 0 0.3em;
+  border-radius: 0.15em;
+  background: #ffd21f;
+  color: #000;
+}
+.sn-round.done {
+  background: #fff;
+  color: #50505a;
+}
+.sn-round.done b {
+  color: #000;
+}
+.sn-round.next {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.sn-count {
+  margin-left: auto;
+  align-self: center;
+  font-size: 0.66em;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: var(--dim);
+}
+
+/* drivers / teams */
+.sn-tabs {
+  display: flex;
+  gap: 0;
+  padding: 0.5em 1em 0;
+}
+.sn-tabs button {
+  flex: 0 0 auto;
+  font-size: 0.7em;
+  padding: 0.45em 1.2em;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--dim);
+}
+.sn-tabs button.on {
+  color: #fff;
+  border-bottom-color: var(--accent);
+}
+
+.sn-rows {
+  padding: 0.3em 0 0;
+}
+.sn-row {
+  display: grid;
+  grid-template-columns: 1.7em 0.22em 1fr 9em 3.8em 3.8em 3em;
+  column-gap: 0.55em;
+  align-items: center;
+  height: 1.62em;
+  padding: 0 1em 0 0.7em;
+  font-size: 0.8em;
+  white-space: nowrap;
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+.sn-row.me {
+  background: rgba(255, 255, 255, 0.07);
+}
+.sn-labels {
+  height: 1.5em;
+  background: var(--panel-2);
+}
+.sn-labels span {
+  font-size: 0.72em;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--dim);
+}
+.sn-labels span:nth-child(n + 5) {
+  text-align: right;
+}
+.sn-row .pos {
+  text-align: right;
+  font-weight: 700;
+}
+.sn-row .bar {
+  height: 1.1em;
+}
+.sn-row .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 400;
+}
+.sn-row .name b {
+  font-weight: 800;
+}
+.sn-row .team {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.74em;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+}
+.sn-row .num {
+  text-align: right;
+  color: #d8d8de;
+}
+.sn-row .pts {
+  justify-self: end;
+  min-width: 2.4em;
+  padding: 0.05em 0.3em;
+  text-align: center;
+  font-weight: 800;
+  background: #fff;
+  color: #000;
+  border-radius: 0.12em;
+}
+.sn-rows.teams .sn-row {
+  height: 2em;
+}
+.pg-foot button.warn {
+  background: #6a1016;
+  border-color: var(--accent);
+}

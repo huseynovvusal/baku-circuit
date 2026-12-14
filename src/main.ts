@@ -4,6 +4,7 @@ import { runFxPreview } from '@/scenes/fxPreview';
 import { runGallery } from '@/scenes/gallery';
 import { runGame } from '@/scenes/gameScene';
 import { runMapScene } from '@/scenes/mapScene';
+import { runReplay } from '@/scenes/replayScene';
 
 function required<T>(value: T | null, what: string): T {
   if (value === null) throw new Error(`Missing ${what}`);
@@ -37,6 +38,9 @@ switch (scene) {
     break;
   case 'map':
     runMapScene(canvas, hud, ready);
+    break;
+  case 'replay':
+    void runReplay(canvas, document.body, ready);
     break;
   default:
     runGame(canvas, document.body, ready);

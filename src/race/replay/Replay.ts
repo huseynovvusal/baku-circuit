@@ -61,7 +61,8 @@ export function unpackReplay(bytes: Uint8Array): Replay {
   const magic = new TextDecoder().decode(r.raw(REPLAY_MAGIC.length));
   if (magic !== REPLAY_MAGIC) throw new Error('Not a replay file');
   const version = r.byte();
-  if (version !== REPLAY_VERSION) throw new Error(`Replay version ${String(version)} not supported`);
+  if (version !== REPLAY_VERSION)
+    throw new Error(`Replay version ${String(version)} not supported`);
   const header = parseHeader(JSON.parse(r.string()) as unknown);
   return { header, frames: bytes.slice(r.offset) };
 }
@@ -79,7 +80,9 @@ function parseHeader(data: unknown): ReplayHeader {
   const options = h.options;
   if (typeof options !== 'object' || options === null || Array.isArray(options))
     throw new Error('Bad replay header: options');
-  const laps = Array.isArray(h.laps) ? h.laps.filter((t): t is number => typeof t === 'number') : [];
+  const laps = Array.isArray(h.laps)
+    ? h.laps.filter((t): t is number => typeof t === 'number')
+    : [];
   const scale = count('scale');
   if (scale !== INPUT_SCALE) throw new Error('Replay input grid not supported');
   return {

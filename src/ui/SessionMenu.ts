@@ -1,4 +1,4 @@
-import { lapsForShare } from '@/race/raceDistance';
+import { lapsForShare, SPRINT_LAPS } from '@/race/raceDistance';
 import { SESSION_MINUTES, type QualiFormat } from '@/race/Session';
 import { MENU_DISTANCES, type SessionChoice, type WeekendChoice } from '@/scenes/weekend';
 import './session.css';
@@ -66,6 +66,19 @@ export class SessionMenu {
         () => this.choice.session,
         (session) => ({ session }),
       ),
+      this.group<boolean>(
+        'FORMAT',
+        [
+          { label: 'QRAN PRİ', value: false },
+          {
+            label: `SPRİNT · SQ1-SQ3 · ${String(SPRINT_LAPS)} DÖVRƏ`,
+            value: true,
+          },
+        ],
+        () => this.choice.sprint === true,
+        (sprint) => ({ sprint }),
+        () => this.choice.session !== 'practice',
+      ),
       this.group<QualiFormat>(
         'KVALİFİKASİYA',
         [
@@ -74,7 +87,7 @@ export class SessionMenu {
         ],
         () => this.choice.quali,
         (quali) => ({ quali }),
-        () => this.choice.session === 'quali',
+        () => this.choice.session === 'quali' && this.choice.sprint !== true,
       ),
       this.group<number>(
         'YARIŞ MƏSAFƏSİ · DÖVRƏ',
@@ -84,7 +97,7 @@ export class SessionMenu {
         })),
         () => this.choice.dist,
         (dist) => ({ dist }),
-        () => this.choice.session !== 'practice',
+        () => this.choice.session !== 'practice' && this.choice.sprint !== true,
       ),
       this.group<'standard' | 'quali'>(
         'START SIRASI',

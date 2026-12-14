@@ -48,6 +48,7 @@ import type { WorldFile } from '@/world/types';
 import type { InputTap } from '@/race/replay/ReplayTap';
 import type { GameRules } from './GameRules';
 import { PitStops } from './PitStops';
+import { PitCrewLayer } from '@/render/PitCrewLayer';
 import { PitButtons } from '@/drivers/PitButtons';
 import type { PitEvent } from '@/race/PitControl';
 import { fixedStops } from '@/race/PitTypes';
@@ -304,7 +305,16 @@ export class Game {
       (i) => this.sim.cars[i]?.tyres,
     );
     this.compoundRule = new CompoundRule(rule);
-    this.pits = this.pitLane ? this.pitStops(this.pitLane, profile) : null;
+    // in a session the session rules drive the cars between garage and track themselves
+    this.pits = this.pitLane && !options.rules ? this.pitStops(this.pitLane, profile) : null;
+    if (this.pitLane) {
+      const pits = this.pits;
+      this.scene.add(
+        new PitCrewLayer(this.pitLane, this.sim.cars, (id) =>
+          pits ? pits.control.holdLeft(id, this.sim.tick) : 0,
+        ),
+      );
+    }
     this.hud = new Hud(
       overlay,
       options.demo ? 'demo' : 'ox düymələri və ya WASD · boşluq: əyləc',
@@ -323,14 +333,14 @@ export class Game {
   }
 
   /**
-   * Pit stops: the computer cars (and the demo car) get a pit wall around their driver; in a race it follows
-   * the tyre strategy (or `boxLaps`), in a session the session rules bring the cars in and out instead.
+   * Pit stops in a race: the computer cars (and the demo car) get a pit wall around their driver that follows
+   * the tyre strategy (or `boxLaps`).
    */
   private pitStops(lane: PitLane, profile: SpeedProfile): PitStops {
     const o = this.options;
     const race = this.race;
     const human = o.demo ? null : this.player.id;
-    const strategy = o.boxLaps ? fixedStops(o.boxLaps) : o.rules ? null : this.strategy;
+    const strategy = o.boxLaps ? fixedStops(o.boxLaps) : this.strategy;
     const pits = new PitStops({
       lane,
       track: this.track,

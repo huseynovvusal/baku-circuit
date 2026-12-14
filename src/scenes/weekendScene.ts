@@ -3,7 +3,8 @@ import type { Game, GameOptions } from '@/game/Game';
 import { SessionRules, type SkipTarget } from '@/game/SessionRules';
 import { LIVERIES } from '@/models/car/liveries';
 import { DRIVERS, driverFor, type DriverInfo } from '@/race/drivers';
-import { raceLaps } from '@/race/raceDistance';
+import { SPRINT_POINTS } from '@/race/classification';
+import { raceLaps, SPRINT_LAPS } from '@/race/raceDistance';
 import { parseGrid } from '@/race/Session';
 import { FORMULA_SPEC } from '@/sim/CarSpec';
 import { SIM_DT } from '@/sim/Simulation';
@@ -11,7 +12,7 @@ import { teamColour } from '@/ui/format';
 import { SessionHud, type SessionTag } from '@/ui/SessionHud';
 import type { Track } from '@/world/track';
 import type { PitLaneInfo } from '@/world/types';
-import { menuChoice } from './flow';
+import { menuChoice, nextSession } from './flow';
 import { choiceQuery, GRID_STORE_KEY, readChoice, type WeekendChoice } from './weekend';
 
 /** What the weekend adds to the plain game. */
@@ -57,7 +58,12 @@ export function weekendSetup(
           at === 0 && num('lights') !== 0
             ? (num('seed') ?? (frozen ? 1 : Date.now() % 100000))
             : null,
-        laps: raceLaps(num('laps'), choice.dist),
+        // the sprint: 17 laps (laps= still wins), sprint points
+        laps:
+          choice.sprint === true && num('laps') === null
+            ? SPRINT_LAPS
+            : raceLaps(num('laps'), choice.dist),
+        ...(choice.sprint === true ? { points: SPRINT_POINTS } : {}),
         opponents: choice.cars - 1,
         ...(grid ? { grid } : {}),
       },
@@ -67,7 +73,8 @@ export function weekendSetup(
   if (!pit) return plain;
   const rules = new SessionRules({
     kind: choice.session === 'practice' ? 'practice' : 'qualifying',
-    format: choice.quali,
+    // a sprint weekend's qualifying for the sprint is Sprint Qualifying, SQ1 to SQ3
+    format: choice.sprint === true ? 'sprint' : choice.quali,
     track,
     pit,
     profile: new SpeedProfile(track, FORMULA_SPEC),
@@ -84,10 +91,15 @@ export function weekendSetup(
       const root = document.getElementById('race-hud') ?? document.body;
       const hud = new SessionHud(root, rules, sessionTags(game), game.entries[0]?.car.id ?? 0, {
         race: (order) => {
-          go({ ...choice, session: 'race', grid: [...order] });
+          // from qualifying the way on (Sprint Qualifying leads to the sprint); a lone practice offers the race too
+          go(
+            choice.session === 'quali'
+              ? nextSession(choice, order)
+              : { ...choice, session: 'race', grid: [...order] },
+          );
         },
         qualifying: () => {
-          go({ ...choice, session: 'quali' });
+          go(nextSession(choice));
         },
         menu: () => {
           go(menuChoice(choice));

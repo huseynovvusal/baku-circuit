@@ -134,8 +134,9 @@ export function nextEvent(season: Season): SeasonEvent | null {
 
 /** Rounds with their Grand Prix run. */
 export function roundsDone(season: Season): number {
-  return season.rounds.filter((_, i) => season.results.some((r) => r.round === i && r.kind === 'gp'))
-    .length;
+  return season.rounds.filter((_, i) =>
+    season.results.some((r) => r.round === i && r.kind === 'gp'),
+  ).length;
 }
 
 /** A race result as the championship keeps it; points from the table of the kind, not from the row. */
@@ -212,7 +213,9 @@ export function driverStandings(
       add(t, row, result.kind);
     }
   const rows = [...by.entries()].map(([seat, t]) => ({ seat, ...t, places: dense(t.places) }));
-  rows.sort((a, b) => b.points - a.points || compareCountback(a.places, b.places) || a.seat - b.seat);
+  rows.sort(
+    (a, b) => b.points - a.points || compareCountback(a.places, b.places) || a.seat - b.seat,
+  );
   return rows.map((r, i) => ({
     position: i + 1,
     seat: r.seat,

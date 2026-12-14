@@ -29,8 +29,18 @@ const INTO_BOX_END = 6;
 /** After a stop it pulls back out over this stretch, starting this far past the box, metres. */
 const OUT_OF_BOX = 15;
 const OUT_OF_BOX_START = 2;
+/** Leaving the lane the car stays this far in from the track's left edge, metres (the exit blend line). */
+const EXIT_EDGE = 1.7;
 /** Gap kept to a car ahead in the same lane, metres between centres. */
 const FOLLOW_GAP = 9;
+/** Plus this many seconds of the car's own speed, and the braking planned to keep it, m/s^2. */
+const FOLLOW_HEADWAY = 0.25;
+const FOLLOW_DECEL = 12;
+/**
+ * Cars this far to either side count as ahead in the same lane, metres between centres: more than a car's
+ * width, so a car the lane is about to merge with is followed too; less than fast lane to box line.
+ */
+const FOLLOW_SIDE = 3.2;
 /** Below this speed with nothing to do the pedals are left alone (the brake at a standstill is reverse). */
 const STILL = 0.4;
 
@@ -65,7 +75,9 @@ export class PitDriver {
       box = Math.max(box, smooth((s - (run.stopAt - INTO_BOX_END - INTO_BOX)) / INTO_BOX));
     if (run.leftFrom !== null)
       box = Math.max(box, 1 - smooth((s - (run.leftFrom + OUT_OF_BOX_START)) / OUT_OF_BOX));
-    return base + (BOX_LINE - base) * box;
+    const line = base + (BOX_LINE - base) * box;
+    // past the last speed line the lane runs back onto the track: the car keeps to its left edge
+    return s > lane.limitTo ? Math.min(line, lane.edgeLateralAt(s, EXIT_EDGE)) : line;
   }
 
   /** The speed the car may have at s, m/s. */
@@ -130,9 +142,11 @@ export class PitDriver {
       const along = dx * ca + dy * sa;
       if (along <= 0 || along > 50) continue;
       const side = -dx * sa + dy * ca;
-      if (Math.abs(side) > 2.3) continue;
-      const room = Math.max(0, along - FOLLOW_GAP);
-      limit = Math.min(limit, other.speed + Math.sqrt(2 * 6 * room));
+      if (Math.abs(side) > FOLLOW_SIDE) continue;
+      // room to the car ahead beyond the gap and a short time headway: braking as hard as it may, the car
+      // behind still stops short of it
+      const room = Math.max(0, along - FOLLOW_GAP - FOLLOW_HEADWAY * car.speed);
+      limit = Math.min(limit, Math.sqrt(other.speed * other.speed + 2 * FOLLOW_DECEL * room));
     }
     return limit;
   }

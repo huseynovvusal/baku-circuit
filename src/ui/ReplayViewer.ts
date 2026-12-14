@@ -1,0 +1,280 @@
+import type { RaceControl } from '@/race/RaceControl';
+import type { ReplayPlayer } from '@/race/replay/ReplayTap';
+import type { Car } from '@/sim/Car';
+import type { CardTag } from './BroadcastCards';
+import { formatSplit } from './format';
+import './replay.css';
+
+/** What the viewer drives on the game: its pause, speed, camera choice and what it reads back. */
+export interface ViewerGame {
+  paused: boolean;
+  timeScale: number;
+  follow: number | null;
+  freeCam: { readonly x: number; readonly y: number; readonly angle: number } | null;
+  readonly followed: Car;
+  readonly race: RaceControl;
+  readonly sim: { readonly tick: number; readonly time: number; readonly cars: readonly Car[] };
+}
+
+/** Speeds the viewer offers. */
+export const REPLAY_SPEEDS: readonly number[] = [0.5, 1, 2, 4];
+/** Free camera: pan speed (metres per real second) and turn rate (radians per second). */
+const PAN_SPEED = 90;
+const TURN_RATE = 1.4;
+
+export interface ViewerActions {
+  /** a jump backwards: reload the page at this tick (the inputs are a stream that runs forwards only) */
+  readonly reloadAt: (tick: number, follow: number | null, speed: number) => void;
+  readonly exportFile: () => void;
+  readonly importFile: (file: File) => void;
+  /** the camera picked up another car */
+  readonly introduce: (carId: number) => void;
+}
+
+/**
+ * The replay controls at the bottom centre: play and pause, 0.5x to 4x, jump to a lap, the car the camera
+ * follows (by race position), a free camera, the end-state check, export and import. Keys: Space, 1-4,
+ * left / right (lap), up / down (car), C (free camera; then W A S D pan, Q E turn).
+ */
+export class ReplayViewer {
+  readonly root = document.createElement('div');
+  private readonly playButton: HTMLButtonElement;
+  private readonly speedButtons: HTMLButtonElement[] = [];
+  private readonly lapText = document.createElement('span');
+  private readonly carText = document.createElement('span');
+  private readonly camButton: HTMLButtonElement;
+  private readonly clock = document.createElement('span');
+  private readonly status = document.createElement('span');
+  private readonly bar = document.createElement('i');
+  private playing = true;
+  private speed = 1;
+  private readonly held = new Set<string>();
+  private lastFrame = 0;
+  private shown = '';
+
+  constructor(
+    parent: HTMLElement,
+    private readonly game: ViewerGame,
+    private readonly player: ReplayPlayer,
+    private readonly tags: ReadonlyMap<number, CardTag>,
+    private readonly actions: ViewerActions,
+    initial: { readonly speed?: number; readonly follow?: number | null } = {},
+  ) {
+    this.root.className = 'rp-bar';
+    const badge = el('b', 'rp-badge', 'TƏKRAR');
+    this.playButton = button('❚❚', () => {
+      this.setPlaying(!this.playing);
+    });
+    this.playButton.className = 'rp-play';
+    const speeds = el('span', 'rp-group');
+    for (const s of REPLAY_SPEEDS) {
+      const b = button(`${String(s)}x`, () => {
+        this.setSpeed(s);
+      });
+      this.speedButtons.push(b);
+      speeds.append(b);
+    }
+    const laps = el('span', 'rp-group');
+    laps.append(
+      button('◀', () => {
+        this.jumpLap(-1);
+      }),
+      this.lapText,
+      button('▶', () => {
+        this.jumpLap(1);
+      }),
+    );
+    this.lapText.className = 'rp-val';
+    const cars = el('span', 'rp-group');
+    cars.append(
+      button('▲', () => {
+        this.switchCar(-1);
+      }),
+      this.carText,
+      button('▼', () => {
+        this.switchCar(1);
+      }),
+    );
+    this.carText.className = 'rp-val car';
+    this.camButton = button('SƏRBƏST KAMERA', () => {
+      this.toggleFree();
+    });
+    this.camButton.className = 'rp-cam';
+    this.clock.className = 'rp-clock';
+    this.status.className = 'rp-status';
+    const file = el('span', 'rp-group');
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.pgpr,application/octet-stream';
+    input.hidden = true;
+    input.addEventListener('change', () => {
+      const f = input.files?.[0];
+      if (f) actions.importFile(f);
+    });
+    file.append(
+      button('FAYL ⇩', () => {
+        actions.exportFile();
+      }),
+      button('FAYL ⇧', () => {
+        input.click();
+      }),
+      input,
+    );
+    const progress = el('div', 'rp-progress');
+    progress.append(this.bar);
+    const row = el('div', 'rp-row');
+    row.append(badge, this.playButton, speeds, laps, cars, this.camButton, this.clock, file);
+    this.root.append(progress, row, this.status);
+    parent.append(this.root);
+    if (initial.follow !== undefined && initial.follow !== null) game.follow = initial.follow;
+    this.setSpeed(initial.speed ?? 1);
+    window.addEventListener('keydown', (e) => {
+      this.onKey(e, true);
+    });
+    window.addEventListener('keyup', (e) => {
+      this.onKey(e, false);
+    });
+  }
+
+  /** Once a frame: the free camera, the end of the replay and what the bar shows. */
+  update(now: number): void {
+    const dt = this.lastFrame === 0 ? 0 : Math.min(0.1, (now - this.lastFrame) / 1000);
+    this.lastFrame = now;
+    const g = this.game;
+    const p = this.player;
+    p.check(g.sim.cars, g.sim.tick);
+    if (p.ended && this.playing) this.setPlaying(false);
+    // the replay's own pause holds even when the pause menu was opened and closed over it
+    if (!this.playing && !g.paused) g.paused = true;
+    this.moveFree(dt);
+    const lead = g.race.leaderLap;
+    const tag = this.tags.get(g.followed.id);
+    const pos = g.race.standingOf(g.followed.id)?.position;
+    const time = Math.max(0, g.race.raceTime(g.sim.tick));
+    const status = p.seeking
+      ? 'SARINIR…'
+      : p.verified === true
+        ? `YOXLAMA ✓ EYNİ · ${p.endHash ?? ''}`
+        : p.verified === false
+          ? `YOXLAMA ✗ FƏRQLİ · ${p.endHash ?? ''} ≠ ${p.replay.header.hash ?? '?'}`
+          : p.replay.header.truncated
+            ? 'QISALDILIB: ÖLÇÜ HƏDDİ'
+            : '';
+    const key = `${String(lead)}|${tag?.code ?? ''}|${String(pos)}|${formatSplit(time)}|${status}|${String(this.playing)}|${String(g.freeCam !== null)}`;
+    const share = (g.sim.tick - p.startTick) / Math.max(1, p.endTick - p.startTick);
+    this.bar.style.width = `${(Math.min(1, Math.max(0, share)) * 100).toFixed(2)}%`;
+    if (key === this.shown) return;
+    this.shown = key;
+    this.lapText.textContent = `DÖVRƏ ${String(lead)} / ${String(g.race.laps)}`;
+    this.carText.textContent = `${pos === undefined ? '' : `P${String(pos)} `}${tag?.code ?? ''}`;
+    this.clock.textContent = formatSplit(time).slice(0, -2);
+    this.status.textContent = status;
+    this.status.className = `rp-status${p.verified === false ? ' bad' : p.verified ? ' good' : ''}`;
+    this.playButton.textContent = this.playing ? '❚❚' : '▶';
+    this.camButton.classList.toggle('on', g.freeCam !== null);
+  }
+
+  private setPlaying(on: boolean): void {
+    if (on && this.player.ended) return;
+    this.playing = on;
+    this.game.paused = !on;
+    this.shown = '';
+  }
+
+  private setSpeed(s: number): void {
+    this.speed = s;
+    this.game.timeScale = s;
+    REPLAY_SPEEDS.forEach((v, i) => this.speedButtons[i]?.classList.toggle('on', v === s));
+  }
+
+  /** The leader's previous or next lap; backwards reloads the page at that tick. */
+  private jumpLap(dir: number): void {
+    const p = this.player;
+    const lap = Math.max(1, Math.min(this.game.race.laps, this.game.race.leaderLap + dir));
+    const target = p.lapStart(lap);
+    if (target >= p.tick) {
+      p.seekTo(target);
+      if (!this.playing) this.setPlaying(true);
+    } else this.actions.reloadAt(target, this.game.follow, this.speed);
+  }
+
+  /** The car ahead (-1) or behind (+1) the followed one in the running order. */
+  private switchCar(dir: number): void {
+    const order = this.game.race.standings();
+    const i = order.findIndex((s) => s.carId === this.game.followed.id);
+    const next = order[(i + dir + order.length) % order.length];
+    if (!next) return;
+    this.game.follow = next.carId;
+    this.game.freeCam = null;
+    this.actions.introduce(next.carId);
+    this.shown = '';
+  }
+
+  private toggleFree(): void {
+    const g = this.game;
+    if (g.freeCam) g.freeCam = null;
+    else {
+      const c = g.followed;
+      g.freeCam = { x: c.x, y: c.y, angle: c.heading };
+    }
+    this.shown = '';
+  }
+
+  /** W A S D pan along the screen, Q E turn it. */
+  private moveFree(dt: number): void {
+    const cam = this.game.freeCam;
+    if (!cam || dt <= 0) return;
+    const k = (code: string): number => (this.held.has(code) ? 1 : 0);
+    const fwd = k('KeyW') - k('KeyS');
+    const side = k('KeyD') - k('KeyA');
+    const turn = k('KeyE') - k('KeyQ');
+    if (fwd === 0 && side === 0 && turn === 0) return;
+    const a = cam.angle + turn * TURN_RATE * dt;
+    const step = PAN_SPEED * dt;
+    // up the screen is the angle; right of it is a quarter turn clockwise (y points south)
+    this.game.freeCam = {
+      x: cam.x + (Math.cos(a) * fwd - Math.sin(a) * side) * step,
+      y: cam.y + (Math.sin(a) * fwd + Math.cos(a) * side) * step,
+      angle: a,
+    };
+  }
+
+  private onKey(e: KeyboardEvent, down: boolean): void {
+    // the pause menu and the other panels read their own keys
+    if (document.documentElement.dataset.overlay !== 'none') return;
+    if (!down) {
+      this.held.delete(e.code);
+      return;
+    }
+    this.held.add(e.code);
+    if (e.repeat) return;
+    const speed = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
+    if (e.code === 'Space') this.setPlaying(!this.playing);
+    else if (speed >= 0) this.setSpeed(REPLAY_SPEEDS[speed] ?? 1);
+    else if (e.code === 'ArrowLeft') this.jumpLap(-1);
+    else if (e.code === 'ArrowRight') this.jumpLap(1);
+    else if (e.code === 'ArrowUp') this.switchCar(-1);
+    else if (e.code === 'ArrowDown') this.switchCar(1);
+    else if (e.code === 'KeyC') this.toggleFree();
+    else return;
+    e.preventDefault();
+  }
+}
+
+function el(tag: string, className = '', text = ''): HTMLElement {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text) e.textContent = text;
+  return e;
+}
+
+function button(text: string, act: () => void): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = text;
+  b.addEventListener('click', () => {
+    b.blur();
+    act();
+  });
+  return b;
+}

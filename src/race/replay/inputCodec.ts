@@ -101,7 +101,8 @@ export class InputEncoder {
       });
       w.varint(mask);
       values.forEach((q, k) => {
-        if ((mask & (1 << k)) !== 0 && this.keys[k]?.kind === 'number') w.zigzag(q - (last[k] ?? 0));
+        if ((mask & (1 << k)) !== 0 && this.keys[k]?.kind === 'number')
+          w.zigzag(q - (last[k] ?? 0));
       });
       this.last[i] = values;
       result.push(build(this.keys, values));

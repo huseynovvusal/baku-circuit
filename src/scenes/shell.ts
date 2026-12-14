@@ -1,12 +1,16 @@
 import type { GameSound } from '@/audio/GameSound';
 import { browserPads, firstPad, held, PAD } from '@/drivers/GamepadDriver';
 import type { Game } from '@/game/Game';
-import { lapsForShare } from '@/race/raceDistance';
+import { nextEvent, seasonRows, type RaceKind } from '@/race/Championship';
+import { lapsForShare, SPRINT_LAPS } from '@/race/raceDistance';
+import { ChampionshipPanel } from '@/ui/ChampionshipPanel';
 import { ControlsHelp } from '@/ui/ControlsHelp';
 import type { ShellScreen } from '@/ui/MenuList';
 import { mainMenu, pauseMenu } from '@/ui/menuScreens';
 import { SessionMenu } from '@/ui/SessionMenu';
 import { SettingsPanel } from '@/ui/SettingsPanel';
+import { replayNote } from '@/ui/replayStore';
+import { demoSeason, SeasonStore } from '@/ui/seasonStore';
 import { browserStorage, SettingsStore, zoomLevels, type Settings } from '@/ui/settings';
 import { TitleScreen, type TitleInfo } from '@/ui/TitleScreen';
 import {
@@ -14,6 +18,7 @@ import {
   quickRace,
   raceEndActions,
   raceEndChoice,
+  seasonWeekend,
   UiFlow,
   weekendStart,
   type EntryScreen,
@@ -35,6 +40,12 @@ export interface ShellOptions {
   readonly human: boolean;
   /** practice or qualifying: the session graphics have their own end panel */
   readonly timed: boolean;
+  /** a replay is playing: no race-end buttons, nothing goes to the championship */
+  readonly replay?: boolean;
+  /** open the replay of this race (once it is kept); left out when the race is not recorded */
+  readonly watchReplay?: () => Promise<boolean>;
+  /** the standings show a made-up season (`season=demo`, screenshots); nothing is stored */
+  readonly demoSeason?: boolean;
 }
 
 /** Pad buttons the menus read, and the key each one stands for. */
@@ -54,6 +65,8 @@ const PAD_KEYS: readonly (readonly [number, string])[] = [
 export class Shell {
   private readonly flow: UiFlow;
   private readonly store = new SettingsStore(browserStorage());
+  private readonly seasons = new SeasonStore(browserStorage());
+  private resultStored = false;
   private readonly choice: WeekendChoice;
   private screen: ShellScreen | null = null;
   private sessions: SessionMenu | null = null;
@@ -76,15 +89,32 @@ export class Shell {
       this.onKey(e);
     });
     this.render();
+    // session=menu&panel=season|sessions: the menu page opens with that panel up
+    const panel = o.choice?.panel;
+    if (panel && o.entry === 'menu') this.flow.open(panel);
     if (!o.frozen) this.pollPad();
   }
 
   /** The game's per-frame callback with the race-end check added. */
   wrap(onFrame: () => void): () => void {
     return () => {
-      if (!this.raceEndShown && !this.o.timed && this.o.game.race.results) this.showRaceEnd();
+      const results = this.o.game.race.results;
+      if (results && !this.o.timed && !this.o.replay) {
+        if (!this.resultStored) this.storeResult();
+        if (!this.raceEndShown) this.showRaceEnd();
+      }
       onFrame();
     };
+  }
+
+  /** A championship race's final classification goes to the season (once; a reload adds nothing). */
+  private storeResult(): void {
+    this.resultStored = true;
+    const c = this.o.choice;
+    const results = this.o.game.race.results;
+    if (!c || c.round === undefined || c.session !== 'race' || !results) return;
+    const kind: RaceKind = c.sprint === true ? 'sprint' : 'gp';
+    this.seasons.record(c.round, kind, seasonRows(results, kind));
   }
 
   private apply(s: Settings): void {
@@ -118,6 +148,11 @@ export class Shell {
     this.screen = null;
     this.sessions?.remove();
     this.sessions = null;
+    if (top === 'season') {
+      this.screen = this.seasonPanel();
+      document.body.append(this.screen.root);
+      return;
+    }
     if (top === 'sessions') {
       const menu = new SessionMenu(document.body, this.choice, {
         qualiGrid: storedGrid() !== null,
@@ -135,7 +170,32 @@ export class Shell {
     if (this.screen) document.body.append(this.screen.root);
   }
 
-  private build(top: Exclude<Overlay, 'sessions'>): ShellScreen {
+  /** The standings: the stored season (or a made-up one for screenshots), next race, new season. */
+  private seasonPanel(): ShellScreen {
+    const c = this.choice;
+    const demo = this.o.demoSeason === true;
+    const season = demo ? demoSeason(c.cars, c.dist) : this.seasons.season;
+    return new ChampionshipPanel(
+      season,
+      {
+        next: (event) => {
+          if (season) go(seasonWeekend(c, season, event));
+        },
+        restart: () => {
+          this.seasons.start(c.cars, c.dist);
+          // build the panel again for the new season
+          this.shownFor = null;
+          this.render();
+        },
+        back: () => {
+          this.flow.back();
+        },
+      },
+      demo ? 'DEMO MÖVSÜM · SAXLANMIR' : '',
+    );
+  }
+
+  private build(top: Exclude<Overlay, 'sessions' | 'season'>): ShellScreen {
     const flow = this.flow;
     switch (top) {
       case 'title':
@@ -144,6 +204,7 @@ export class Shell {
         });
       case 'menu': {
         const c = this.choice;
+        const replay = replayNote();
         return mainMenu(
           {
             weekend: () => {
@@ -152,9 +213,19 @@ export class Shell {
             quickRace: () => {
               go(quickRace(c));
             },
+            season: () => {
+              flow.open('season');
+            },
             sessions: () => {
               flow.open('sessions');
             },
+            ...(replay
+              ? {
+                  replay: () => {
+                    location.search = '?scene=replay';
+                  },
+                }
+              : {}),
             settings: () => {
               flow.open('settings');
             },
@@ -162,7 +233,15 @@ export class Shell {
               flow.open('controls');
             },
           },
-          `${String(c.dist)}% · ${String(lapsForShare(c.dist))} DÖVRƏ · ${String(c.cars)} MAŞIN · STANDART START`,
+          {
+            quickRace: `${String(c.dist)}% · ${String(lapsForShare(c.dist))} DÖVRƏ · ${String(c.cars)} MAŞIN · STANDART START`,
+            season: seasonLine(this.seasons),
+            ...(replay
+              ? {
+                  replay: `SON YARIŞ · ${String(replay.cars)} MAŞIN · ${String(replay.laps)} DÖVRƏ · ${(replay.bytes / 1048576).toFixed(1)} MB`,
+                }
+              : {}),
+          },
         );
       }
       case 'pause':
@@ -184,7 +263,7 @@ export class Shell {
               go(menuChoice(this.choice));
             },
           },
-          sessionName(this.o.choice),
+          this.o.replay ? 'TƏKRAR' : sessionName(this.o.choice),
         );
       case 'settings':
         return new SettingsPanel(this.store, () => {
@@ -208,11 +287,18 @@ export class Shell {
     this.raceEndShown = true;
     const foot = document.createElement('div');
     foot.className = 'ss-actions pg-race-end';
-    for (const a of raceEndActions(this.choice)) {
+    const watch = this.o.watchReplay;
+    for (const a of raceEndActions(this.choice, watch !== undefined)) {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = a.label;
       b.addEventListener('click', () => {
+        if (a.target === 'replay') {
+          void watch?.().then((ok) => {
+            if (!ok) b.textContent = 'TƏKRAR SAXLANMADI';
+          });
+          return;
+        }
         const next = raceEndChoice(this.choice, a.target);
         if (next) go(next);
         else location.reload();
@@ -258,7 +344,28 @@ export class Shell {
 /** The pause menu's head: what is being driven. */
 function sessionName(c: WeekendChoice | null): string {
   if (!c) return 'SƏRBƏST SÜRÜŞ';
+  const sprint = c.sprint === true;
   const name =
-    c.session === 'practice' ? 'MƏŞQ' : c.session === 'quali' ? 'KVALİFİKASİYA' : 'YARIŞ';
-  return c.weekend === true ? `HƏFTƏSONU · ${name}` : name;
+    c.session === 'practice'
+      ? 'MƏŞQ'
+      : c.session === 'quali'
+        ? sprint
+          ? 'SPRİNT KVALİFİKASİYASI'
+          : 'KVALİFİKASİYA'
+        : sprint
+          ? `SPRİNT · ${String(SPRINT_LAPS)} DÖVRƏ`
+          : 'YARIŞ';
+  const where =
+    c.round !== undefined ? `RAUND ${String(c.round + 1)}` : c.weekend === true ? 'HƏFTƏSONU' : '';
+  return where ? `${where} · ${name}` : name;
+}
+
+/** The main menu's line under ÇEMPİONAT: where the season stands. */
+function seasonLine(store: SeasonStore): string {
+  const s = store.season;
+  if (!s) return 'YENİ MÖVSÜM · 6 RAUND, 2 SPRİNT';
+  const next = nextEvent(s);
+  if (!next) return 'MÖVSÜM BİTDİ · CƏDVƏL';
+  const kind = next.kind === 'sprint' ? 'SPRİNT' : 'QRAN PRİ';
+  return `RAUND ${String(next.round + 1)} / ${String(s.rounds.length)} · NÖVBƏTİ: ${kind}`;
 }

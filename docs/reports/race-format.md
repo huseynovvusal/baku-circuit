@@ -466,7 +466,7 @@ Source: `assets/tracks/baku/track.json` (`pit`, 183 points, 727 m, from OSM way 
 | 140-225 | 5700-5780 | 6 | **Entry strip**: lane on the left edge of the asphalt, beside the left barrier |
 | 225-260 | 5780-5815 | 6 -> 13 | Swing behind the pit wall |
 | 260 | 5814 | 13 | Pit wall nose, **speed line (limit starts)** |
-| 296-512 | 5850-104 | 13 | 10 team boxes, 24 m apart (box centres), garages behind |
+| 352-568 | 5907-160 | 13 | 10 team boxes, 24 m apart (box centres), garages behind (first plan 296-512: the bays at 316-340 stand on an OSM building) |
 | 407 | 0 | 13 | Start/finish line crosses the pit lane (laps count there too) |
 | 631 | 244 | 13.7 | **Speed line (limit ends)**, end of the pit wall, just past T1 on its inside |
 | 631-660 | 244-270 | 13 -> 6.7 | Swing back towards the track after T1 |
@@ -481,8 +481,8 @@ track's left edge, separated only by paint: that matches the real entry (dashed 
 **Lane width.** No published number found. From the data: pit wall at 7.6 m (track barrier), garage fronts at
 19 m (OSM pit building), so 10 m between them; game lane = 10 m (centre +-5 m) in the walled part, asphalt 9 m.
 Fast lane on the track side (lane centre -1 m to +4.5 m, cars run at +1.8 m), working lane on the garage side
-(-4.5 m to -1 m, boxes at -2.75 m). Entry and exit strips: 3 m (lane centre +-1.5 m), the track barrier is
-their outer wall. All three widths are estimates.
+(-4.5 m to -1 m, boxes at -2.75 m). Entry and exit strips: 2.4 m (lane centre +-1.2 m; at 3 m the strip edge
+cut a third gap into the barrier), the track barrier is their outer wall. All three widths are estimates.
 
 **Walls (collision).** The track's left barrier stays everywhere except where the lane crosses it (the two
 swings, about lap 5790-5812 and 255-320): those points are dropped, leaving two mouths. The lane gets its own
@@ -501,6 +501,30 @@ side, full-width speed lines at s 260 and s 631 with "80" after the first, fast/
 
 **Timing.** Limit zone 371 m: 16.7 s at 22.2 m/s against ~4.5 s at race speed; with braking, the 2.4 s stop and
 the box manoeuvre the loss should land near the real 19.3 s. Limit zone and lane length are not scaled.
+
+### Built (phase 3A, 2026-12-14)
+
+| Part | Where | What |
+|---|---|---|
+| Lane geometry | `src/world/PitLane.ts` | lane s, lateral, boxes, speed lines, half width (strip/full), `edgeLateralAt` for the exit line |
+| Walls | `src/world/TrackWalls.ts` | left barrier split where the lane crosses it (gaps lap 5790-5810 and 252-316), lane walls (`laneWallPieces`) |
+| Paint, garages | `src/world/ground/pitPaint.ts`, `src/world/dressing/pit.ts`, `src/models/paddock.ts` | entry/exit lines, speed lines, "80", boxes with numbers; team garages (roof front in team colour) |
+| Input | `src/sim/types.ts` | `CarInput` grew once: `limiter?`, `pit?`, `overtake?` (booleans, absent = false) |
+| Limiter | `src/sim/PitLimiter.ts`, `Simulation` | throttle cut towards 80 km/h when `limiter` is on; `CarPhysics` unchanged |
+| Rules | `src/race/PitControl.ts`, `src/race/PitTypes.ts` | lane phases, speeding (+5 s via RaceControl), 2.4 s stop, time penalties served first, drive-through, stop-go (10 s, no work), black flag after 3 laps, double-stack, safe release |
+| Drivers | `src/ai/PitDriver.ts`, `src/ai/PittingDriver.ts` | lane driving to the exact box spot, follow gap, exit along the left edge (lane end and 50 m after) |
+| Game | `src/game/PitStops.ts`, `src/drivers/PitButtons.ts`, `Game.ts` | P box request, L limiter, auto-limiter, braking assist and auto-park for the player; tyres fitted at the stop |
+| Sessions | `src/game/SessionRules.ts`, `SessionControl.placeOnLap` | no more jump: cars drive in to the box and are wheeled into the garage (bay behind the box), and are pushed onto the box and driven out when released; a car leaving before the line does not start a lap there |
+| Crew | `src/render/PitCrewLayer.ts` | six people per team in team colours, walk to the box as the car arrives, stand at wheels and jacks, step back at the end |
+
+Probe (`tools/ai/pits.test.ts`, 10 cars, 3 laps, every car stops once): 10 stops of 2.4 s, lane time
+28.3-33.0 s, top speed between the lines 79.2 km/h, 0 wall hits in or out of the lane, 0 track contacts, 4
+contacts of 3.7-6.0 m/s between cars in the lane (two cars of the rolling start entering 0.1 s apart, one at the
+exit merge).
+
+Open: the lane time (28-33 s from line to line of the lane) is longer than the real loss of 19.3 s (the lane is
+727 m of OSM centre line, not scaled); crossing the exit line is not penalised; cars entering nose to tail can
+touch; no HUD text for the limiter, the box call or the stop countdown yet.
 
 ## Phase 3B: tyres (built 2026-12-14)
 

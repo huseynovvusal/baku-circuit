@@ -25,17 +25,19 @@ export const MAX_RECORD_BYTES = 48 * 1024 * 1024;
 
 export interface RecorderSetup {
   readonly track: string;
-  /** the game options as plain JSON */
-  readonly options: { readonly [key: string]: Json };
-  readonly cars: number;
-  readonly raceLaps: number;
+  /** the game options as plain JSON (or given later with `describe`, once the game is built) */
+  readonly options?: { readonly [key: string]: Json };
+  readonly raceLaps?: number;
   readonly maxBytes?: number;
 }
 
 /** Records every car's input of every tick, quantised, and feeds the quantised inputs to the simulation. */
 export class ReplayRecorder implements InputTap {
   readonly replaying = false;
-  private readonly encoder: InputEncoder;
+  /** made at the first step, for as many cars as there are */
+  private encoder: InputEncoder | null = null;
+  private options: { readonly [key: string]: Json };
+  private raceLaps: number;
   private startTick: number | null = null;
   private readonly laps: number[] = [];
   private truncated = false;
@@ -43,16 +45,23 @@ export class ReplayRecorder implements InputTap {
   private lastCars: readonly Car[] = [];
 
   constructor(private readonly setup: RecorderSetup) {
-    this.encoder = new InputEncoder(setup.cars);
+    this.options = setup.options ?? {};
+    this.raceLaps = setup.raceLaps ?? 0;
+  }
+
+  /** The race the replay starts: game options as plain JSON and the race distance. */
+  describe(options: { readonly [key: string]: Json }, raceLaps: number): void {
+    this.options = options;
+    this.raceLaps = raceLaps;
   }
 
   /** Ticks recorded so far. */
   get ticks(): number {
-    return this.encoder.ticks;
+    return this.encoder?.ticks ?? 0;
   }
 
   get bytes(): number {
-    return this.encoder.size;
+    return this.encoder?.size ?? 0;
   }
 
   get stopped(): boolean {
@@ -63,21 +72,21 @@ export class ReplayRecorder implements InputTap {
     this.lastCars = cars;
     if (this.truncated) return;
     this.startTick ??= tick;
-    if (tick !== this.startTick + this.encoder.ticks) return;
-    if (this.encoder.size > (this.setup.maxBytes ?? MAX_RECORD_BYTES)) {
+    const encoder = (this.encoder ??= new InputEncoder(cars.length));
+    if (tick !== this.startTick + encoder.ticks) return;
+    if (encoder.size > (this.setup.maxBytes ?? MAX_RECORD_BYTES)) {
       // the replay ends here: its check is the state before this step
       this.truncated = true;
       this.hash = stateHash(cars);
       return;
     }
-    const canonical = this.encoder.encode(inputs);
+    const canonical = encoder.encode(inputs);
     canonical.forEach((input, i) => (inputs[i] = input));
   }
 
   observe(events: readonly RaceEvent[], tick: number): void {
     if (this.truncated) return;
-    for (const e of events)
-      if (e.type === 'lap' && e.lap > this.laps.length) this.laps.push(tick);
+    for (const e of events) if (e.type === 'lap' && e.lap > this.laps.length) this.laps.push(tick);
   }
 
   /**
@@ -85,23 +94,22 @@ export class ReplayRecorder implements InputTap {
    * state after the last recorded step.
    */
   finish(created: string, cars: readonly Car[] = this.lastCars): Replay {
-    const s = this.setup;
     return {
       header: {
         v: REPLAY_VERSION,
-        track: s.track,
-        options: s.options,
-        cars: s.cars,
+        track: this.setup.track,
+        options: this.options,
+        cars: this.encoder?.cars ?? cars.length,
         startTick: this.startTick ?? 0,
-        ticks: this.encoder.ticks,
+        ticks: this.ticks,
         scale: INPUT_SCALE,
         hash: this.hash ?? stateHash(cars),
         laps: [...this.laps],
-        raceLaps: s.raceLaps,
+        raceLaps: this.raceLaps,
         truncated: this.truncated,
         created,
       },
-      frames: this.encoder.bytes(),
+      frames: this.encoder?.bytes() ?? new Uint8Array(0),
     };
   }
 }

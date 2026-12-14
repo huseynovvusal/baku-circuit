@@ -1,0 +1,103 @@
+/*
+ * Replay controls (ReplayViewer.ts): a black bar at the bottom centre in the shell's look, a thin progress
+ * line on top, the end-state check under it. Below the shell's menus (z 60).
+ */
+.rp-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 1.2em;
+  transform: translateX(-50%);
+  z-index: 40;
+  font-family: 'Saira', 'Arial Narrow', Arial, sans-serif;
+  font-weight: 700;
+  font-size: clamp(10px, 1.45vh, 16px);
+  letter-spacing: 0.08em;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+html.pg-menus .rp-bar {
+  visibility: hidden;
+}
+.rp-progress {
+  height: 0.22em;
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 0.3em 0.3em 0 0;
+  overflow: hidden;
+}
+.rp-progress i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: #d81e28;
+}
+.rp-row {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  padding: 0.45em 0.7em;
+  background: rgba(10, 10, 15, 0.92);
+  border-radius: 0 0 0.3em 0.3em;
+  box-shadow: 0 0.4em 1.4em rgba(0, 0, 0, 0.5);
+  white-space: nowrap;
+}
+.rp-bar button {
+  font: inherit;
+  color: #fff;
+  background: #1c1c24;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 0.2em;
+  padding: 0.3em 0.6em;
+  cursor: pointer;
+}
+.rp-bar button:hover {
+  border-color: #fff;
+}
+.rp-bar button.on {
+  background: #fff;
+  color: #000;
+  border-color: #fff;
+}
+.rp-badge {
+  padding: 0.3em 0.6em;
+  background: #d81e28;
+  border-radius: 0.2em;
+  letter-spacing: 0.16em;
+}
+.rp-play {
+  min-width: 2.4em;
+}
+.rp-group {
+  display: flex;
+  align-items: center;
+  gap: 0.25em;
+}
+.rp-val {
+  min-width: 7.2em;
+  text-align: center;
+  font-size: 0.9em;
+}
+.rp-val.car {
+  min-width: 4.6em;
+}
+.rp-clock {
+  min-width: 4.2em;
+  text-align: right;
+  color: #d8d8de;
+}
+.rp-status {
+  display: block;
+  margin-top: 0.35em;
+  text-align: center;
+  font-size: 0.72em;
+  letter-spacing: 0.12em;
+  color: #9c9ca8;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+.rp-status.good {
+  color: #12d26b;
+}
+.rp-status.bad {
+  color: #ff2b2b;
+}
