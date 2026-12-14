@@ -8,6 +8,7 @@ import { mulberry32 } from '@/core/rng';
 import { ShakeJitter } from '@/fx/ShakeJitter';
 import { crispLevels } from '@/render/camera/Director';
 import type { Driver } from '@/drivers/Driver';
+import { GamepadDriver, KeysAndPad } from '@/drivers/GamepadDriver';
 import { KeyboardDriver } from '@/drivers/KeyboardDriver';
 import {
   CAR_HEIGHT_VOX,
@@ -158,6 +159,10 @@ export class Game {
   private frames = 0;
   private effects: GameEffects | null = null;
   private last = 0;
+  /** the UI's pause: no simulation steps, the last frame stays on screen */
+  paused = false;
+  /** the UI's camera preference: which of the director's crisp zoom levels it may use */
+  zoomFilter: (levels: number[]) => number[] = (levels) => levels;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -263,7 +268,7 @@ export class Game {
   /** The player's driver: the keyboard, or the autopilot in demo mode. */
   private playerDriver(profile: SpeedProfile, limits: TrackLimits): Driver {
     const o = this.options;
-    if (!o.demo) return new KeyboardDriver(window);
+    if (!o.demo) return new KeysAndPad(new KeyboardDriver(window), new GamepadDriver());
     return o.wide
       ? new WideDriver(this.track, profile, limits.zones, FORMULA_SPEC)
       : new RaceDriver(this.track, profile, this.sim.cars, { pace: 1, line: 0 }, SIM_DT);
@@ -305,7 +310,7 @@ export class Game {
   start(onFrame: () => void): void {
     // the director must know the screen's levels before the first step (frozen pictures run many at once)
     this.view.resize(innerWidth, innerHeight, window.devicePixelRatio || 1);
-    this.cam.director.setLevels(crispLevels(this.view.k, this.view.farZoom));
+    this.cam.director.setLevels(this.zoomFilter(crispLevels(this.view.k, this.view.farZoom)));
     this.cam.follow(this.player, this.track, 0, true);
     if (this.options.freezeAt !== null) {
       const frames = Math.round(this.options.freezeAt * 60);
@@ -321,7 +326,9 @@ export class Game {
     const frame = (now: number): void => {
       const elapsed = this.last === 0 ? 0 : Math.min(0.1, (now - this.last) / 1000);
       this.last = now;
-      if (ff > 1 && this.race.forming && !this.race.holding(this.sim.tick))
+      if (this.paused) {
+        // nothing moves; the frame is drawn again for the overlays and resizes
+      } else if (ff > 1 && this.race.forming && !this.race.holding(this.sim.tick))
         this.advance(Math.min(FAST_STEPS, Math.round((elapsed * ff) / SIM_DT)), elapsed, 1);
       else this.advance(this.loop.advance(elapsed), elapsed, this.loop.alpha);
       const t0 = performance.now();
@@ -434,7 +441,7 @@ export class Game {
     v.resize(innerWidth, innerHeight, dpr, director.reach);
     // the director zooms only between crisp levels (a game pixel stays whole device pixels); a view pulled
     // back needs a bigger canvas, so the view is sized for the smallest zoom of the current move
-    director.setLevels(crispLevels(v.k, v.farZoom));
+    director.setLevels(this.zoomFilter(crispLevels(v.k, v.farZoom)));
     v.resize(innerWidth, innerHeight, dpr, director.reach);
     this.jitter.roll(this.cam.shakeLevel);
     this.cam.update(v.anchorX, v.anchorY, this.jitter.x, this.jitter.y, v.reach);

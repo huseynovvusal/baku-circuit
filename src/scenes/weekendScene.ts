@@ -9,16 +9,10 @@ import { FORMULA_SPEC } from '@/sim/CarSpec';
 import { SIM_DT } from '@/sim/Simulation';
 import { teamColour } from '@/ui/format';
 import { SessionHud, type SessionTag } from '@/ui/SessionHud';
-import { SessionMenu } from '@/ui/SessionMenu';
 import type { Track } from '@/world/track';
 import type { PitLaneInfo } from '@/world/types';
-import {
-  choiceQuery,
-  DEFAULT_CHOICE,
-  GRID_STORE_KEY,
-  readChoice,
-  type WeekendChoice,
-} from './weekend';
+import { menuChoice } from './flow';
+import { choiceQuery, GRID_STORE_KEY, readChoice, type WeekendChoice } from './weekend';
 
 /** What the weekend adds to the plain game. */
 export interface WeekendSetup {
@@ -30,8 +24,9 @@ export interface WeekendSetup {
 
 /**
  * Sessions from the URL: `session=menu|practice|quali|race`, `quali=short|ko`, `dist=`, `cars=`, `demo=1`,
- * `grid=quali|<seats>` (race grid), `skip=end|all|<seconds>` (fast-forward a timed session at once). Without
- * `session=` the game is the plain one; Esc opens the menu everywhere.
+ * `grid=quali|<seats>` (race grid), `skip=end|all|<seconds>` (fast-forward a timed session at once), `wk=1`
+ * (part of a weekend). Without `session=` the game is the plain one. The menus, the pause and the way on
+ * after a race are the shell's (shell.ts).
  */
 export function weekendSetup(
   q: URLSearchParams,
@@ -47,20 +42,11 @@ export function weekendSetup(
   const frozen = num('t') !== null;
   const plain: WeekendSetup = {
     options: {},
-    attach: (_game, onFrame) => {
-      menuOnEscape(choice ?? DEFAULT_CHOICE);
-      return onFrame;
-    },
+    attach: (_game, onFrame) => onFrame,
   };
   if (!choice) return plain;
-  if (choice.session === 'menu')
-    return {
-      options: { demo: true },
-      attach: (_game, onFrame) => {
-        new SessionMenu(document.body, choice, { qualiGrid: storedGrid() !== null, start: go });
-        return onFrame;
-      },
-    };
+  // the main menu (shell.ts) over the autopilot racing behind it
+  if (choice.session === 'menu') return { options: { demo: true }, attach: plain.attach };
   if (choice.session === 'race') {
     const grid = choice.grid === 'quali' ? storedGrid() : choice.grid;
     const at = num('at') ?? 0;
@@ -104,12 +90,12 @@ export function weekendSetup(
           go({ ...choice, session: 'quali' });
         },
         menu: () => {
-          go({ ...choice, session: 'menu' });
+          go(menuChoice(choice));
         },
+        weekend: choice.weekend === true,
       });
       const skip = skipTarget(q.get('skip'));
       if (skip) rules.startSkip(skip);
-      menuOnEscape(choice);
       let stored = false;
       return () => {
         hud.update();
@@ -133,31 +119,13 @@ function skipTarget(text: string | null): SkipTarget | null {
   return Number.isFinite(seconds) && seconds > 0 ? { ticks: Math.round(seconds / SIM_DT) } : null;
 }
 
-function go(choice: WeekendChoice): void {
+/** Start a session: its page, through the URL. */
+export function go(choice: WeekendChoice): void {
   location.search = choiceQuery(choice);
 }
 
-/** Esc opens the session menu over the game; Esc again closes it. */
-function menuOnEscape(choice: WeekendChoice): void {
-  let menu: SessionMenu | null = null;
-  window.addEventListener('keydown', (e) => {
-    if (e.code !== 'Escape' || e.repeat || menu) return;
-    e.preventDefault();
-    // the menu's own Esc handler sees this same key press: open it on the next turn
-    setTimeout(() => {
-      menu = new SessionMenu(document.body, choice, {
-        qualiGrid: storedGrid() !== null,
-        start: go,
-        close: () => {
-          menu?.remove();
-          menu = null;
-        },
-      });
-    }, 0);
-  });
-}
-
-function storedGrid(): number[] | null {
+/** The order of the last qualifying, kept for the race page; null without one. */
+export function storedGrid(): number[] | null {
   try {
     return parseGrid(sessionStorage.getItem(GRID_STORE_KEY));
   } catch {

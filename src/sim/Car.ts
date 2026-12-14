@@ -1,4 +1,5 @@
 import type { CarSpec } from './CarSpec';
+import { TyreState } from './Tyres';
 
 /**
  * The full state of one car. Plain numbers only, so it can be copied, sent over a network or rewound.
@@ -34,6 +35,8 @@ export class Car {
   trackOffset = 0;
   /** wake of a car ahead this car sits in, 0..1 (see Slipstream.ts); lowers its drag */
   tow = 0;
+  /** compound, wear and temperature of the set on the car (see Tyres.ts); grip 1 while tyres are off */
+  readonly tyres = new TyreState();
 
   constructor(
     readonly id: number,

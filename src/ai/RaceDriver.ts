@@ -61,6 +61,9 @@ const NARROW_LIMIT = 2.3;
 /** Air a follower keeps to the car in front: metres plus seconds of travel. */
 const FOLLOW_AIR = 1.2;
 const FOLLOW_TIME = 0.1;
+/** The tyre grip factor slows planned speeds fully below GRIP_FADE_TOP - GRIP_FADE_SPAN and not above it, m/s. */
+const GRIP_FADE_TOP = 90;
+const GRIP_FADE_SPAN = 20;
 /** Sampling of the plan up the road, metres. */
 const PLAN_STEP = 4;
 const MAX_HORIZON = 260;
@@ -80,6 +83,9 @@ export class RaceDriver implements Driver {
   /** most throttle the driver uses: a slower one gathers speed more slowly out of the corners */
   private readonly power: number;
   private brakes: BrakeModel | null = null;
+  /** tyre grip the brake model was made for, and the corner speed factor it gives (sqrt of the grip) */
+  private brakesGrip = 0;
+  private gripPace = 1;
   private pass: { id: number; side: -1 | 1 } | null = null;
   /** the car this one gave up passing and drops in behind */
   private yieldTo: number | null = null;
@@ -117,7 +123,13 @@ export class RaceDriver implements Driver {
 
   control(car: Car): CarInput {
     this.odometer(car);
-    this.brakes ??= brakeModel(car.spec, BRAKE_SHARE);
+    // the driver feels the tyres: worn, cold or overheated rubber means earlier braking and slower corners
+    const grip = car.tyres.grip;
+    if (!this.brakes || Math.abs(grip - this.brakesGrip) > 0.002) {
+      this.brakes = brakeModel(car.spec, BRAKE_SHARE * grip);
+      this.brakesGrip = grip;
+      this.gripPace = Math.sqrt(grip);
+    }
     const brakes = this.brakes;
     const v = car.speed;
     const d = car.lapDistance;
@@ -243,8 +255,10 @@ export class RaceDriver implements Driver {
     const i = Math.round(this.track.wrap(at) / this.track.step) % this.track.points.length;
     const outside = curve > 0 ? this.barriers.left[i] : this.barriers.right[i];
     const care = outside && Math.abs(curve) > 0.005 ? BACK_TO_BACK_PACE : 1;
-    const corner =
-      this.pace * narrow * care * this.profile.at(at) * Math.sqrt(clamp(1 - k, 0.5, 1));
+    // less grip slows the bends, not the flat-out stretches: the tyre factor fades out towards top speed
+    const plan = this.profile.at(at);
+    const tyre = 1 - (1 - this.gripPace) * clamp((GRIP_FADE_TOP - plan) / GRIP_FADE_SPAN, 0, 1);
+    const corner = this.pace * tyre * narrow * care * plan * Math.sqrt(clamp(1 - k, 0.5, 1));
     return Math.min(corner, this.topSpeed);
   }
 

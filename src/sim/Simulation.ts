@@ -4,6 +4,7 @@ import { CarCollider } from './CarCollider';
 import { CarPhysics } from './CarPhysics';
 import type { CarSpec } from './CarSpec';
 import { updateSlipstream } from './Slipstream';
+import { stepCarTyres, TYRES_OFF, type TyreSettings } from './Tyres';
 import { NO_INPUT, type CarInput, type SimEvent } from './types';
 import type { WallCollider } from './WallCollider';
 
@@ -25,6 +26,8 @@ export class Simulation {
   constructor(
     readonly track: Track,
     private readonly walls: WallCollider,
+    /** tyre wear and temperature; off: every car has grip 1 all race */
+    public tyres: TyreSettings = TYRES_OFF,
   ) {}
 
   get time(): number {
@@ -46,12 +49,16 @@ export class Simulation {
     const events: SimEvent[] = [];
     // the wake each car sits in, from where every car is before anyone moves
     updateSlipstream(this.cars);
-    for (const car of this.cars) this.physics.step(car, inputs[car.id] ?? NO_INPUT, 1, SIM_DT);
+    const tyres = this.tyres;
+    // the tyres' grip from the end of the last tick is the surface grip of this one
+    for (const car of this.cars)
+      this.physics.step(car, inputs[car.id] ?? NO_INPUT, tyres.enabled ? car.tyres.grip : 1, SIM_DT);
     this.contacts.resolve(this.cars, events);
     for (const car of this.cars) {
       // walls last: whatever the cars did to each other, nobody ends a tick inside a barrier
       this.walls.resolve(car, events);
       this.updateTrackPosition(car, false);
+      if (tyres.enabled) stepCarTyres(car, tyres, SIM_DT);
     }
     this.tick++;
     return events;

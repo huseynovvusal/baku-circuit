@@ -1,6 +1,7 @@
 import type { Car } from '@/sim/Car';
 import type { CarInput, SimEvent } from '@/sim/types';
 import type { FrameCapture } from './capture';
+import { MASTER_VOLUME } from './Mixer';
 import { RaceAudio } from './RaceAudio';
 import type { SoundscapeMap } from './soundscape';
 import type { StartCue } from './StartSounds';
@@ -16,6 +17,14 @@ export interface GameSoundOptions {
   readonly soundscape: Generator<void, SoundscapeMap>;
   /** the player's engine revs on the grid by itself (demo, recordings) */
   readonly autoRev?: boolean;
+}
+
+/** Levels the player sets (UI settings), each 0..1 on top of the mixer's own balance. */
+export interface SoundLevels {
+  readonly master: number;
+  /** the player's engine and the other cars */
+  readonly engine: number;
+  readonly ambience: number;
 }
 
 /** Work done per idle slice while the soundscape map and noise are built, milliseconds. */
@@ -41,6 +50,11 @@ export class GameSound {
   private bank: SoundBank | null = null;
   private readonly bankSteps = buildingBank(RECORD_RATE, 6);
   private muted = false;
+  /** the game is paused: the audio clock stands still until it resumes */
+  private paused = false;
+  private levels: SoundLevels = { master: 1, engine: 1, ambience: 1 };
+  /** the mixer's own bus levels, taken when the graph is made */
+  private bases: { engine: number; cars: number; ambience: number } | null = null;
   /** the latest start cue, replayed (silently) when the sound starts after it */
   private lastCue: StartCue | null = null;
   private ms = 0;
@@ -69,7 +83,7 @@ export class GameSound {
       const ctx = this.ctx;
       if (!ctx) return;
       if (target.document.hidden) void ctx.suspend();
-      else void ctx.resume();
+      else if (!this.paused) void ctx.resume();
     });
   }
 
@@ -102,6 +116,22 @@ export class GameSound {
     if (time !== null) this.audio?.cue(c, time);
   }
 
+  /** The player's sound levels (settings); applied at once and kept for a graph made later. */
+  setLevels(levels: SoundLevels): void {
+    this.levels = { ...levels };
+    this.applyLevels();
+  }
+
+  /** Pause: the audio clock is suspended (no engine drone over a pause menu); resume picks it up again. */
+  setPaused(paused: boolean): void {
+    if (this.capture || paused === this.paused) return;
+    this.paused = paused;
+    const ctx = this.ctx;
+    if (!ctx) return;
+    if (paused) void ctx.suspend();
+    else if (!this.target.document.hidden) void ctx.resume();
+  }
+
   /** Recording mode: render the sound of the recording so far as a base64 WAV (stereo, 48 kHz). */
   async recording(): Promise<string> {
     const offline = this.offline;
@@ -121,13 +151,14 @@ export class GameSound {
 
   private toggleMute(): void {
     this.muted = !this.muted;
-    if (this.ctx && this.audio) this.audio.setMuted(this.muted, this.ctx.currentTime);
+    this.applyLevels();
   }
 
   /** The user's gesture: let the sound play. */
   private start(): void {
     const ctx = this.ctx ?? this.createLive();
-    if (ctx.state === 'suspended' && !this.target.document.hidden) void ctx.resume();
+    if (ctx.state === 'suspended' && !this.target.document.hidden && !this.paused)
+      void ctx.resume();
   }
 
   /**
@@ -140,8 +171,29 @@ export class GameSound {
     const ctx = new AudioContext({ latencyHint: 'interactive' });
     this.ctx = ctx;
     this.audio = this.makeAudio(ctx, 0);
-    this.audio.setMuted(this.muted, ctx.currentTime);
+    const mix = this.audio.mix;
+    this.bases = {
+      engine: mix.engine.gain.value,
+      cars: mix.cars.gain.value,
+      ambience: mix.ambience.gain.value,
+    };
+    this.applyLevels();
+    if (this.paused) void ctx.suspend();
     return ctx;
+  }
+
+  /** Mute and the player's levels onto the live graph (fades in from 0 the first time). */
+  private applyLevels(): void {
+    const ctx = this.ctx;
+    const audio = this.audio;
+    const bases = this.bases;
+    if (!ctx || !audio || !bases) return;
+    const t = ctx.currentTime;
+    const l = this.levels;
+    audio.mix.setMuted(this.muted, t, MASTER_VOLUME * l.master);
+    audio.mix.engine.gain.setTargetAtTime(bases.engine * l.engine, t, 0.05);
+    audio.mix.cars.gain.setTargetAtTime(bases.cars * l.engine, t, 0.05);
+    audio.mix.ambience.gain.setTargetAtTime(bases.ambience * l.ambience, t, 0.05);
   }
 
   private startRecording(seconds: number): void {

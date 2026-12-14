@@ -16,6 +16,8 @@ export interface WeekendChoice {
   readonly demo: boolean;
   /** race grid: the last qualifying ('quali'), seats pole first, or null for the standard order */
   readonly grid: 'quali' | readonly number[] | null;
+  /** part of a weekend (practice, then qualifying, then the race): `wk=1`; left out for a single session */
+  readonly weekend?: boolean;
 }
 
 export const DEFAULT_CHOICE: WeekendChoice = {
@@ -57,6 +59,7 @@ export function readChoice(q: URLSearchParams): WeekendChoice | null {
     cars: Math.max(1, Math.min(20, Math.round(num('cars') ?? DEFAULT_CHOICE.cars))),
     demo: q.get('demo') === '1',
     grid: gridText === 'quali' ? 'quali' : parseGrid(gridText),
+    ...(q.get('wk') === '1' ? { weekend: true } : {}),
   };
 }
 
@@ -70,6 +73,7 @@ export function choiceQuery(c: WeekendChoice): string {
   if (c.demo) p.set('demo', '1');
   if (c.session === 'race' && c.grid !== null)
     p.set('grid', c.grid === 'quali' ? 'quali' : c.grid.join(','));
+  if (c.weekend === true) p.set('wk', '1');
   // commas stay readable
   return `?${p.toString().replace(/%2C/g, ',')}`;
 }

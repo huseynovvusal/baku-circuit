@@ -1,0 +1,395 @@
+/*
+ * Title, main menu, pause, settings and controls help: the same broadcast look as the race graphics
+ * (near-black glass, white Saira, the flag mark, one red accent). Above the loading screen (z 50).
+ */
+.pg-layer {
+  --panel: rgba(10, 10, 15, 0.92);
+  --panel-2: rgba(28, 28, 36, 0.95);
+  --line: rgba(255, 255, 255, 0.09);
+  --dim: #9c9ca8;
+  --accent: #d81e28;
+  --flag-az: linear-gradient(180deg, #00b5e2 0 33.3%, #ef3340 33.3% 66.6%, #509e2f 66.6%);
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  font-family: 'Saira', 'Arial Narrow', Arial, sans-serif;
+  font-weight: 600;
+  font-size: clamp(12px, 1.8vh, 20px);
+  line-height: 1.15;
+  color: #fff;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+.pg-layer button {
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #fff;
+  background: #000;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 0.25em;
+  padding: 0.5em 1.1em;
+  cursor: pointer;
+}
+.pg-layer button:hover,
+.pg-layer button:focus-visible {
+  border-color: #fff;
+  outline: none;
+}
+.pg-mark {
+  display: inline-block;
+  width: 1.6em;
+  height: 1em;
+  background: var(--flag-az);
+  transform: skewX(-20deg);
+  border-radius: 0.1em;
+  flex: none;
+}
+
+/* menus hide the race graphics behind them: the race is only a backdrop */
+html.pg-menus #race-hud,
+html.pg-menus #credit {
+  visibility: hidden;
+}
+/* HUD off: the results and the session panels stay, the rest goes */
+html.pg-hud-off #race-hud > * {
+  visibility: hidden;
+}
+html.pg-hud-off #race-hud > .result,
+html.pg-hud-off #race-hud > .ss-skip {
+  visibility: visible;
+}
+
+/* ---- title ---- */
+.pg-title {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  background:
+    repeating-linear-gradient(115deg, transparent 0 1.6em, rgba(255, 255, 255, 0.025) 1.6em 1.7em),
+    radial-gradient(ellipse at 70% 45%, #1c1c26, #050507 70%);
+  transition: background 0.6s;
+}
+.pg-title.loaded {
+  background:
+    linear-gradient(90deg, rgba(5, 5, 8, 0.96) 0 38%, rgba(5, 5, 8, 0.55) 70%, rgba(5, 5, 8, 0.25));
+}
+.pg-title .pg-hero {
+  padding-left: 9vw;
+}
+.pg-title .pg-series {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  font-size: 0.9em;
+  font-weight: 800;
+  letter-spacing: 0.24em;
+  color: #d8d8de;
+}
+.pg-title h1 {
+  margin: 0.25em 0 0.15em;
+  font-size: 5.4em;
+  font-weight: 900;
+  font-style: italic;
+  line-height: 0.92;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+.pg-title h1 span {
+  display: block;
+  color: var(--accent);
+}
+.pg-title .pg-venue {
+  display: inline-block;
+  margin-top: 0.6em;
+  padding: 0.35em 0.8em 0.35em 0.7em;
+  background: #fff;
+  color: #000;
+  font-size: 1.05em;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  border-left: 0.35em solid var(--accent);
+}
+.pg-title .pg-facts {
+  margin-top: 0.9em;
+  font-size: 0.72em;
+  letter-spacing: 0.2em;
+  color: var(--dim);
+}
+.pg-title .pg-map {
+  justify-self: center;
+  width: min(36vw, 64vh);
+  filter: drop-shadow(0 0.4em 1.2em rgba(0, 0, 0, 0.6));
+  transition: opacity 0.6s;
+}
+.pg-title.loaded .pg-map {
+  opacity: 0;
+}
+.pg-title .pg-press {
+  position: absolute;
+  left: 9vw;
+  bottom: 14vh;
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  font-size: 0.95em;
+  letter-spacing: 0.2em;
+}
+.pg-title .pg-press button {
+  background: var(--accent);
+  border-color: var(--accent);
+  padding: 0.6em 1.8em;
+  font-size: 1em;
+  animation: pg-pulse 1.6s ease-in-out infinite;
+}
+.pg-title .pg-press small {
+  font-size: 0.65em;
+  color: var(--dim);
+}
+@keyframes pg-pulse {
+  50% {
+    box-shadow: 0 0 0 0.35em rgba(216, 30, 40, 0.25);
+  }
+}
+.pg-title .pg-load {
+  position: absolute;
+  left: 9vw;
+  bottom: 9vh;
+  width: 18em;
+  font-size: 0.6em;
+  letter-spacing: 0.18em;
+  color: var(--dim);
+  text-transform: uppercase;
+}
+.pg-title .pg-load i {
+  display: block;
+  height: 2px;
+  margin-bottom: 0.6em;
+  background: linear-gradient(90deg, #fff var(--p, 0%), rgba(255, 255, 255, 0.14) var(--p, 0%));
+}
+.pg-title.loaded .pg-load {
+  visibility: hidden;
+}
+.pg-credit {
+  position: absolute;
+  right: 1.2em;
+  bottom: 0.9em;
+  font-size: 0.58em;
+  letter-spacing: 0.08em;
+  color: #c9c9d2;
+}
+
+/* ---- cards: main menu, pause, settings, controls ---- */
+.pg-shade {
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at center, rgba(8, 8, 12, 0.4), rgba(8, 8, 12, 0.82));
+}
+.pg-side {
+  display: flex;
+  align-items: center;
+  background: linear-gradient(90deg, rgba(5, 5, 8, 0.92) 0 30em, rgba(5, 5, 8, 0.35) 60%, transparent);
+  padding-left: 6vw;
+}
+.pg-card {
+  width: 28em;
+  border-radius: 0.3em;
+  overflow: hidden;
+  box-shadow: 0 0.5em 2em rgba(0, 0, 0, 0.6);
+}
+.pg-card.wide {
+  width: 40em;
+}
+.pg-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  height: 2.8em;
+  padding: 0 1em;
+  background: #000;
+  font-size: 1.1em;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+}
+.pg-head small {
+  margin-left: auto;
+  font-size: 0.55em;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--dim);
+}
+.pg-body {
+  background: var(--panel);
+  padding: 0.5em 0;
+}
+.pg-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.8em;
+  padding: 0.65em 1em;
+  background: var(--panel-2);
+  font-size: 0.62em;
+  letter-spacing: 0.14em;
+  color: var(--dim);
+}
+.pg-foot button {
+  font-size: 1.45em;
+}
+.pg-foot button.go {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* a list of choices: one is selected (keys, pad or mouse) */
+.pg-list {
+  display: flex;
+  flex-direction: column;
+}
+.pg-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2em;
+  padding: 0.7em 1.2em 0.7em 1.5em;
+  cursor: pointer;
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+.pg-item:last-child {
+  box-shadow: none;
+}
+.pg-item b {
+  font-size: 1.05em;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+.pg-item small {
+  font-size: 0.66em;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--dim);
+}
+.pg-item.on {
+  background: #fff;
+  color: #000;
+}
+.pg-item.on small {
+  color: #50505a;
+}
+.pg-item.on::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0.4em;
+  background: var(--accent);
+}
+
+/* settings */
+.pg-row {
+  display: grid;
+  grid-template-columns: 9em 1fr 3.2em;
+  align-items: center;
+  gap: 0.8em;
+  padding: 0.55em 1.2em;
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+.pg-row.on {
+  background: rgba(255, 255, 255, 0.08);
+}
+.pg-row > span:first-child {
+  font-size: 0.7em;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--dim);
+}
+.pg-row.on > span:first-child {
+  color: #fff;
+}
+.pg-row .val {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85em;
+}
+.pg-row input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.pg-opts {
+  display: flex;
+  gap: 0.4em;
+  grid-column: 2 / 4;
+}
+.pg-opts button {
+  flex: 1 1 0;
+  font-size: 0.75em;
+  padding: 0.5em 0.4em;
+  background: var(--panel-2);
+}
+.pg-opts button.on {
+  background: #fff;
+  color: #000;
+  border-color: #fff;
+}
+.pg-section {
+  padding: 0.8em 1.2em 0.3em;
+  font-size: 0.6em;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  color: var(--accent);
+}
+
+/* controls help */
+.pg-keys {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 1.6em;
+  padding: 0.3em 1.2em 0.8em;
+}
+.pg-keys h3 {
+  margin: 0.6em 0 0.4em;
+  font-size: 0.62em;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  color: var(--accent);
+}
+.pg-key {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.8em;
+  padding: 0.38em 0;
+  box-shadow: inset 0 -1px 0 var(--line);
+  font-size: 0.8em;
+}
+.pg-key span:last-child {
+  display: flex;
+  gap: 0.3em;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.pg-key kbd {
+  min-width: 1.4em;
+  padding: 0.15em 0.45em;
+  border-radius: 0.2em;
+  background: #fff;
+  color: #000;
+  font: inherit;
+  font-size: 0.85em;
+  font-weight: 800;
+  text-align: center;
+  letter-spacing: 0.04em;
+}
+.pg-key kbd.pad {
+  background: #2b2b36;
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+/* the buttons under the race results */
+#race-hud .pg-race-end button:first-child {
+  background: #fff;
+  color: #000;
+}

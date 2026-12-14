@@ -8,6 +8,9 @@ import { startWhenLoaded } from '@/game/Preload';
 import { Scenery } from '@/game/Scenery';
 import { raceLaps } from '@/race/raceDistance';
 import { bakuCorners, bakuPitLane, bakuTrack, bakuWorld } from '@/world/baku';
+import { entryScreen } from './flow';
+import { Shell } from './shell';
+import { readChoice } from './weekend';
 import { weekendSetup } from './weekendScene';
 
 /** Where the Maiden Tower stands, metres. The default drive starts a little before it. */
@@ -20,6 +23,7 @@ const MAIDEN_TOWER = [-491, 317] as const;
  * the frames and takes the sound, see audio/capture.ts and tools/perf/recordAv.mjs), formation=1 (a formation
  * lap before the start lights; puts the grid at at=0), ff=1 or ff=<n> (the formation lap runs 8 or n times
  * faster), wide=1 with demo=1 (the autopilot runs wide at the marked corners: track-limits test).
+ * A bare URL opens the title screen and then the main menu (as `session=menu`), the autopilot racing behind.
  */
 export function runGame(
   canvas: HTMLCanvasElement,
@@ -40,8 +44,11 @@ export function runGame(
   // a formation lap starts from the real grid
   const at = num('at') ?? (formation ? 0 : null);
   const ff = num('ff');
+  // a bare URL is the title, then the main menu: the menu page's race runs behind it
+  const entry = entryScreen(q);
+  const sessionQuery = entry === 'title' ? new URLSearchParams('session=menu') : q;
   // session=menu|practice|quali|race (see weekendScene.ts): its options replace the plain game's
-  const weekend = weekendSetup(q, bakuTrack, bakuPitLane);
+  const weekend = weekendSetup(sessionQuery, bakuTrack, bakuPitLane);
   const game = new Game(canvas, overlay, bakuWorld, bakuTrack, {
     demo: q.get('demo') === '1',
     startAt: at ?? nearTower - 320,
@@ -94,6 +101,17 @@ export function runGame(
         )
       : null;
   if (capture && sound) exposeCapture(window, capture, sound);
+  // title, menus, pause, settings, the way on after a session (UI only)
+  const shell = new Shell({
+    game,
+    sound,
+    entry,
+    choice: entry === 'title' ? null : readChoice(q),
+    title: { points: bakuTrack.points, length: bakuTrack.length, corners: bakuCorners.length },
+    frozen: num('t') !== null,
+    human: !(weekend.options.demo ?? q.get('demo') === '1') && rec === null,
+    timed: weekend.options.rules !== undefined,
+  });
   let lightsTick = -1;
   game.setEffects({
     update: (cars, inputs, events, dt) => {
@@ -118,7 +136,7 @@ export function runGame(
     scenery,
     bakuTrack,
     { frozen: num('t') !== null, warmMetres: num('warm') },
-    weekend.attach(game, onFrame),
+    shell.wrap(weekend.attach(game, onFrame)),
   );
   return game;
 }

@@ -21,6 +21,8 @@ export interface SessionActions {
   readonly race: (grid: readonly number[]) => void;
   readonly qualifying: () => void;
   readonly menu: () => void;
+  /** part of a weekend: the panel leads on to the next session only */
+  readonly weekend?: boolean;
 }
 
 /** Seconds a notice stays up. */
@@ -210,16 +212,24 @@ export class SessionHud {
     const rows = s.standings();
     const grid = s.results ?? rows.map((r) => r.carId);
     const quali = this.rules.kind === 'qualifying';
-    const buttons: [string, () => void][] = quali
+    const buttons: [string, () => void][] = this.actions.weekend
       ? [
-          ['YARIŞA BAŞLA ▸', () => this.actions.race(grid)],
+          [
+            quali ? 'NÖVBƏTİ SESSİYA · YARIŞ ▸' : 'NÖVBƏTİ SESSİYA · KVALİFİKASİYA ▸',
+            quali ? () => this.actions.race(grid) : () => this.actions.qualifying(),
+          ],
           ['MENYU', () => this.actions.menu()],
         ]
-      : [
-          ['KVALİFİKASİYA ▸', () => this.actions.qualifying()],
-          ['YARIŞ ▸', () => this.actions.race(grid)],
-          ['MENYU', () => this.actions.menu()],
-        ];
+      : quali
+        ? [
+            ['YARIŞA BAŞLA ▸', () => this.actions.race(grid)],
+            ['MENYU', () => this.actions.menu()],
+          ]
+        : [
+            ['KVALİFİKASİYA ▸', () => this.actions.qualifying()],
+            ['YARIŞ ▸', () => this.actions.race(grid)],
+            ['MENYU', () => this.actions.menu()],
+          ];
     this.fillPanel(
       quali ? 'KVALİFİKASİYANIN NƏTİCƏSİ' : 'MƏŞQİN NƏTİCƏSİ',
       quali ? 'BAKI · START SIRASI' : 'BAKI · ƏN YAXŞI DÖVRƏLƏR',

@@ -453,3 +453,51 @@ screenshot mode still shows empty sector chips in the lap box (Popups sees only 
   now" key, no pit-lane driving (cars jump between pit entry/exit and garage).
 - AI pace in quali is the race `DriverStyle`; no tyre choice, no track evolution, no 107 % warning.
 - Sector colours and radio v1 (other agent), weekend championship save, sprint format: not done.
+
+## Phase 3A: pit lane geometry (written before the build, 2026-12-14)
+
+Source: `assets/tracks/baku/track.json` (`pit`, 183 points, 727 m, from OSM way 1513267145 via
+`tools/geo/pitlane.py`) measured against the lap. `s` = metres along the pit lane from where it leaves the lap.
+
+| s (m) | Lap metre | Lane centre (m left of track centre) | What is there |
+|---|---|---|---|
+| 0 | 5555 | 0 | Lane starts on the track centre line (OSM way start) |
+| 0-140 | 5555-5700 | 0 -> 6 | Lane drifts to the left side of the 14 m straight |
+| 140-225 | 5700-5780 | 6 | **Entry strip**: lane on the left edge of the asphalt, beside the left barrier |
+| 225-260 | 5780-5815 | 6 -> 13 | Swing behind the pit wall |
+| 260 | 5814 | 13 | Pit wall nose, **speed line (limit starts)** |
+| 296-512 | 5850-104 | 13 | 10 team boxes, 24 m apart (box centres), garages behind |
+| 407 | 0 | 13 | Start/finish line crosses the pit lane (laps count there too) |
+| 631 | 244 | 13.7 | **Speed line (limit ends)**, end of the pit wall, just past T1 on its inside |
+| 631-660 | 244-270 | 13 -> 6.7 | Swing back towards the track after T1 |
+| 660-715 | 270-330 | 6.7 -> 5.6 | **Exit strip** along the left edge after T1 |
+| 727 | 339 | 0.5 | Lane ends on the track |
+
+**Real Baku facts used.** 80 km/h limit (report section 4, [13][14]); entry: a painted line is the track edge,
+cars on track must not cross it; exit: keep left of the line until it ends [15]. The OSM way runs 6 m from the
+street centre before and after the wall, so on this 14 m wide straight the entry and exit strips lie on the
+track's left edge, separated only by paint: that matches the real entry (dashed line, no wall).
+
+**Lane width.** No published number found. From the data: pit wall at 7.6 m (track barrier), garage fronts at
+19 m (OSM pit building), so 10 m between them; game lane = 10 m (centre +-5 m) in the walled part, asphalt 9 m.
+Fast lane on the track side (lane centre -1 m to +4.5 m, cars run at +1.8 m), working lane on the garage side
+(-4.5 m to -1 m, boxes at -2.75 m). Entry and exit strips: 3 m (lane centre +-1.5 m), the track barrier is
+their outer wall. All three widths are estimates.
+
+**Walls (collision).** The track's left barrier stays everywhere except where the lane crosses it (the two
+swings, about lap 5790-5812 and 255-320): those points are dropped, leaving two mouths. The lane gets its own
+walls at +-half width, dropped wherever they would stand on the track (inside the track barrier line). Along the
+wall stretch the pit wall is two back-to-back lines 0.4 m apart (track side 7.6 m, lane side 8.0 m), inside
+`WALL_BACK_REACH` (1.2 m) rules. The garage-side wall is the garage front line. The barrier dressing opens
+where the collision wall opens (no longer at the lap metres of the lane ends).
+
+**Garages and boxes.** 10 teams x 2 cars, one box per team (F1 style; team-mates double-stack: the second car
+waits 8 m behind the box). Team garage = 2 pit-building bays (16 m) centred on the box, painted in team colours;
+plain sponsor bays elsewhere. Box marking: white outline 6.4 x 2.8 m in the working lane, team number.
+
+**Lines painted.** White pit entry line along the lane's track-side edge on the entry strip and the swing (track
+cars must not cross it, cars entering must cross the lane start before it), pit exit line the same on the exit
+side, full-width speed lines at s 260 and s 631 with "80" after the first, fast/working lane divider between them.
+
+**Timing.** Limit zone 371 m: 16.7 s at 22.2 m/s against ~4.5 s at race speed; with braking, the 2.4 s stop and
+the box manoeuvre the loss should land near the real 19.3 s. Limit zone and lane length are not scaled.
