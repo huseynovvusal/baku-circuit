@@ -15,7 +15,7 @@ import { RaceResult } from './RaceResult';
 import { RaceBoard } from './RaceBoard';
 import { SessionInfo, type FlagState } from './SessionInfo';
 import { StartGraphic } from './StartGraphic';
-import { Telemetry } from './Telemetry';
+import { Telemetry, type Plate } from './Telemetry';
 import { TimingTower, type TowerEntry, type TowerStanding } from './TimingTower';
 
 export { gearAt } from './format';
@@ -70,6 +70,7 @@ export class Hud {
     const tags = new Map<number, Tag>();
     const colours = new Map<number, string>();
     const used = new Set<DriverInfo>();
+    let plate: Plate | null = null;
     entries.forEach(({ car, livery }, i) => {
       // two cars in the same paint still get two drivers
       let driver = driverFor(livery.number, i);
@@ -84,6 +85,8 @@ export class Hud {
         team,
       });
       colours.set(car.id, hex(team));
+      if (car.id === playerId)
+        plate = { first: driver.first, last: driver.last, number: livery.number, team };
     });
     this.board = new RaceBoard(track.length);
     this.tower = new TimingTower(root, towerEntries, playerId, this.totalLaps);
@@ -94,7 +97,7 @@ export class Hud {
     this.map = new Minimap(right, track.points, colours);
     this.lights = new StartGraphic(root);
     this.popups = new Popups(root, playerId, tags);
-    this.telemetry = new Telemetry(root);
+    this.telemetry = new Telemetry(root, plate);
     this.result = new RaceResult(root, tags, this.totalLaps);
     const note = document.createElement('div');
     note.className = 'note';

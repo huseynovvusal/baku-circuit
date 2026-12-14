@@ -1,6 +1,6 @@
 import { G, GForce } from '@/render/camera/GForce';
 import type { Car } from '@/sim/Car';
-import { gearAt, revShare, shiftLightsLit } from './format';
+import { gearAt, hex, revShare, shiftLightsLit } from './format';
 
 const SHIFT_LIGHTS = 15;
 
@@ -39,35 +39,37 @@ class GMeter {
   constructor() {
     const r = this.root.style;
     r.position = 'absolute';
-    r.right = 'calc(100% + 0.4em)';
+    r.right = 'calc(100% + 0.3em)';
     r.bottom = '0';
     r.padding = '0.4em';
     r.background = 'var(--bg)';
-    r.borderRadius = '0.3em';
+    r.borderRadius = '0.2em';
     r.textAlign = 'center';
     const dial = document.createElement('div');
     const d = dial.style;
     d.position = 'relative';
     d.width = d.height = `${String(METER)}em`;
     d.borderRadius = '50%';
-    d.border = '1px solid #3f4350';
+    d.border = '1px solid rgba(255,255,255,0.22)';
     d.background =
-      'radial-gradient(circle, transparent 32%, #3f4350 33% 34%, transparent 35%),' +
-      'linear-gradient(#3f4350, #3f4350) center / 1px 100% no-repeat,' +
-      'linear-gradient(#3f4350, #3f4350) center / 100% 1px no-repeat';
+      'radial-gradient(circle, transparent 32%, rgba(255,255,255,0.16) 33% 34%, transparent 35%),' +
+      'linear-gradient(rgba(255,255,255,0.16), rgba(255,255,255,0.16)) center / 1px 100% no-repeat,' +
+      'linear-gradient(rgba(255,255,255,0.16), rgba(255,255,255,0.16)) center / 100% 1px no-repeat';
     const t = this.dot.style;
     t.position = 'absolute';
     t.left = t.top = '50%';
     t.width = t.height = '0.5em';
     t.margin = '-0.25em 0 0 -0.25em';
     t.borderRadius = '50%';
-    t.background = 'var(--yellow)';
+    t.background = '#ffffff';
+    t.boxShadow = '0 0 0.4em rgba(255,255,255,0.8)';
     dial.append(this.dot);
     const p = this.peakText.style;
     p.fontSize = '0.68em';
     p.marginTop = '0.3em';
     p.letterSpacing = '0.04em';
     p.color = 'var(--dim)';
+    p.fontWeight = '600';
     this.peakText.textContent = '0.0 G';
     this.root.append(dial, this.peakText);
   }
@@ -106,16 +108,33 @@ class GMeter {
   }
 }
 
+/** Who drives the car the telemetry follows, for the name plate. */
+export interface Plate {
+  readonly first: string;
+  readonly last: string;
+  readonly number: number;
+  /** team colour, 0xRRGGBB */
+  readonly team: number;
+}
+
+const SVG = 'http://www.w3.org/2000/svg';
+/** Rev dial: radius in the 100-unit view box, and the 270 degree arc it draws. */
+const DIAL_R = 42;
+const DIAL_C = 2 * Math.PI * DIAL_R;
+const DIAL_ARC = 0.75 * DIAL_C;
+
 /**
- * The onboard box in the bottom right: place, speed, gear, a rev bar with shift lights, throttle and brake
- * bars, the DRS lamp and a G-meter beside the box. Bars move by transform only, text is written only when it changes.
+ * The onboard graphic in the bottom right, after the world feed: a name plate (place, team stripe, name,
+ * number) over a dial with the revs round the rim, the gear in the middle and the speed under it, brake and
+ * throttle bars either side, shift lights and the DRS lamp; the G-meter sits beside the box. Bars move by
+ * transform only, the dial by one attribute, text is written only when it changes.
  */
 export class Telemetry {
   readonly root = document.createElement('div');
   private readonly place = document.createElement('div');
-  private readonly speed = document.createElement('span');
+  private readonly speed = document.createElement('div');
   private readonly gear = document.createElement('div');
-  private readonly rev = document.createElement('div');
+  private readonly rev: SVGCircleElement;
   private readonly throttle = document.createElement('div');
   private readonly brake = document.createElement('div');
   private readonly drs = document.createElement('div');
@@ -136,8 +155,29 @@ export class Telemetry {
   private placeFlashUntil = 0;
   private lastPlace = 0;
 
-  constructor(parent: HTMLElement) {
+  constructor(parent: HTMLElement, plate: Plate | null = null) {
     this.root.className = 'telemetry';
+    const head = document.createElement('div');
+    head.className = 'tm-plate';
+    this.place.className = 'place';
+    const stripe = document.createElement('i');
+    stripe.className = 'stripe';
+    const name = document.createElement('div');
+    name.className = 'who';
+    const number = document.createElement('div');
+    number.className = 'num';
+    if (plate) {
+      stripe.style.background = hex(plate.team);
+      const first = document.createElement('span');
+      first.textContent = plate.first;
+      const last = document.createElement('b');
+      last.textContent = plate.last.toLocaleUpperCase('az');
+      name.append(first, ' ', last);
+      number.textContent = String(plate.number);
+      number.style.color = hex(plate.team);
+    }
+    head.append(this.place, stripe, name, number);
+
     const leds = document.createElement('div');
     leds.className = 'leds';
     for (let i = 0; i < SHIFT_LIGHTS; i++) {
@@ -146,40 +186,57 @@ export class Telemetry {
       leds.append(led);
       this.lights.push(led);
     }
-    this.place.className = 'place';
-    const main = document.createElement('div');
-    main.className = 'tm-main';
-    const speedBox = document.createElement('div');
-    speedBox.className = 'speedbox';
+    const dial = document.createElement('div');
+    dial.className = 'dial';
+    const svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', '0 0 100 100');
+    const ring = (cls: string): SVGCircleElement => {
+      const c = document.createElementNS(SVG, 'circle');
+      c.setAttribute('cx', '50');
+      c.setAttribute('cy', '50');
+      c.setAttribute('r', String(DIAL_R));
+      c.setAttribute('class', cls);
+      c.setAttribute('stroke-dasharray', `${DIAL_ARC.toFixed(1)} ${DIAL_C.toFixed(1)}`);
+      svg.append(c);
+      return c;
+    };
+    ring('track');
+    this.rev = ring('revs');
+    this.rev.setAttribute('stroke-dasharray', `0 ${DIAL_C.toFixed(1)}`);
+    this.gear.className = 'gear';
     this.speed.className = 'kmh';
-    const unit = document.createElement('span');
+    const unit = document.createElement('div');
     unit.className = 'unit';
-    unit.textContent = 'km/saat';
-    speedBox.append(this.speed, unit);
-    this.gear.className = 'gearbox';
-    const pedals = document.createElement('div');
-    pedals.className = 'pedals';
-    for (const [bar, cls] of [
-      [this.throttle, 'thr'],
-      [this.brake, 'brk'],
-    ] as const) {
+    unit.textContent = 'KM/SAAT';
+    const centre = document.createElement('div');
+    centre.className = 'centre';
+    centre.append(this.gear, this.speed, unit);
+    dial.append(svg, centre);
+    const pedal = (bar: HTMLDivElement, cls: string, label: string): HTMLDivElement => {
+      const box = document.createElement('div');
+      box.className = `pedal ${cls}`;
       const track = document.createElement('div');
-      track.className = `pedal ${cls}`;
+      track.className = 'track';
       bar.className = 'fill';
       track.append(bar);
-      pedals.append(track);
-    }
-    main.append(this.place, speedBox, this.gear, pedals);
-    const revTrack = document.createElement('div');
-    revTrack.className = 'rev';
-    this.rev.className = 'fill';
-    revTrack.append(this.rev);
+      const text = document.createElement('span');
+      text.textContent = label;
+      box.append(track, text);
+      return box;
+    };
     this.drs.className = 'drs';
     this.drs.textContent = 'DRS';
+    const body = document.createElement('div');
+    body.className = 'tm-body';
+    body.append(
+      pedal(this.brake, 'brk', 'ƏYL'),
+      dial,
+      pedal(this.throttle, 'thr', 'GAZ'),
+    );
     const foot = document.createElement('div');
     foot.className = 'tm-foot';
-    foot.append(revTrack, this.drs);
-    this.root.append(leds, main, foot, this.gMeter.root);
+    foot.append(leds, this.drs);
+    this.root.append(head, body, foot, this.gMeter.root);
     parent.append(this.root);
   }
 
@@ -204,7 +261,14 @@ export class Telemetry {
     if (gear !== s.gear) this.gear.textContent = s.gear = gear;
     const rev = revShare(kmh);
     const revStep = Math.round(rev * 100);
-    if (revStep !== s.rev) this.rev.style.transform = `scaleX(${String((s.rev = revStep) / 100)})`;
+    if (revStep !== s.rev) {
+      s.rev = revStep;
+      this.rev.setAttribute(
+        'stroke-dasharray',
+        `${((DIAL_ARC * revStep) / 100).toFixed(1)} ${DIAL_C.toFixed(1)}`,
+      );
+      this.rev.setAttribute('class', revStep >= 96 ? 'revs limit' : 'revs');
+    }
     const lit = shiftLightsLit(rev, SHIFT_LIGHTS);
     if (lit !== s.lit) {
       this.lights.forEach((led, i) => led.classList.toggle('on', i < lit));
@@ -220,7 +284,7 @@ export class Telemetry {
   }
 
   private showPlace(position: number, field: number, time: number): void {
-    const text = field > 1 ? `P${String(position)}` : '';
+    const text = field > 1 ? String(position) : '';
     if (text !== this.shown.place) {
       this.place.textContent = this.shown.place = text;
       if (this.lastPlace !== 0 && position !== this.lastPlace) {
