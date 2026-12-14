@@ -154,7 +154,8 @@ export class Director {
 
   /** The crisp levels the screen offers, widest first. The zoom snaps to the current framing's level. */
   setLevels(levels: readonly number[]): void {
-    if (levels.length === this.levels.length && levels.every((z, i) => z === this.levels[i])) return;
+    if (levels.length === this.levels.length && levels.every((z, i) => z === this.levels[i]))
+      return;
     this.levels = levels.length > 0 ? [...levels] : [1];
     this.zoom = this.from = this.to = this.levelOf(this.framing);
     this.progress = 1;

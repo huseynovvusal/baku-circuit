@@ -46,7 +46,11 @@ class Harness {
   }
 
   /** Run ticks; `speed(car, tick)` is m/s along the lap (held at 0 while the lights hold, unless `creep`). */
-  run(ticks: number, speed: (car: Car, tick: number) => number, creep?: (car: Car) => number): void {
+  run(
+    ticks: number,
+    speed: (car: Car, tick: number) => number,
+    creep?: (car: Car) => number,
+  ): void {
     for (let i = 0; i < ticks; i++) {
       const held = this.race.holding(this.tick);
       for (const car of this.cars) {
@@ -120,7 +124,11 @@ describe('RaceControl', () => {
   it('gives a car that creeps out of its box before lights out a 5 s penalty, applied in the result', () => {
     const h = new Harness(2, 1);
     // car 1 creeps; both then run the same speed, so car 1 ends up 8 m behind on the road
-    h.run(HZ * 60, () => 60, (c) => (c.id === 1 ? 0.6 : 0));
+    h.run(
+      HZ * 60,
+      () => 60,
+      (c) => (c.id === 1 ? 0.6 : 0),
+    );
     const pen = h.of('penalty');
     expect(pen).toHaveLength(1);
     expect(pen[0]).toMatchObject({ carId: 1, seconds: 5, reason: 'jumpStart' });
@@ -192,11 +200,7 @@ describe('classify', () => {
   });
 
   it('orders by laps, then time plus penalties', () => {
-    const rows = classify([
-      rec(0, [10, 20], { penalty: 3 }),
-      rec(1, [10, 22]),
-      rec(2, [10]),
-    ]);
+    const rows = classify([rec(0, [10, 20], { penalty: 3 }), rec(1, [10, 22]), rec(2, [10])]);
     expect(rows.map((r) => r.carId)).toEqual([1, 0, 2]);
     expect(rows[1]?.gap).toEqual({ kind: 'time', seconds: 1 });
   });

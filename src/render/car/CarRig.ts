@@ -2,7 +2,7 @@ import type { Rgb } from '@/core/color';
 import { buildFormulaCar } from '@/models/formulaCar';
 import { CAR_LENGTH_VOX, CAR_WIDTH_VOX, FRONT_TYRE_W } from '@/models/car/frame';
 import type { Livery } from '@/models/car/liveries';
-import { buildFormulaBody, compoundOf, type PieceAt } from '@/models/car/rig';
+import { assembleCar, buildFormulaBody, compoundOf, type PieceAt } from '@/models/car/rig';
 import { buildFlap, buildRearAxle, buildWheel, WHEEL_BLUR } from '@/models/car/running';
 import type { StackPart } from '@/render/LiveStack';
 import type { Vox } from '@/voxel/Vox';
@@ -26,6 +26,11 @@ export interface CarRig {
   readonly body: VoxelModel;
   readonly wheels: WheelSet;
   readonly flap: readonly [shut: VoxelModel, open: VoxelModel];
+  /**
+   * The whole car with smeared wheels, flap shut and open: a fast car on a straight line looks the same as
+   * the rig, at the cost of one model instead of five.
+   */
+  readonly fast: readonly [shut: VoxelModel, open: VoxelModel];
 }
 
 const wheelSets = new Map<Rgb, WheelSet>();
@@ -56,6 +61,10 @@ export function buildCarRig(l: Livery): CarRig {
     body: VoxelModel.fromVox(buildFormulaBody(l)),
     wheels: wheelsFor(compoundOf(l)),
     flap: [VoxelModel.fromVox(buildFlap(l, false)), VoxelModel.fromVox(buildFlap(l, true))],
+    fast: [
+      VoxelModel.fromVox(assembleCar(l, WHEEL_BLUR, false)),
+      VoxelModel.fromVox(assembleCar(l, WHEEL_BLUR, true)),
+    ],
   };
 }
 

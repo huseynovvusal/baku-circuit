@@ -98,7 +98,8 @@ export function classify(records: readonly CarRecord[]): ResultRow[] {
     let gap: Gap;
     if (i === 0) gap = { kind: 'winner' };
     else if (winner && r.laps < winner.laps) gap = { kind: 'laps', laps: winner.laps - r.laps };
-    else gap = { kind: 'time', seconds: time !== null && winnerTime !== null ? time - winnerTime : 0 };
+    else
+      gap = { kind: 'time', seconds: time !== null && winnerTime !== null ? time - winnerTime : 0 };
     return {
       position: i + 1,
       carId: r.carId,

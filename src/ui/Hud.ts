@@ -1,6 +1,7 @@
 import { COMPOUNDS } from '@/models/car/palette';
 import { DRIVERS, driverFor, type DriverInfo } from '@/race/drivers';
 import type { LapTimes } from '@/race/LapTimer';
+import type { RaceControl, RaceEvent } from '@/race/RaceControl';
 import type { StartLights } from '@/race/StartLights';
 import type { Car } from '@/sim/Car';
 import { SIM_DT } from '@/sim/Simulation';
@@ -9,6 +10,7 @@ import type { Pt } from '@/world/types';
 import { compoundLetter, hex, teamColour } from './format';
 import { Minimap } from './Minimap';
 import { Popups, type Tag } from './Popups';
+import { RaceResult } from './RaceResult';
 import { RaceBoard, type Standing } from './RaceBoard';
 import { SessionInfo, type FlagState } from './SessionInfo';
 import { StartGraphic } from './StartGraphic';
@@ -17,7 +19,7 @@ import { TimingTower, type TowerEntry } from './TimingTower';
 
 export { gearAt } from './format';
 
-/** Race distance shown on the graphics: the Baku race is 51 laps. */
+/** Race distance shown on the graphics without race control: the Baku race is 51 laps. */
 export const RACE_LAPS = 51;
 /** The timing tower and the map order are refreshed this often, seconds. */
 const TOWER_EVERY = 0.1;
@@ -43,6 +45,8 @@ export class Hud {
   private readonly telemetry: Telemetry;
   private readonly popups: Popups;
   private readonly lights: StartGraphic;
+  private readonly result: RaceResult;
+  private readonly totalLaps: number;
   private cars: readonly Car[] = [];
   private standings: Standing[] = [];
   private towerAt = -Infinity;
@@ -56,7 +60,9 @@ export class Hud {
     entries: readonly HudEntry[],
     private readonly playerId: number,
     private readonly start: StartLights | null,
+    private readonly race: RaceControl | null = null,
   ) {
+    this.totalLaps = race?.laps ?? RACE_LAPS;
     const root = document.createElement('div');
     root.id = 'race-hud';
     const towerEntries: TowerEntry[] = [];
@@ -79,7 +85,7 @@ export class Hud {
       colours.set(car.id, hex(team));
     });
     this.board = new RaceBoard(track.length);
-    this.tower = new TimingTower(root, towerEntries, playerId, RACE_LAPS);
+    this.tower = new TimingTower(root, towerEntries, playerId, this.totalLaps);
     const right = document.createElement('div');
     right.className = 'right-col';
     root.append(right);
@@ -88,6 +94,7 @@ export class Hud {
     this.lights = new StartGraphic(root);
     this.popups = new Popups(root, playerId, tags);
     this.telemetry = new Telemetry(root);
+    this.result = new RaceResult(root, tags, this.totalLaps);
     const note = document.createElement('div');
     note.className = 'note';
     note.textContent = `${hint} · G: interval / liderə`;
@@ -96,8 +103,16 @@ export class Hud {
   }
 
   /** Follow the race after each batch of simulation steps (also while frozen screenshots fast-forward). */
-  observe(cars: readonly Car[], time: number, events: readonly SimEvent[]): void {
+  observe(
+    cars: readonly Car[],
+    time: number,
+    events: readonly SimEvent[],
+    raceEvents: readonly RaceEvent[] = [],
+  ): void {
     this.cars = cars;
+    this.result.observe(raceEvents, time);
+    const results = this.race?.results;
+    if (results) this.result.showResults(results);
     this.board.observe(cars, time);
     const player = cars.find((c) => c.id === this.playerId);
     if (player) this.telemetry.observe(player, time - (this.lastObserved ?? time));
@@ -113,9 +128,23 @@ export class Hud {
     if (time - this.towerAt >= TOWER_EVERY || time < this.towerAt) {
       this.towerAt = time;
       this.standings = this.board.standings();
-      this.tower.update(this.standings, this.board.leaderLap(), this.board.fastestId, time);
-      const flag: FlagState = holding ? 'start' : time < this.yellowUntil ? 'yellow' : 'green';
-      this.session.update(this.board.leaderLap(), RACE_LAPS, flag);
+      this.tower.update(
+        this.standings,
+        this.race?.leaderLap ?? this.board.leaderLap(),
+        this.board.fastestId,
+        time,
+      );
+      const phase = this.race?.phase;
+      const flag: FlagState =
+        phase === 'finishing' || phase === 'classified'
+          ? 'chequered'
+          : holding
+            ? 'start'
+            : time < this.yellowUntil
+              ? 'yellow'
+              : 'green';
+      const lap = this.race?.leaderLap ?? this.board.leaderLap();
+      this.session.update(lap, this.totalLaps, flag);
     }
     const leader = this.standings[0]?.id ?? null;
     this.map.update(this.cars, leader, this.playerId);

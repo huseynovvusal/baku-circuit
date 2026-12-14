@@ -69,6 +69,13 @@ const DIVE_GAIN = 1.1;
 const SQUAT_GAIN = 2.2;
 const ROLL_GAIN = 1.15;
 
+/**
+ * Only this many cars, the ones nearest the middle of the screen, are drawn with their wheels and flap as
+ * separate pieces (five models stacked together instead of one). The rest are drawn whole: still wheels, or
+ * smeared ones when they are fast.
+ */
+const DETAILED_CARS = 3;
+
 /** What a car is drawn with: one still model, or a rig whose wheels, flap and lights move. */
 export type CarLook = VoxelModel | CarRig;
 
@@ -92,6 +99,12 @@ class CarSprite implements SceneItem {
   private readonly model: VoxelModel;
   private readonly rig: CarRig | null;
   readonly anim = new CarAnim();
+  /** set by the layer's collect: this car is drawn with its moving pieces */
+  detailed = false;
+  /** screen distance from the middle, set by collect to pick the detailed cars */
+  focus = 0;
+  /** the model drawn this frame (the body when the pieces are drawn with it) */
+  private drawn: VoxelModel;
   private readonly parts: StackPart[] = [];
   private readonly stackPose: StackPose = { roll: 0, pitch: 0, outline: true };
 
@@ -102,6 +115,7 @@ class CarSprite implements SceneItem {
   ) {
     this.prev = poseOf(car, emptyPose());
     this.shown = poseOf(car, emptyPose());
+    this.drawn = look instanceof VoxelModel ? look : look.whole;
     if (look instanceof VoxelModel) {
       this.model = look;
       this.rig = null;
@@ -133,7 +147,7 @@ class CarSprite implements SceneItem {
     const sy = this.sy(cam);
     const angle = this.shown.heading + cam.phi;
     const pose = this.pose(true);
-    this.stack.draw(ctx, this.rig?.body ?? this.model, sx, sy, angle, pose);
+    this.stack.draw(ctx, this.drawn, sx, sy, angle, pose);
     if (this.rig) drawCarLights(ctx, this.anim, sx, sy, angle, pose.roll ?? 0, pose.pitch ?? 0);
   }
 
@@ -154,7 +168,7 @@ class CarSprite implements SceneItem {
     // no outline here: the outline is four dark copies, which would dim the car underneath
     this.stack.draw(
       ctx,
-      this.rig?.body ?? this.model,
+      this.drawn,
       this.sx(cam),
       this.sy(cam),
       this.shown.heading + cam.phi,
@@ -193,9 +207,19 @@ class CarSprite implements SceneItem {
     p.pitch = pitch * (pitch < 0 ? SQUAT_GAIN : DIVE_GAIN);
     p.outline = outline;
     const rig = this.rig;
+    p.parts = undefined;
+    p.partsKey = undefined;
+    this.drawn = this.model;
     if (rig) {
       const a = this.anim;
       const steer = steerAngle(this.car.steer);
+      const smeared = a.frontBlur && a.rearBlur;
+      // pieces only where they show: a detailed car that steers or rolls slowly enough to see its wheels
+      if (!this.detailed || (smeared && steer === 0)) {
+        this.drawn = smeared ? rig.fast[a.flapOpen ? 1 : 0] : this.model;
+        return p;
+      }
+      this.drawn = rig.body;
       const [rear, left, right, flap] = this.parts;
       const w = rig.wheels;
       const rp = a.rearPattern();
@@ -217,6 +241,7 @@ class CarSprite implements SceneItem {
  */
 export class CarLayer implements SceneLayer {
   private readonly sprites: CarSprite[] = [];
+  private readonly onScreen: CarSprite[] = [];
 
   /** @param maxRadius half the diagonal of the largest car model, in pixels */
   constructor(
@@ -249,15 +274,25 @@ export class CarLayer implements SceneLayer {
   }
 
   collect(cam: FollowCamera, width: number, height: number, out: SceneItem[]): void {
+    const near = this.onScreen;
+    near.length = 0;
     for (const s of this.sprites) {
       const sx = s.sx(cam);
       const sy = s.sy(cam);
       s.visible = !(sx < -120 || sx > width + 120 || sy < -120 || sy > height + 120);
+      s.detailed = false;
       if (!s.visible) continue;
+      s.focus = Math.abs(sx - width / 2) + Math.abs(sy - height / 2);
+      near.push(s);
       s.depth = sy;
       s.covered = false;
       s.fitBox(sx, sy, s.shown.heading + cam.phi);
       out.push(s);
+    }
+    near.sort((a, b) => a.focus - b.focus);
+    for (let i = 0; i < near.length && i < DETAILED_CARS; i++) {
+      const s = near[i];
+      if (s) s.detailed = true;
     }
   }
 

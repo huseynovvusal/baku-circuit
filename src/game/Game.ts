@@ -272,9 +272,7 @@ export class Game {
       this.order.update(this.sim.cars);
     }
     this.hud.observe(this.sim.cars, this.sim.time, this.events, this.raceEvents);
-    for (const e of this.events)
-      if (e.carId === this.player.id)
-        this.cam.shake = Math.max(this.cam.shake, Math.min(1, e.impact / 14));
+    for (const e of this.events) if (e.carId === this.player.id) this.cam.hit(e.nx, e.ny, e.impact);
     this.cars.blend(alpha);
     const photo = this.options.photo;
     if (photo) this.cam.lookAt(photo.x, photo.y, photo.angle);

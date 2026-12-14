@@ -1,34 +1,19 @@
 import { css } from '@/core/color';
 import { SPONSORS, type Sponsor } from '@/brands/brands';
-import { LOGO_LAYOUTS, logoCanvas, logoPixels } from '@/brands/logo';
+import { LOGO_SIZES, logoCanvas, logoPixels } from '@/brands/logo';
 
 /**
- * Sponsor sheet, a development view opened with ?scene=brands: every invented sponsor with its large logo
- * (3 screen px per logo px), its small banner logo at 2x and 1:1, name, category, tagline and gloss.
+ * Sponsor sheet, a development view opened with ?scene=brands: every invented sponsor with its large board
+ * logo (2 screen px per logo px), its small banner logo at 2x and 1:1, name, category, archetype and tagline.
  */
 
-const BG = '#2a2c33';
-const CARD = '#1d1f25';
+const BG = '#26282e';
+const CARD = '#1b1d22';
 const TEXT = '#eeeae0';
-const DIM = '#a9a69c';
-const COLS = 6;
+const DIM = '#a3a096';
+const COLS = 4;
 const PAD = 8;
-const TITLE = 26;
-const BIG = 3;
-
-function wrap(ctx: CanvasRenderingContext2D, text: string, width: number): string[] {
-  const lines: string[] = [];
-  let line = '';
-  for (const word of text.split(' ')) {
-    const next = line === '' ? word : `${line} ${word}`;
-    if (line !== '' && ctx.measureText(next).width > width) {
-      lines.push(line);
-      line = word;
-    } else line = next;
-  }
-  if (line !== '') lines.push(line);
-  return lines;
-}
+const TITLE = 24;
 
 function card(
   ctx: CanvasRenderingContext2D,
@@ -40,56 +25,30 @@ function card(
 ): void {
   ctx.fillStyle = CARD;
   ctx.fillRect(x, y, w, h);
-  const large = LOGO_LAYOUTS.large;
-  const small = LOGO_LAYOUTS.small;
-  const lx = x + Math.floor((w - large.width * BIG) / 2);
-  ctx.drawImage(
-    logoCanvas(logoPixels(s, 'large')),
-    lx,
-    y + 6,
-    large.width * BIG,
-    large.height * BIG,
-  );
-  const sy = y + 6 + large.height * BIG + 6;
+  const L = LOGO_SIZES.large;
+  const S = LOGO_SIZES.small;
+  const lx = x + 6;
+  ctx.drawImage(logoCanvas(logoPixels(s, 'large')), lx, y + 5, L.width * 2, L.height * 2);
+  const sy = y + 5 + L.height * 2 + 5;
   const smallCanvas = logoCanvas(logoPixels(s, 'small'));
-  ctx.drawImage(smallCanvas, lx, sy, small.width * 2, small.height * 2);
-  ctx.drawImage(
-    smallCanvas,
-    lx + small.width * 2 + 6,
-    sy + small.height / 2,
-    small.width,
-    small.height,
-  );
-  // colour chips
+  ctx.drawImage(smallCanvas, lx, sy, S.width * 2, S.height * 2);
+  ctx.drawImage(smallCanvas, lx + S.width * 2 + 4, sy + S.height, S.width, S.height);
   [s.field, s.ink, s.mark].forEach((c, i) => {
     ctx.fillStyle = css(c);
-    ctx.fillRect(lx + large.width * BIG - 3 * 12 + i * 12, sy + 8, 10, 10);
+    ctx.fillRect(lx + S.width * 2 + 4 + i * 12, sy, 10, 10);
   });
-  ctx.strokeStyle = '#555';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(lx + large.width * BIG - 36 - 0.5, sy + 7.5, 36, 12);
-
-  let ty = sy + small.height * 2 + 14;
+  const tx = lx + S.width * 3 + 10;
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = TEXT;
   ctx.font = 'bold 12px system-ui, sans-serif';
-  ctx.fillText(s.name, lx, ty);
-  const nameW = ctx.measureText(s.name).width;
-  ctx.fillStyle = DIM;
-  ctx.font = '11px system-ui, sans-serif';
-  ctx.fillText(s.category, lx + nameW + 6, ty);
+  const title = `${s.name} ${s.descriptor}`;
+  ctx.fillText(title, tx, sy + 10);
   ctx.fillStyle = TEXT;
   ctx.font = '11px system-ui, sans-serif';
-  for (const line of wrap(ctx, s.tagline, w - 2 * (lx - x))) {
-    ty += 13;
-    ctx.fillText(line, lx, ty);
-  }
+  ctx.fillText(s.tagline, tx, sy + 23);
   ctx.fillStyle = DIM;
-  ctx.font = 'italic 11px system-ui, sans-serif';
-  for (const line of wrap(ctx, s.gloss, w - 2 * (lx - x))) {
-    ty += 13;
-    ctx.fillText(line, lx, ty);
-  }
+  ctx.font = 'italic 10px system-ui, sans-serif';
+  ctx.fillText(`${s.category}: ${s.archetype}`, tx, sy + 35);
 }
 
 export function runBrands(canvas: HTMLCanvasElement): void {
@@ -106,16 +65,16 @@ export function runBrands(canvas: HTMLCanvasElement): void {
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = BG;
   ctx.fillRect(0, 0, W, H);
+  ctx.textBaseline = 'middle';
   ctx.fillStyle = TEXT;
   ctx.font = 'bold 14px system-ui, sans-serif';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(`Sponsors (${String(SPONSORS.length)}), all invented`, PAD, TITLE / 2 + 2);
+  ctx.fillText(`Sponsors (${String(SPONSORS.length)}), all invented`, PAD, TITLE / 2 + 1);
   ctx.fillStyle = DIM;
   ctx.font = '12px system-ui, sans-serif';
   ctx.fillText(
-    'large 64x28 at 3x  |  small 36x14 at 2x and 1:1  |  field, ink, mark',
+    'board 128x32 at 2x  |  banner 36x14 at 2x and 1:1  |  field, ink, mark',
     250,
-    TITLE / 2 + 2,
+    TITLE / 2 + 1,
   );
   const rows = Math.ceil(SPONSORS.length / COLS);
   const cw = (W - PAD * (COLS + 1)) / COLS;

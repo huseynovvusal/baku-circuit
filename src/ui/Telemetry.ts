@@ -1,3 +1,4 @@
+import { G, GForce } from '@/render/camera/GForce';
 import type { Car } from '@/sim/Car';
 import { gearAt, revShare, shiftLightsLit } from './format';
 
@@ -10,9 +11,104 @@ const SHIFT_LIGHTS = 15;
 const DRS_SPEED = 66;
 const DRS_DELAY = 0.6;
 
+/*
+ * The G-meter. The simulated car brakes at about 2 G and corners at up to about 2.7 G; a real one of this
+ * class reaches about 5 G both ways, so the readout scales the measured load to read like the real thing.
+ */
+const G_SHOWN_PER_G = 2;
+/** G at the rim of the meter's circle. */
+const G_RIM = 6;
+/** Seconds the peak number holds before it follows the load down again. */
+const PEAK_HOLD = 3;
+/** Size of the meter, em. */
+const METER = 3.4;
+
+/**
+ * A dot in a circle: the felt load, outward in a bend, up under braking, down under traction; the number is the
+ * held peak.
+ */
+class GMeter {
+  readonly root = document.createElement('div');
+  private readonly dot = document.createElement('div');
+  private readonly peakText = document.createElement('div');
+  private readonly g = new GForce(0.12);
+  private peak = 0;
+  private held = 0;
+  private shown = { x: NaN, y: NaN, peak: '' };
+
+  constructor() {
+    const r = this.root.style;
+    r.position = 'absolute';
+    r.right = 'calc(100% + 0.4em)';
+    r.bottom = '0';
+    r.padding = '0.4em';
+    r.background = 'var(--bg)';
+    r.borderRadius = '0.3em';
+    r.textAlign = 'center';
+    const dial = document.createElement('div');
+    const d = dial.style;
+    d.position = 'relative';
+    d.width = d.height = `${String(METER)}em`;
+    d.borderRadius = '50%';
+    d.border = '1px solid #3f4350';
+    d.background =
+      'radial-gradient(circle, transparent 32%, #3f4350 33% 34%, transparent 35%),' +
+      'linear-gradient(#3f4350, #3f4350) center / 1px 100% no-repeat,' +
+      'linear-gradient(#3f4350, #3f4350) center / 100% 1px no-repeat';
+    const t = this.dot.style;
+    t.position = 'absolute';
+    t.left = t.top = '50%';
+    t.width = t.height = '0.5em';
+    t.margin = '-0.25em 0 0 -0.25em';
+    t.borderRadius = '50%';
+    t.background = 'var(--yellow)';
+    dial.append(this.dot);
+    const p = this.peakText.style;
+    p.fontSize = '0.68em';
+    p.marginTop = '0.3em';
+    p.letterSpacing = '0.04em';
+    p.color = 'var(--dim)';
+    this.peakText.textContent = '0.0 G';
+    this.root.append(dial, this.peakText);
+  }
+
+  observe(car: Car, dt: number): void {
+    this.g.observe(car, dt);
+    const total = this.loadOf(Math.hypot(this.g.longitudinal, this.g.lateral));
+    this.held += dt;
+    if (total >= this.peak || this.held > PEAK_HOLD) {
+      this.peak = total;
+      this.held = 0;
+    }
+  }
+
+  update(): void {
+    // the load as the driver feels it: thrown forward under braking, outward in a bend
+    const lat = -this.loadOf(this.g.lateral);
+    const lon = this.loadOf(this.g.longitudinal);
+    const m = Math.hypot(lat, lon);
+    const k = m > G_RIM ? G_RIM / m : 1;
+    // half the dial is the rim; whole tenths of an em so the dot only moves when the load does
+    const x = Math.round(((lat * k) / G_RIM) * (METER / 2) * 10) / 10;
+    const y = Math.round(((lon * k) / G_RIM) * (METER / 2) * 10) / 10;
+    if (x !== this.shown.x || y !== this.shown.y) {
+      this.dot.style.transform = `translate(${String(x)}em, ${String(y)}em)`;
+      this.shown.x = x;
+      this.shown.y = y;
+    }
+    const peak = `${this.peak.toFixed(1)} G`;
+    if (peak !== this.shown.peak) this.peakText.textContent = this.shown.peak = peak;
+  }
+
+  /** Shown G for an acceleration in m/s^2. */
+  private loadOf(a: number): number {
+    return (a / G) * G_SHOWN_PER_G;
+  }
+}
+
 /**
  * The onboard box in the bottom right: place, speed, gear, a rev bar with shift lights, throttle and brake
- * bars and the DRS lamp. Bars move by transform only, text is written only when it changes.
+ * bars, the DRS lamp and a G-meter beside the box. Bars move by transform only, text is written only when it changes.
  */
 export class Telemetry {
   readonly root = document.createElement('div');
@@ -24,6 +120,7 @@ export class Telemetry {
   private readonly brake = document.createElement('div');
   private readonly drs = document.createElement('div');
   private readonly lights: HTMLSpanElement[] = [];
+  private readonly gMeter = new GMeter();
   private shown = {
     place: '',
     speed: '',
@@ -82,7 +179,7 @@ export class Telemetry {
     const foot = document.createElement('div');
     foot.className = 'tm-foot';
     foot.append(revTrack, this.drs);
-    this.root.append(leds, main, foot);
+    this.root.append(leds, main, foot, this.gMeter.root);
     parent.append(this.root);
   }
 
@@ -95,6 +192,7 @@ export class Telemetry {
       Math.abs(car.steer) < 0.12;
     this.drsWait = flatOut ? this.drsWait + dt : 0;
     this.drsOpen = this.drsWait > DRS_DELAY;
+    this.gMeter.observe(car, dt);
   }
 
   update(car: Car, position: number, field: number, time: number): void {
@@ -117,6 +215,7 @@ export class Telemetry {
     const brk = Math.round(car.brake * 20);
     if (brk !== s.brk) this.brake.style.transform = `scaleY(${String((s.brk = brk) / 20)})`;
     if (this.drsOpen !== s.drs) this.drs.classList.toggle('on', (s.drs = this.drsOpen));
+    this.gMeter.update();
     this.showPlace(position, field, time);
   }
 

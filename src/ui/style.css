@@ -434,6 +434,8 @@ html:not([data-scene='map']) #hud {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
+  gap: 0.5em;
+  white-space: nowrap;
 }
 #race-hud .lb-lap {
   font-size: 0.72em;
@@ -537,6 +539,120 @@ html:not([data-scene='map']) #hud {
   background: rgba(17, 19, 26, 0.7);
   border-radius: 0.2em;
   padding: 0.15em 0.5em;
+}
+
+/* race control: chequered flag, notices, final classification */
+#race-hud .flag.chequered {
+  position: relative;
+  padding-left: 3em;
+  background: #15161c;
+}
+#race-hud .flag.chequered::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2.3em;
+  background: repeating-conic-gradient(#f3f1ea 0 25%, #15161c 0 50%) 0 0 / 0.6em 0.6em;
+}
+#race-hud .rc-notice {
+  position: absolute;
+  left: 50%;
+  top: 7.5em;
+  transform: translateX(-50%);
+  padding: 0.4em 1em;
+  border-radius: 0.3em;
+  background: var(--bg);
+  border-left: 0.35em solid var(--red);
+  font-size: 1em;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+#race-hud .rc-notice.on {
+  opacity: 1;
+}
+#race-hud .rc-notice.chequered {
+  border-left: 0.35em solid #f3f1ea;
+}
+#race-hud .result {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 27em;
+  background: var(--bg);
+  border-radius: 0.35em;
+  box-shadow: 0 0.3em 1.2em rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+  display: none;
+}
+#race-hud .result.on {
+  display: block;
+}
+#race-hud .res-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 0.6em 0.9em 0.45em;
+  font-size: 1.1em;
+  letter-spacing: 0.12em;
+  background:
+    repeating-conic-gradient(#f3f1ea 0 25%, #15161c 0 50%) top / 0.5em 0.5em repeat-x,
+    #090a0f;
+  background-size:
+    0.5em 0.5em,
+    100% 100%;
+  padding-top: 0.9em;
+}
+#race-hud .res-sub {
+  font-size: 0.65em;
+  color: var(--dim);
+}
+#race-hud .res-rows {
+  padding: 0.25em 0 0.4em;
+}
+#race-hud .res-row {
+  display: grid;
+  grid-template-columns: 1.8em 0.25em 1fr 2.2em 5.6em 3.4em 2em;
+  gap: 0.45em;
+  align-items: center;
+  padding: 0.12em 0.9em;
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+#race-hud .res-row:nth-child(odd):not(.res-labels) {
+  background: rgba(255, 255, 255, 0.035);
+}
+#race-hud .res-row.out {
+  color: var(--dim);
+}
+#race-hud .res-labels span {
+  font-size: 0.72em;
+  letter-spacing: 0.1em;
+  color: var(--dim);
+}
+#race-hud .res-row .pos,
+#race-hud .res-row .laps,
+#race-hud .res-row .time,
+#race-hud .res-row .pen,
+#race-hud .res-row .pts {
+  text-align: right;
+}
+#race-hud .res-row .bar {
+  align-self: stretch;
+}
+#race-hud .res-row .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#race-hud .res-row .pen {
+  color: var(--yellow);
+}
+#race-hud .res-row .pts {
+  color: #fff;
 }
 
 /* phones and short screens: the tower keeps the top three and the cars around the player */

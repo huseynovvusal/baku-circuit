@@ -88,7 +88,7 @@ export class Popups {
     const running = finished
       ? this.finishedText
       : t.current === null
-        ? 'ÇIXIŞ DÖVRƏSİ'
+        ? 'START' // before the first crossing of the line: short, so the lap number keeps its room
         : formatLapTime(t.current).slice(0, -2);
     const key = `${lapNo}|${running}|${String(finished)}|${this.colours.join()}`;
     if (key !== this.shown) {

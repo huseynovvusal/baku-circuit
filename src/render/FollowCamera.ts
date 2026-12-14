@@ -2,6 +2,7 @@ import { angDiff, clamp, sign } from '@/core/math';
 import { PX_PER_M } from '@/core/units';
 import type { Track } from '@/world/track';
 import { Director } from './camera/Director';
+import { GForce, Sway } from './camera/GForce';
 import { SQUASH } from './projection';
 
 const DEAD_ZONE = 0.24;
@@ -21,6 +22,9 @@ const LOOK_RATE = 2.2;
 /** Shake (0..1) a car gets on a kerb at speed: about one game pixel of jig. */
 const KERB_RUMBLE = 0.42;
 const KERB_FULL_SPEED = 40;
+/** Wall hits: the shake never goes past this level (about 4.5 game pixels), and the view gets a kick. */
+const JOLT_SHAKE_MAX = 0.8;
+const JOLT_PER_IMPACT = 0.6;
 
 /** What the camera follows: a car, or the blended pose a car is drawn at. */
 export interface CameraSubject {
@@ -49,6 +53,10 @@ export class FollowCamera {
   /** 0..1, set every frame from how much of the car is on a kerb; does not decay */
   rumble = 0;
   readonly director = new Director();
+  /** the followed car's acceleration, from its velocity frame to frame */
+  readonly g = new GForce();
+  /** weight shift of the view: the car is thrown forward under braking, outward in a bend */
+  readonly sway = new Sway();
   /** the followed point (the car), world metres; the look point is this plus the lead */
   private baseX = 0;
   private baseY = 0;
@@ -124,6 +132,12 @@ export class FollowCamera {
     }
     this.lookX += (tx - this.lookX) * k;
     this.lookY += (ty - this.lookY) * k;
+    if (snap) {
+      this.g.reset();
+      this.sway.reset();
+    }
+    this.g.observe(car, dt);
+    this.sway.update(this.g.ax, this.g.ay, dt);
     this.baseX = car.x;
     this.baseY = car.y;
     this.place();
@@ -135,8 +149,17 @@ export class FollowCamera {
    * stays where it is on screen while the zoom changes.
    */
   private place(): void {
-    this.x = this.baseX + this.lookX / this.zoom;
-    this.y = this.baseY + this.lookY / this.zoom;
+    this.x = this.baseX + (this.lookX + this.sway.x) / this.zoom;
+    this.y = this.baseY + (this.lookY + this.sway.y) / this.zoom;
+  }
+
+  /**
+   * A wall hit: a short shake and a jolt of the view. (nx, ny) is the wall normal (onto the track), `impact`
+   * the closing speed, m/s. The car jumps along the normal on screen, a little more for a harder hit.
+   */
+  hit(nx: number, ny: number, impact: number): void {
+    this.shake = Math.max(this.shake, Math.min(JOLT_SHAKE_MAX, impact / 14));
+    this.sway.kick(-nx, -ny, impact * JOLT_PER_IMPACT);
   }
 
   /** Kerb rumble from how much of the car rides a kerb (0..1) and its speed, m/s. */
@@ -156,6 +179,8 @@ export class FollowCamera {
     this.angle = angle;
     this.lookX = this.lookY = 0;
     this.director.reset();
+    this.sway.reset();
+    this.g.reset();
   }
 
   /** Magnification of the canvas, 1 = widest view; picked by the director, a crisp level at rest. */

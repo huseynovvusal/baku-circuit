@@ -184,6 +184,39 @@ export class BuildingRenderer implements SceneLayer {
   }
 
   /**
+   * Paint the textures of the buildings within `reachM` of a route (metres, x y pairs, nearest first), for
+   * at most `budgetMs`, so the buildings along the lap ahead of a fast car are ready before they are seen.
+   * Returns true when every one of them is painted.
+   */
+  paintAlong(points: readonly number[], reachM: number, budgetMs: number): boolean {
+    const frame = this.frame;
+    const start = now();
+    const paint = (b: Building, x: number, y: number): boolean => {
+      // a tall building reaches into the picture from further away: its roof is drawn higher up
+      if (b.baked || Math.hypot(b.cx - x, b.cy - y) > reachM + b.radius + b.maxZ) return true;
+      if (b.textureBytes === 0) this.baked.push(b);
+      // counts as seen, so the next trim does not throw away what was just painted
+      b.usedFrame = Math.max(b.usedFrame, frame - 1);
+      while (!b.baked) {
+        this.bytes += b.bakeStep(PREFETCH_TEXELS);
+        if (now() - start > budgetMs) return false;
+      }
+      return true;
+    };
+    for (let i = 0; i + 1 < points.length; i += 2) {
+      const x = points[i] ?? 0;
+      const y = points[i + 1] ?? 0;
+      const r = reachM + GRID_MAX_HEIGHT;
+      for (let cy = Math.floor((y - r) / GRID_M); cy <= Math.floor((y + r) / GRID_M); cy++)
+        for (let cx = Math.floor((x - r) / GRID_M); cx <= Math.floor((x + r) / GRID_M); cx++)
+          for (const b of this.cells.get(BuildingRenderer.key(cx, cy)) ?? [])
+            if (!paint(b, x, y)) return false;
+      for (const b of this.tall) if (!paint(b, x, y)) return false;
+    }
+    return true;
+  }
+
+  /**
    * How far the building (with its roof and shadow) stays outside the picture, screen pixels; 0 or less
    * when some of it can be seen.
    */

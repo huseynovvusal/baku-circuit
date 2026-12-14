@@ -1,6 +1,4 @@
 import type { PropId } from '@/models/PropCatalog';
-import { FollowCamera } from '@/render/FollowCamera';
-import type { SceneItem } from '@/render/Scene';
 import type { Track } from '@/world/track';
 import { LoadingScreen } from '@/ui/LoadingScreen';
 import type { Game } from './Game';
@@ -23,11 +21,10 @@ const BEHIND = 80;
  * it is about 500 tiles, which fit in the ground cache next to what the first frames want.
  */
 const LOAD_METRES = 150;
-/** A screen big enough for the widest view, game pixels, for painting buildings during loading. */
-const BAKE_W = 1500;
-const BAKE_H = 1000;
-/** Buildings are painted from a camera every this many metres along the loading route. */
-const BAKE_STEP = 30;
+/** Buildings are painted this far round the route (plus their own size and height), metres. */
+const BUILDING_REACH = 60;
+/** Milliseconds per frame for painting buildings along the route while racing. */
+const BUILDING_MS = 1;
 /** Work per slice of the loading phase before the page gets a frame to show progress, milliseconds. */
 const SLICE_MS = 40;
 
@@ -92,10 +89,9 @@ export function startWhenLoaded(
       if (player) {
         const d = player.lapDistance;
         topSpeed = Math.max(topSpeed, player.speed);
-        game.ground.want(
-          lapRoute(track, d - ROUTE_STEP, d + aheadMetres(player.speed), route),
-          GROUND_REACH,
-        );
+        lapRoute(track, d - ROUTE_STEP, d + aheadMetres(player.speed), route);
+        game.ground.want(route, GROUND_REACH);
+        scenery.buildings.paintAlong(route, BUILDING_REACH, BUILDING_MS);
       }
       if (++frames % 30 === 0)
         document.documentElement.dataset.mapStats = JSON.stringify({
@@ -129,29 +125,16 @@ async function preload(
     screen.set(0.6 * (1 - catalog.waiting / Math.max(1, props)), 'modellər');
     await nextSlice();
   }
-  // 2. building walls and roofs along the first part of the lap, from cameras placed along it
+  // 2. building walls and roofs along the first part of the lap
   const tb = performance.now();
-  const cam = new FollowCamera();
-  const scratch: SceneItem[] = [];
-  const steps = Math.ceil((metres + BEHIND) / BAKE_STEP);
-  let slice = performance.now();
-  for (let i = 0; i <= steps; i++) {
-    const d = start - BEHIND + i * BAKE_STEP;
-    const [x, y] = track.pointAt(d);
-    cam.lookAt(x, y, track.headingAt(d));
-    cam.update(BAKE_W / 2, BAKE_H / 2);
-    scratch.length = 0;
-    scenery.buildings.collect(cam, BAKE_W, BAKE_H, scratch);
-    if (performance.now() - slice > SLICE_MS) {
-      screen.set(0.6 + (0.15 * i) / steps, 'binalar');
-      await nextSlice();
-      slice = performance.now();
-    }
+  const route = lapRoute(track, start - BEHIND, start + metres);
+  while (!scenery.buildings.paintAlong(route, BUILDING_REACH, SLICE_MS)) {
+    screen.set(0.65, 'binalar');
+    await nextSlice();
   }
   const buildingsMs = performance.now() - tb;
-  // 3. ground tiles along the same stretch (a worker helps)
+  // 3. ground tiles along the same stretch (workers help)
   const ground = game.ground;
-  const route = lapRoute(track, start - BEHIND, start + metres);
   ground.want(route, GROUND_REACH);
   const total = Math.max(1, ground.routeMissing);
   // a longer warm-up (recordings) keeps all of it: that can take 100 MB of tiles or more

@@ -4,22 +4,8 @@ import { puffAlpha } from '@/fx/ParticlePainter';
 import { ParticleKind } from '@/fx/ParticleKind';
 import { FRONT_TYRE_W } from '@/models/car/frame';
 import { LIVERIES } from '@/models/car/liveries';
-import {
-  buildFormulaBody,
-  compoundOf,
-  FLAP_AT,
-  FRONT_LEFT_AT,
-  FRONT_RIGHT_AT,
-  REAR_AXLE_AT,
-  type PieceAt,
-} from '@/models/car/rig';
-import {
-  buildFlap,
-  buildRearAxle,
-  buildWheel,
-  WHEEL_BLUR,
-  WHEEL_PHASES,
-} from '@/models/car/running';
+import { assembleCar, compoundOf } from '@/models/car/rig';
+import { buildFlap, buildWheel, WHEEL_BLUR, WHEEL_PHASES } from '@/models/car/running';
 import { buildFormulaCar } from '@/models/formulaCar';
 import { CarAnim, steerAngle } from '@/render/car/CarAnim';
 import { stackPoint } from '@/render/LiveStack';
@@ -132,26 +118,11 @@ describe('CarAnim', () => {
 });
 
 describe('car rig', () => {
-  function paste(into: Vox, piece: Vox, at: PieceAt): void {
-    for (let z = 0; z < piece.sz; z++)
-      for (let y = 0; y < piece.sy; y++)
-        for (let x = 0; x < piece.sx; x++) {
-          const kind = piece.kindAt(x, y, z);
-          if (kind === VoxKind.Empty) continue;
-          into.set(at.x + x, at.y + y, at.z + z, piece.colourAt(x, y, z), kind);
-        }
-  }
-
   it.each(LIVERIES.slice(0, 3).map((l, i) => [i, l] as const))(
     'puts back together into the whole car (livery %i)',
     (_, l) => {
       const whole = buildFormulaCar(l);
-      const rebuilt = buildFormulaBody(l);
-      const c = compoundOf(l);
-      paste(rebuilt, buildRearAxle(c, null), REAR_AXLE_AT);
-      paste(rebuilt, buildWheel(FRONT_TYRE_W, -1, c, null), FRONT_LEFT_AT);
-      paste(rebuilt, buildWheel(FRONT_TYRE_W, 1, c, null), FRONT_RIGHT_AT);
-      paste(rebuilt, buildFlap(l, false), FLAP_AT);
+      const rebuilt = assembleCar(l, null, false);
       let filledWhole = 0;
       let differ = 0;
       for (let z = 0; z < whole.sz; z++)

@@ -1,9 +1,10 @@
-export type FlagState = 'start' | 'green' | 'yellow';
+export type FlagState = 'start' | 'green' | 'yellow' | 'chequered';
 
 const FLAG_TEXT: Record<FlagState, string> = {
   start: 'START',
   green: 'YAŞIL BAYRAQ',
   yellow: 'SARI BAYRAQ',
+  chequered: 'DAMALI BAYRAQ',
 };
 
 /** The small session box in the top right: place name, lap and the flag shown to the drivers. */

@@ -118,7 +118,8 @@ describe('tow in the car physics', () => {
       const cars = [carAt(0, 0, 0, 70), carAt(1, -20, 0.4, 72), carAt(2, -45, -0.6, 74)];
       for (let i = 0; i < 600; i++) {
         updateSlipstream(cars);
-        for (const c of cars) physics.step(c, { steer: 0.01 * c.id, throttle: 1, brake: 0 }, 1, SIM_DT);
+        for (const c of cars)
+          physics.step(c, { steer: 0.01 * c.id, throttle: 1, brake: 0 }, 1, SIM_DT);
       }
       return cars.flatMap((c) => [c.x, c.y, c.tow]);
     };

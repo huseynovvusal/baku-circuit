@@ -88,6 +88,11 @@ export class RaceBoard {
           bestLap: null,
           bestSectors: Array.from({ length: SECTORS }, () => null),
         });
+        // the car already stands past the timing lines behind it: a car further back that crosses one of
+        // them later is that much behind, not the first there (which made mid-field gaps read +0.000)
+        const at = Math.floor(p / this.gateLength);
+        for (let g = at; g > at - GATES_PER_SECTOR; g--)
+          if (!this.firstAt.has(g)) this.firstAt.set(g, time);
         continue;
       }
       let step = car.lapDistance - t.lastDistance;

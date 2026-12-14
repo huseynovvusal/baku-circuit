@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { boundsOf, Camera } from '@/render/camera';
+import {
+  crispLevels,
+  Director,
+  Framing,
+  framingFor,
+  readAhead,
+  type TrackReading,
+} from '@/render/camera/Director';
+import { GForce, Sway } from '@/render/camera/GForce';
 import { parseView } from '@/render/viewQuery';
 
 describe('boundsOf', () => {
@@ -56,5 +65,225 @@ describe('parseView', () => {
   it('ignores missing, empty, non-numeric and non-positive zoom values', () => {
     expect(parseView('')).toEqual({});
     expect(parseView('?x=&y=abc&zoom=0')).toEqual({});
+  });
+});
+
+/** A made-up lap: straight and 14 m wide except where the callbacks say otherwise. */
+function road(
+  width: (d: number) => number = () => 14,
+  curvature: (d: number) => number = () => 0,
+): TrackReading {
+  return { widthAt: width, curvatureAt: curvature };
+}
+
+/** A 90-degree bend of radius 20 m centred at lap distance `at`. */
+const bendAt =
+  (at: number) =>
+  (d: number): number =>
+    Math.abs(d - at) < 16 ? 1 / 20 : 0;
+
+describe('crispLevels', () => {
+  it('keeps every level on whole device pixels', () => {
+    expect(crispLevels(1)).toEqual([1]);
+    expect(crispLevels(2)).toEqual([1, 1.5, 2]);
+    expect(crispLevels(3)).toEqual([1, 4 / 3, 5 / 3]);
+    expect(crispLevels(4)).toEqual([1, 1.25, 1.5]);
+    for (const k of [2, 3, 4, 5])
+      for (const z of crispLevels(k))
+        expect(Number.isInteger(Math.round(z * k * 1e9) / 1e9)).toBe(true);
+  });
+});
+
+describe('readAhead and framingFor', () => {
+  it('a fast open straight is wide', () => {
+    const r = readAhead(road(), 0, 80);
+    expect(framingFor(r, 80, Framing.Wide)).toBe(Framing.Wide);
+  });
+
+  it('a narrow section ahead closes in before the car gets there', () => {
+    const narrow = road((d) => (d > 60 ? 7.6 : 12));
+    // 1.3 s at 50 m/s reaches past 60 m
+    expect(framingFor(readAhead(narrow, 0, 50), 50, Framing.Wide)).toBe(Framing.Close);
+    // a slow car does not see that far yet
+    expect(framingFor(readAhead(narrow, 0, 10), 40, Framing.Wide)).toBe(Framing.Wide);
+  });
+
+  it('a slow bend counts from its braking point', () => {
+    const t = road(undefined, bendAt(300));
+    // at 80 m/s the braking for a 22 m/s bend starts about 120 m before it
+    expect(readAhead(t, 160, 80).peakCurvature).toBeGreaterThan(0.028);
+    expect(readAhead(t, 0, 80).peakCurvature).toBe(0);
+    // the same distance at low speed is not yet due
+    expect(readAhead(t, 160, 25).peakCurvature).toBe(0);
+  });
+
+  it('has hysteresis', () => {
+    const r = { minWidth: 10, peakCurvature: 0.022 };
+    expect(framingFor(r, 40, Framing.Close)).toBe(Framing.Close);
+    expect(framingFor(r, 40, Framing.Near)).toBe(Framing.Near);
+    expect(framingFor(r, 40, Framing.Wide)).toBe(Framing.Wide);
+  });
+});
+
+describe('Director', () => {
+  const run = (
+    d: Director,
+    t: TrackReading,
+    from: number,
+    speed: number,
+    seconds: number,
+  ): number[] => {
+    const zooms: number[] = [];
+    for (let i = 0; i < seconds * 60; i++)
+      zooms.push(d.update(t, { lapDistance: from + (speed * i) / 60, speed }, 1 / 60));
+    return zooms;
+  };
+
+  it('rests only on crisp levels and eases between them', () => {
+    const d = new Director();
+    d.setLevels(crispLevels(2));
+    const t = road((s) => (s > 400 && s < 700 ? 7.6 : 14));
+    d.update(t, { lapDistance: 0, speed: 50 }, 0, true);
+    expect(d.zoom).toBe(1);
+    const zooms = run(d, t, 0, 50, 8);
+    expect(Math.max(...zooms)).toBe(2);
+    let last = zooms[0] ?? 1;
+    for (const z of zooms) {
+      expect(Math.abs(z - last)).toBeLessThan(0.05);
+      last = z;
+    }
+    expect([1, 1.5, 2]).toContain(d.zoom);
+  });
+
+  it('is fully closed in before the narrow part starts', () => {
+    const d = new Director();
+    d.setLevels(crispLevels(2));
+    const t = road((s) => (s > 400 ? 7.6 : 14));
+    d.update(t, { lapDistance: 0, speed: 30 }, 0, true);
+    let atEntry = 0;
+    for (let i = 0; i < 60 * 20; i++) {
+      const s = (30 * i) / 60;
+      const z = d.update(t, { lapDistance: s, speed: 30 }, 1 / 60);
+      if (s <= 400) atEntry = z;
+    }
+    expect(atEntry).toBe(2);
+  });
+
+  it('does not pump between levels faster than the hold time', () => {
+    const d = new Director();
+    d.setLevels(crispLevels(2));
+    // the road flips between narrow and wide every 10 m
+    const t = road((s) => (Math.floor(s / 10) % 2 === 0 ? 7.6 : 14));
+    d.update(t, { lapDistance: 0, speed: 3 }, 0, true);
+    let changes = 0;
+    let framing = d.framing;
+    for (let i = 0; i < 60 * 6; i++) {
+      d.update(t, { lapDistance: (i * 3) / 60, speed: 3 }, 1 / 60);
+      if (d.framing !== framing) changes++;
+      framing = d.framing;
+    }
+    expect(changes).toBeLessThanOrEqual(1);
+  });
+
+  it('never pulls back while the car brakes hard', () => {
+    const d = new Director();
+    d.setLevels(crispLevels(2));
+    // a bend over the first 200 m, then open road
+    const t = road(undefined, (s) => (s < 200 ? 1 / 20 : 0));
+    d.update(t, { lapDistance: 0, speed: 60 }, 0, true);
+    expect(d.framing).toBe(Framing.Near);
+    let v = 60;
+    // half a second at speed, then braking at 20 m/s^2 that goes on after the road opens up
+    for (let i = 0; i < 30; i++) d.update(t, { lapDistance: i, speed: v }, 1 / 60);
+    for (let i = 0; i < 90; i++) {
+      v -= 20 / 60;
+      d.update(t, { lapDistance: i < 30 ? 30 + i : 300 + i, speed: v }, 1 / 60);
+      expect(d.zoom).toBe(1.5);
+    }
+    // braking over: now it may widen
+    for (let i = 0; i < 120; i++) d.update(t, { lapDistance: 400 + i, speed: 40 }, 1 / 60);
+    expect(d.zoom).toBe(1);
+  });
+
+  it('a screen with one level never zooms', () => {
+    const d = new Director();
+    d.setLevels(crispLevels(1));
+    const zooms = run(
+      d,
+      road(() => 7.6),
+      0,
+      20,
+      3,
+    );
+    expect(new Set(zooms)).toEqual(new Set([1]));
+  });
+});
+
+describe('GForce', () => {
+  it('splits a braking car into longitudinal and lateral load', () => {
+    const g = new GForce(0.05);
+    let vx = 60;
+    for (let i = 0; i < 120; i++) {
+      g.observe({ vx, vy: 0, heading: 0 }, 1 / 60);
+      vx -= 20 / 60;
+    }
+    expect(g.longitudinal).toBeCloseTo(-20, 1);
+    expect(g.lateral).toBeCloseTo(0, 6);
+  });
+
+  it('reads a right-hand bend as positive lateral load', () => {
+    const g = new GForce(0.05);
+    // 20 m/s round a 20 m radius, turning right on a y-down screen (heading grows): 20 m/s^2 to the right
+    for (let i = 0; i < 240; i++) {
+      const h = (i / 60) * 1;
+      g.observe({ vx: 20 * Math.cos(h), vy: 20 * Math.sin(h), heading: h }, 1 / 60);
+    }
+    expect(g.lateral).toBeCloseTo(20, 0);
+    // the smoothing lags the turning load vector a little (about omega x 0.05 s)
+    expect(Math.abs(g.longitudinal)).toBeLessThan(1.5);
+  });
+});
+
+describe('Sway', () => {
+  it('settles on its target without overshoot', () => {
+    const s = new Sway(0.11, 2.6, 6);
+    const [tx] = s.target(-20, 0);
+    let prev = 0;
+    for (let i = 0; i < 180; i++) {
+      s.update(-20, 0, 1 / 60);
+      expect(s.x).toBeLessThanOrEqual(prev + 1e-12);
+      expect(s.x).toBeGreaterThanOrEqual(tx - 1e-9);
+      prev = s.x;
+    }
+    expect(s.x).toBeCloseTo(tx, 3);
+  });
+
+  it('saturates at its reach', () => {
+    const s = new Sway(0.11, 2.6, 6);
+    const [tx, ty] = s.target(0, 500);
+    expect(tx).toBe(0);
+    expect(ty).toBeLessThanOrEqual(2.6);
+    expect(ty).toBeGreaterThan(2.5);
+  });
+
+  it('gives the same path for one big step or many small ones', () => {
+    const a = new Sway();
+    const b = new Sway();
+    a.update(10, -5, 0.5);
+    for (let i = 0; i < 50; i++) b.update(10, -5, 0.01);
+    expect(a.x).toBeCloseTo(b.x, 9);
+    expect(a.y).toBeCloseTo(b.y, 9);
+  });
+
+  it('a kick stays within one and a half times the reach', () => {
+    const s = new Sway(0.11, 2.6, 6);
+    s.kick(1, 0, 1000);
+    let max = 0;
+    for (let i = 0; i < 120; i++) {
+      s.update(0, 0, 1 / 60);
+      max = Math.max(max, Math.abs(s.x));
+    }
+    expect(max).toBeLessThanOrEqual(3.9);
+    expect(Math.abs(s.x)).toBeLessThan(0.05);
   });
 });

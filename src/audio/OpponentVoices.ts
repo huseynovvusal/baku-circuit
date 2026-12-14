@@ -107,9 +107,11 @@ export class OpponentVoices {
   private readonly voices: Voice[] = [];
   private slots: number[];
   private readonly rpm = new Map<number, number>();
+  private readonly field: FieldChorus;
 
   constructor(mix: Mixer, count = OPPONENT_VOICES) {
     const wave = engineWave(mix.ctx, 'press');
+    this.field = new FieldChorus(mix, wave);
     const jitter = loopNode(mix.ctx, mix.wander, 1.9);
     for (let k = 0; k < count; k++) this.voices.push(new Voice(mix, wave, jitter, k));
     this.slots = this.voices.map(() => -1);
@@ -124,6 +126,13 @@ export class OpponentVoices {
     start: StartPhase | null = null,
   ): void {
     this.slots = assignVoices(cars, listener.id, listener.x, listener.y, this.slots);
+    this.field.update(
+      cars,
+      this.slots,
+      listener,
+      time,
+      (c) => this.engineOf(c, inputs, time, dt, start).rpm,
+    );
     this.voices.forEach((v, k) => {
       const id = this.slots[k] ?? -1;
       const car = id >= 0 ? cars.find((c) => c.id === id) : undefined;
@@ -132,18 +141,7 @@ export class OpponentVoices {
         v.carId = -1;
         return;
       }
-      const kmh = car.speed * 3.6;
-      // held on the grid the inputs are zero: the drivers rev by themselves, and bog as the clutch bites
-      const held = start?.held === true && kmh < 3;
-      const throttle = held
-        ? heldThrottle(start.stage, time, car.id)
-        : clamp(inputs[car.id]?.throttle ?? car.throttle, 0, 1);
-      const bog = start ? clutchBog(start.sinceOut(time) - (car.id % 5) * 0.03) : 1;
-      const target =
-        (held ? heldRpm(throttle) : opponentRpm(kmh, car.forwardSpeed < -0.5, throttle)) * bog;
-      const prev = this.rpm.get(car.id) ?? target;
-      const rpm = prev + (target - prev) * (1 - Math.exp(-dt / 0.03));
-      this.rpm.set(car.id, rpm);
+      const { rpm, throttle } = this.engineOf(car, inputs, time, dt, start);
       const dx = car.x - listener.x;
       const dy = car.y - listener.y;
       const d = Math.hypot(dx, dy);
@@ -179,5 +177,95 @@ export class OpponentVoices {
       );
       v.pan.set(panOf(dx, dy, listener.heading), time);
     });
+  }
+
+  /** Engine speed (smoothed per car) and throttle of another car. */
+  private engineOf(
+    car: Car,
+    inputs: readonly CarInput[],
+    time: number,
+    dt: number,
+    start: StartPhase | null,
+  ): { rpm: number; throttle: number } {
+    const kmh = car.speed * 3.6;
+    // held on the grid the inputs are zero: the drivers rev by themselves, and bog as the clutch bites
+    const held = start?.held === true && kmh < 3;
+    const throttle = held
+      ? heldThrottle(start.stage, time, car.id)
+      : clamp(inputs[car.id]?.throttle ?? car.throttle, 0, 1);
+    const bog = start ? clutchBog(start.sinceOut(time) - (car.id % 5) * 0.03) : 1;
+    const target =
+      (held ? heldRpm(throttle) : opponentRpm(kmh, car.forwardSpeed < -0.5, throttle)) * bog;
+    const prev = this.rpm.get(car.id) ?? target;
+    const rpm = prev + (target - prev) * (1 - Math.exp(-dt / 0.03));
+    this.rpm.set(car.id, rpm);
+    return { rpm, throttle };
+  }
+}
+
+/** Cars further than this add nothing to the field, metres. */
+const FIELD_RANGE = 220;
+
+/**
+ * Everyone else beyond the nearest few: a pack of engines heard as one, three detuned layers at the pack's
+ * mean revs, as loud as the sum of its cars at their distances. On the grid this is the other fifteen
+ * engines revving; on track it is the cars a little further up the road.
+ */
+class FieldChorus {
+  private readonly f: Smoothed[] = [];
+  private readonly gain: Smoothed;
+  private readonly air: Smoothed;
+  private readonly pan: Smoothed;
+
+  constructor(mix: Mixer, wave: PeriodicWave) {
+    const ctx = mix.ctx;
+    const air = filterNode(ctx, 'lowpass', 2000, 0.7);
+    const g = gainNode(ctx, 0);
+    const pan = ctx.createStereoPanner();
+    air.connect(g).connect(pan).connect(mix.cars);
+    for (const detune of [0, 23, -19]) {
+      const o = oscNode(ctx, wave, 80);
+      o.detune.value = detune;
+      o.connect(gainNode(ctx, 0.5)).connect(air);
+      o.start();
+      this.f.push(new Smoothed(o.frequency, 0.08, 0.001));
+    }
+    this.gain = new Smoothed(g.gain, 0.15);
+    this.air = new Smoothed(air.frequency, 0.2);
+    this.pan = new Smoothed(pan.pan, 0.3);
+  }
+
+  update(
+    cars: readonly Car[],
+    voiced: readonly number[],
+    listener: Car,
+    time: number,
+    rpmOf: (car: Car) => number,
+  ): void {
+    let weight = 0;
+    let rpm = 0;
+    let dist = 0;
+    let side = 0;
+    for (const c of cars) {
+      if (c.id === listener.id || voiced.includes(c.id)) continue;
+      const dx = c.x - listener.x;
+      const dy = c.y - listener.y;
+      const d = Math.hypot(dx, dy);
+      if (d > FIELD_RANGE) continue;
+      const w = distanceGain(d);
+      weight += w;
+      rpm += rpmOf(c) * w;
+      dist += d * w;
+      side += panOf(dx, dy, listener.heading) * w;
+    }
+    if (weight < 1e-4) {
+      this.gain.set(0, time);
+      return;
+    }
+    const f0 = cycleHz(rpm / weight);
+    for (const f of this.f) f.set(f0, time);
+    this.gain.set(Math.min(1.2, weight) * LEVEL * 0.35, time);
+    this.air.set(airCutoff(dist / weight) * 0.6, time);
+    this.pan.set(clamp(side / weight, -0.6, 0.6), time);
   }
 }

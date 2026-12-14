@@ -291,7 +291,8 @@ export class RaceControl {
       if (this.chequerTick === null && r.laps >= this.laps) {
         this.chequerTick = tick;
         this.winnerId = r.carId;
-        this.closeTick = tick + Math.ceil(Math.max(CLOSE_MIN_SECONDS, (CLOSE_LAPS * at) / r.laps) / this.dt);
+        this.closeTick =
+          tick + Math.ceil(Math.max(CLOSE_MIN_SECONDS, (CLOSE_LAPS * at) / r.laps) / this.dt);
         events.push({ type: 'chequered', carId: r.carId, tick });
       }
       if (this.chequerTick !== null) {
