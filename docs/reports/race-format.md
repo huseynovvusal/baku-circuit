@@ -692,3 +692,48 @@ contacts.
 **Open.** Stops come at 31 to 55 % wear (the plan's wear model is a little pessimistic in traffic). The player gets
 the pit wall's call but chooses the compound nowhere (the strategy's). No pit entry line penalty for cars on the
 track. Exit line end is an estimate (OSM centre line).
+
+## Phase 4A: 2026 driver aids (built 2026-12-14)
+
+**Built.** All lockstep state in `src/sim`, stepped inside `Simulation.step` (`sim.aids`, off by default like
+`sim.tyres`; `Game` switches it on, Overtake Mode only in the race, not in practice/qualifying).
+
+| Item | Where | What it does |
+|---|---|---|
+| Straight Mode | `src/sim/StraightMode.ts` | Zones from track curvature: runs of at least 500 m with no sample bending more than 0.007 1/m (radius ~140 m, so flat-out kinks such as T20 still count), opening 20 m after the bend, closing 100 m before the next. Baku gives exactly the two real zones: **612-1316 m** (T2 to T3) and **4635 m through the line to 112 m** (T19 exit to T1). Flaps open in a zone under throttle, close on any brake, steering over 0.35 (smoothed) or zone end, move in 0.3 s; open flaps cut drag to 0.5 x. Same for every car, no gap rule. |
+| Battery | `src/sim/Energy.ts`, `Car.aids.energy` | ICE 400 kW + MGU-K 350 kW = `powerToWeight` x mass (833 kg). MGU-K taper 290 -> 355 km/h, 4 MJ store, recovery cap 8.0 MJ/lap (8.5 on an Overtake lap). Draw = what the wheels take beyond the ICE (none when traction-limited). Recovery 350 kW under braking (full from 25 % pedal), 120 kW coasting. |
+| Overtake Mode | `src/sim/OvertakeMode.ts` | Detection 4060 m (T16 + 57 m), activation 4180 m (T17 - 27 m), from `src/world/overtakeLines.ts`. Gap to the last car (any car, lapped too) that crossed the line, interpolated inside the tick, <= 1.0 s. Grant: +0.5 MJ spent first while `overtake` is held, and the MGU-K holds 350 kW to 337 km/h (0 at 355). Valid from activation until the car's next detection crossing. |
+| Hook | `CarPhysics.ts` | Exactly two lines: `engine = (s.powerToWeight * car.powerFactor) / ...` and `drag = ... * car.dragFactor`. Both factors are 1 with the aids off (bit-identical to before). |
+| Input | `KeyboardDriver` (O held), `GamepadDriver` (B held) | `CarInput.overtake`. |
+| AI | `RaceDriver` | Straight Mode is automatic. Overtake pressed flat out with flaps open and a car within 0.6 s ahead, held to 1.2 s to finish the move. Also fixed: a pass on the car the driver had yielded to now clears the yield (it used to follow that car for good). |
+| HUD | `src/ui/EnergyPanel.ts`, `energy.css`, `Telemetry` | DRS lamp retired. Box foot: BATAREYA bar with percent (green deploying, blue recovering, amber under 20 %), DÜZ REJİM lamp (flaps open), ÖTMƏ lamp (amber outline earned, green outline ready, filled in use). |
+
+**Assumptions (not from the rules text, which could not be opened).** Drag factor 0.5 in Straight Mode (tuned to
+the lap delta and Baku speed traps, no published number). Harvest spread over the lap (the cap may run at most
+1.5 MJ ahead of an even spread) and a fade of deployment below 1.5 MJ above 180-234 km/h: the car's own energy
+management. No Overtake Mode on the opening lap (first detection crossing). Battery full at the start. No
+"Boost" button, no super-clipping harvest at full throttle, no qualifying energy limits.
+
+**Effect** (`npx vitest run --config tools/ai/vitest.config.ts tools/ai/aids.test.ts`, `RACE=1` for the race):
+
+| | Aids off (old car) | Aids on |
+|---|---|---|
+| Lone full-pace lap, flying | 120.82 s | 122.65 s (+1.83 s, +1.5 %) |
+| Seafront top speed | 336.7 km/h | 330.6 km/h (335.7 on lap 1 with a full battery) |
+| 10 cars, 3 laps: passes | 13 | 13 (10 on straights) |
+| 10 cars, 5 laps: passes | 13 | 14; 13 with Overtake Mode off |
+| Wall / car hits over 3 m/s | 0 / 0 | 0 / 0 |
+
+Real reference: Baku 2026 pole 1:42.526 against 1:41.117 in 2025 (+1.4 %); qualifying speed trap 306 to 324 km/h
+[24]. Battery in the race: ~7.7 MJ recovered and deployed a lap, empty on the seafront (the real cars' clipping).
+
+**Open.** Car drawing still opens its rear flap by the old flat-out rule (`render/car/CarAnim.ts`); it could read
+`car.aids.flaps.flap`. Race control should switch `sim.aids.overtake` (and `straight`) off under SC/VSC/red. The
+`.drs` rules in `style.css` are unused. No zone boards on the track.
+
+Sources added: 24. Formula 1, "Russell charges to pole position ... Azerbaijan GP" (2026 qualifying) and
+Motorsport.com qualifying report, https://www.motorsport.com/f1/news/f1-azerbaijan-gp-qualifying-report/10858880/ ;
+25. Autosport, "F1 2026 engine regs to include 355km/h KERS-style override boost system",
+https://www.autosport.com/f1/news/f1-2026-engine-regs-to-include-355km-h-kers-style-override-boost-system/10593072/ ;
+ESPN, "2026 F1 rules: what's new", https://africa.espn.com/racing/f1/story/_/id/48090668/ (4 MJ store, 8.0/8.5 MJ
+race recovery, +0.5 MJ Overtake).

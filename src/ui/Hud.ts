@@ -263,7 +263,8 @@ function trackFlag(flags: Neutralisation): FlagState {
 function deltaText(race: RaceControl, player: Car): string {
   const d = race.flags?.delta(player.id, player, race.progressOf(player.id)) ?? null;
   if (d === null) return '';
-  return `${d >= 0 ? '+' : '−'}${Math.abs(Math.max(-9.9, Math.min(9.9, d))).toFixed(1)}`;
+  const shown = Math.round(Math.max(-9.9, Math.min(9.9, d)) * 10) / 10;
+  return `${shown >= 0 ? '+' : '−'}${Math.abs(shown).toFixed(1)}`;
 }
 
 /** The tower order once the chequered flag is out: the classification as it stands, gaps to the winner. */
