@@ -28,6 +28,9 @@ const REAR_SHARE = 0.6;
 /** Reference speed for the heat that braking puts in, m/s. */
 const HEAT_SPEED = 80;
 
+/** Full throttle above this speed leaves hot air shimmering behind the exhaust, m/s. */
+const HAZE_SPEED = 15;
+
 /** The drag reduction flap: flat out, straight and fast for this long opens it. */
 const DRS_SPEED = 66;
 const DRS_DELAY = 0.6;
@@ -51,6 +54,10 @@ export class CarAnim {
   brakeLight = 0;
   /** 0 closed .. 1 open */
   drs = 0;
+  /** 0..1: hot air shimmering behind the exhaust at full throttle */
+  haze = 0;
+  /** simulation steps seen, for flicker that must not depend on the frame rate */
+  ticks = 0;
   private drsWait = 0;
   private readonly tyres: TyreSignals = { slide: 0, lock: 0, spin: 0 };
 
@@ -77,6 +84,10 @@ export class CarAnim {
     this.rearHeat = clamp(this.rearHeat * keep + heat * REAR_SHARE, 0, 1);
     // the light follows the pedal at once and fades out over a tenth of a second
     this.brakeLight = pedal > this.brakeLight ? pedal : Math.max(0, this.brakeLight - dt * 10);
+
+    const hot = car.throttle > 0.9 && v > HAZE_SPEED ? 1 : 0;
+    this.haze = clamp(this.haze + (hot - this.haze) * Math.min(1, 6 * dt), 0, 1);
+    this.ticks = (this.ticks + 1) % 1_000_000;
 
     const flatOut =
       v > DRS_SPEED && car.throttle > 0.95 && car.brake === 0 && Math.abs(car.steer) < 0.12;

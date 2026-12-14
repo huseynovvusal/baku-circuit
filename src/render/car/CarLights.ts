@@ -51,9 +51,10 @@ export function drawCarLights(
 ): void {
   const light = anim.brakeLight;
   const hot = Math.max(anim.frontHeat, anim.rearHeat) > GLOW_FROM;
-  if (light < 0.05 && !hot) return;
   const X = Math.round(sx);
   const Y = Math.round(sy);
+  if (anim.haze > 0.1) drawHaze(ctx, anim, X, Y, angle);
+  if (light < 0.05 && !hot) return;
   const prevOp = ctx.globalCompositeOperation;
   if (hot)
     DISCS.forEach((d, i) => {
@@ -94,4 +95,39 @@ export function drawCarLights(
     ctx.globalAlpha = 1;
   }
   ctx.globalCompositeOperation = prevOp;
+}
+
+/** Hot air behind the exhaust: a few pale flecks that hop about, redrawn every few simulation steps. */
+const EXHAUST = spot(10.5, 16, 8);
+const HAZE_CSS = '#fff4e2';
+const HAZE_FLECKS = 5;
+
+function drawHaze(
+  ctx: CanvasRenderingContext2D,
+  anim: CarAnim,
+  X: number,
+  Y: number,
+  angle: number,
+): void {
+  const frame = Math.floor(anim.ticks / 4);
+  ctx.globalAlpha = 0.2 * anim.haze;
+  ctx.fillStyle = HAZE_CSS;
+  for (let i = 0; i < HAZE_FLECKS; i++) {
+    const a = hash(frame, i);
+    const b = hash(frame, i + 31);
+    // behind the exit, spreading as it goes
+    const back = 4 + a * 22;
+    stackPoint(angle, EXHAUST.u - EXHAUST.u * 0 - back - 34, (b - 0.5) * (3 + back * 0.4), EXHAUST.k + a * 3, 0, 0, at);
+    ctx.fillRect(X + Math.floor(at.x), Y + Math.floor(at.y), 2, 1);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** A fixed pseudo-random number in [0, 1) for two integers. */
+function hash(a: number, b: number): number {
+  let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x2c1b3c6d);
+  h ^= h >>> 12;
+  return (h >>> 0) / 4294967296;
 }
