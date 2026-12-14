@@ -107,7 +107,8 @@ export function crispLevels(k: number, far = 1): number[] {
   const n = Math.max(1, Math.round(k));
   const near = (n + 1) / n;
   const halves = far * n * 2;
-  const levels = far < 1 && far * n >= 1 && Math.abs(halves - Math.round(halves)) < 1e-9 ? [far, 1] : [1];
+  const levels =
+    far < 1 && far * n >= 1 && Math.abs(halves - Math.round(halves)) < 1e-9 ? [far, 1] : [1];
   if (near <= MAX_ZOOM) levels.push(near);
   return levels;
 }

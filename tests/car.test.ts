@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { sponsorById } from '@/brands/brands';
 import type { Rgb } from '@/core/color';
 import { FRONT_AXLE, MID, REAR_AXLE } from '@/models/car/frame';
 import * as palette from '@/models/car/palette';
@@ -49,6 +50,11 @@ function allowedColours(l: Livery): Set<Rgb> {
     l.helmet,
     l.helmetStripe,
     l.camera,
+    // sponsor decals, each in its sponsor's own three colours
+    ...l.sponsors.flatMap((id) => {
+      const s = sponsorById(id);
+      return s ? [s.field, s.ink, s.mark] : [];
+    }),
   ]);
 }
 
@@ -62,17 +68,40 @@ describe('formula car model', () => {
     }
   });
 
-  it('is symmetric about the centre line', () => {
-    const { v } = cars[0] ?? { v: new Vox(1, 1, 1) };
-    for (let z = 0; z < v.sz; z++)
+  it('is symmetric about the centre line: in shape always, in paint without sponsor decals', () => {
+    const first = LIVERIES[0];
+    if (!first) throw new Error('no liveries');
+    const decorated = buildFormulaCar(first);
+    const plain = buildFormulaCar({ ...first, sponsors: ['', '', ''] });
+    for (let z = 0; z < plain.sz; z++)
       for (let y = 0; y < MID; y++)
-        for (let x = 0; x < v.sx; x++) {
-          const m = v.sy - 1 - y;
-          expect(v.kindAt(x, y, z), `${String(x)},${String(y)},${String(z)}`).toBe(
-            v.kindAt(x, m, z),
-          );
-          if (v.kindAt(x, y, z)) expect(v.colourAt(x, y, z)).toBe(v.colourAt(x, m, z));
+        for (let x = 0; x < plain.sx; x++) {
+          const m = plain.sy - 1 - y;
+          const at = `${String(x)},${String(y)},${String(z)}`;
+          expect(plain.kindAt(x, y, z), at).toBe(plain.kindAt(x, m, z));
+          expect(decorated.kindAt(x, y, z), at).toBe(plain.kindAt(x, y, z));
+          if (plain.kindAt(x, y, z)) expect(plain.colourAt(x, y, z)).toBe(plain.colourAt(x, m, z));
         }
+  });
+
+  it('carries every team sponsor on the car, the title sponsor on the engine cover', () => {
+    for (const { l, v } of cars) {
+      const used = new Set<Rgb>();
+      for (let i = 0; i < v.kind.length; i++) if (v.kind[i]) used.add(v.colour[i] ?? 0);
+      for (const id of l.sponsors) {
+        const s = sponsorById(id);
+        expect(s, id).toBeDefined();
+        if (s) expect(used.has(s.field) || used.has(s.ink), `${l.team} ${id}`).toBe(true);
+      }
+      const title = sponsorById(l.sponsors[0]);
+      let onCover = 0;
+      for (let x = 20; x < 49; x++)
+        for (let y = MID - 3; y < MID + 2; y++) {
+          const c = v.colourAt(x, y, topOf(v, x, y));
+          if (title && (c === title.field || c === title.ink)) onCover++;
+        }
+      expect(onCover, l.team).toBeGreaterThan(20);
+    }
   });
 
   it('puts the tyres where the wheel layout expects them: rears 7 rows wide, fronts 5', () => {
