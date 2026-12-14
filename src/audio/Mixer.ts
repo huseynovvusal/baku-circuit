@@ -105,6 +105,18 @@ export class Mixer {
     this.volume.set(muted ? 0 : volume, time);
   }
 
+  /** A loud 7 kHz click straight to the output, for checking the sync of a recording. */
+  marker(time: number): void {
+    const o = this.ctx.createOscillator();
+    o.frequency.value = 7000;
+    const g = gainNode(this.ctx, 0);
+    g.gain.setValueAtTime(0.5, time);
+    g.gain.setValueAtTime(0, time + 0.03);
+    o.connect(g).connect(this.ctx.destination);
+    o.start(time);
+    o.stop(time + 0.05);
+  }
+
   /** 0 (open air) .. 1 (between stone walls): how much echo the engines get. */
   setEcho(amount: number, time: number): void {
     this.echoAmount.set(0.55 * clamp(amount, 0, 1), time);

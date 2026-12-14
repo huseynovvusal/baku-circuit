@@ -1,0 +1,154 @@
+import { formatLapTime, type LapTimes } from '@/race/LapTimer';
+import { formatSplit, hex, sectorColour, type SectorColour } from './format';
+import { SECTORS, type RaceBoard } from './RaceBoard';
+
+/** Seconds a finished lap and the fastest-lap banner stay up. */
+const HOLD = 6;
+
+/** Name tag of a car for the banner. */
+export interface Tag {
+  readonly code: string;
+  readonly name: string;
+  readonly team: number;
+}
+
+/**
+ * The player's lap box in the bottom left (running time, sector chips in purple, green or yellow, last and
+ * best lap) and the fastest-lap banner above it. Timed by simulation seconds, so a frozen screenshot shows
+ * what was up at that moment.
+ */
+export class Popups {
+  private readonly box = document.createElement('div');
+  private readonly lapNo = document.createElement('span');
+  private readonly running = document.createElement('span');
+  private readonly chips: { el: HTMLDivElement; time: HTMLSpanElement }[] = [];
+  private readonly foot = document.createElement('div');
+  private readonly banner = document.createElement('div');
+  private readonly bannerTag = document.createElement('span');
+  private readonly bannerBar = document.createElement('span');
+  private readonly bannerTime = document.createElement('span');
+  /** splits of the lap on show and their colours */
+  private splits: number[] = [];
+  private colours: SectorColour[] = [];
+  private laps = 0;
+  /** sim time until which the finished lap stays on show */
+  private finishedUntil = 0;
+  private finishedText = '';
+  private bannerSerial = 0;
+  private bannerUntil = 0;
+  private shown = '';
+  private shownFoot = '';
+
+  constructor(
+    parent: HTMLElement,
+    private readonly playerId: number,
+    private readonly tags: ReadonlyMap<number, Tag>,
+  ) {
+    this.box.className = 'lapbox';
+    const head = document.createElement('div');
+    head.className = 'lb-head';
+    this.lapNo.className = 'lb-lap';
+    this.running.className = 'lb-time';
+    head.append(this.lapNo, this.running);
+    const row = document.createElement('div');
+    row.className = 'lb-sectors';
+    for (let i = 0; i < SECTORS; i++) {
+      const el = document.createElement('div');
+      el.className = 'chip';
+      const label = document.createElement('span');
+      label.className = 'sn';
+      label.textContent = `S${String(i + 1)}`;
+      const time = document.createElement('span');
+      time.className = 'st';
+      el.append(label, time);
+      row.append(el);
+      this.chips.push({ el, time });
+    }
+    this.foot.className = 'lb-foot';
+    this.box.append(head, row, this.foot);
+    this.banner.className = 'banner';
+    const title = document.createElement('span');
+    title.className = 'bn-title';
+    title.textContent = 'ƏN SÜRƏTLİ DÖVRƏ';
+    this.bannerBar.className = 'bar';
+    this.bannerTag.className = 'bn-code';
+    this.bannerTime.className = 'bn-time';
+    this.banner.append(title, this.bannerBar, this.bannerTag, this.bannerTime);
+    parent.append(this.banner, this.box);
+  }
+
+  update(t: LapTimes, board: RaceBoard, time: number): void {
+    this.followSectors(t, board, time);
+    this.showBanner(board, time);
+    const finished = time < this.finishedUntil;
+    const lapNo = `DÖVRƏ ${String(finished ? t.laps : t.laps + 1)}`;
+    const running = finished
+      ? this.finishedText
+      : t.current === null
+        ? 'ÇIXIŞ DÖVRƏSİ'
+        : formatLapTime(t.current).slice(0, -2);
+    const key = `${lapNo}|${running}|${String(finished)}|${this.colours.join()}`;
+    if (key !== this.shown) {
+      this.shown = key;
+      this.lapNo.textContent = lapNo;
+      this.running.textContent = running;
+      this.running.className = finished ? `lb-time ${this.colours[SECTORS] ?? ''}` : 'lb-time';
+      this.chips.forEach((c, i) => {
+        const split = this.splits[i];
+        c.time.textContent = split === undefined ? '' : formatSplit(split);
+        c.el.className = `chip ${this.colours[i] ?? ''}`;
+      });
+    }
+    const foot = `SON ${formatLapTime(t.last)}   ƏN YAXŞI ${formatLapTime(t.best)}`;
+    if (foot !== this.shownFoot) this.foot.textContent = this.shownFoot = foot;
+  }
+
+  /** Colour each sector as it is completed; on a finished lap keep all three and the lap time up a while. */
+  private followSectors(t: LapTimes, board: RaceBoard, time: number): void {
+    if (t.laps > this.laps) {
+      this.laps = t.laps;
+      const last = t.last ?? 0;
+      const done = this.splits.reduce((a, b) => a + b, 0);
+      if (this.splits.length === SECTORS - 1) this.colour(SECTORS - 1, last - done, t, board);
+      const fieldLap = board.fieldBestLap(this.playerId);
+      const lapColour = sectorColour(last, t.best, fieldLap === null ? last : Math.min(fieldLap, t.best ?? last));
+      this.colours[SECTORS] = lapColour;
+      this.finishedText = formatLapTime(last);
+      this.finishedUntil = time + HOLD;
+      return;
+    }
+    if (time < this.finishedUntil) return;
+    if (this.colours.length > t.sectors.length) {
+      // a new lap: clear the chips
+      this.splits = [];
+      this.colours = [];
+    }
+    for (let i = this.splits.length; i < t.sectors.length; i++) {
+      const split = t.sectors[i];
+      if (split !== undefined) this.colour(i, split, t, board);
+    }
+  }
+
+  private colour(i: number, split: number, t: LapTimes, board: RaceBoard): void {
+    const own = t.bestSectors[i] ?? null;
+    const others = board.fieldBestSector(i, this.playerId);
+    const field = others === null ? own : own === null ? others : Math.min(others, own);
+    this.splits[i] = split;
+    this.colours[i] = sectorColour(split, own, field);
+  }
+
+  private showBanner(board: RaceBoard, time: number): void {
+    if (board.fastestSerial !== this.bannerSerial && board.fastestId !== null) {
+      this.bannerSerial = board.fastestSerial;
+      const tag = this.tags.get(board.fastestId);
+      this.bannerTag.textContent = tag ? tag.name : '';
+      this.bannerBar.style.background = hex(tag?.team ?? 0x888888);
+      this.bannerTime.textContent = formatLapTime(board.fastestLap);
+      this.bannerUntil = time + HOLD;
+      this.banner.classList.add('on');
+    } else if (this.bannerUntil !== 0 && time > this.bannerUntil) {
+      this.bannerUntil = 0;
+      this.banner.classList.remove('on');
+    }
+  }
+}

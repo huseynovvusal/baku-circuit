@@ -19,6 +19,8 @@ export const DROP_RPM = 10400;
 /** what the clutch holds the engine at for a standing start */
 export const LAUNCH_RPM = 10500;
 export const LIMITER_RPM = 15000;
+/** revs a driver holds on the grid with the clutch in while the lights come on */
+export const GRID_RPM = 11000;
 
 /** Gear for a road speed: -1 reverse, 0 neutral, 1..8. Agrees with the HUD's gear readout. */
 export function gearFor(kmh: number, reversing: boolean): number {

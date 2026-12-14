@@ -1,5 +1,13 @@
 import { clamp } from '@/core/math';
-import { gearFor, IDLE_RPM, LAUNCH_RPM, LIMITER_RPM, rpmFraction, rpmInGear } from './gearbox';
+import {
+  gearFor,
+  GRID_RPM,
+  IDLE_RPM,
+  LAUNCH_RPM,
+  LIMITER_RPM,
+  rpmFraction,
+  rpmInGear,
+} from './gearbox';
 
 /** What the engine sound needs from the car each frame. */
 export interface EngineInput {
@@ -11,6 +19,10 @@ export interface EngineInput {
   brake: number;
   /** rear wheelspin, 0..1 (fx/TyreSignals) */
   spin: number;
+  /** held on the grid with the clutch in: the throttle sets revs up to GRID_RPM, no gear */
+  held?: boolean;
+  /** multiplier on revs while the clutch bites at the start (StartSounds.clutchBog), 1 = none */
+  bog?: number;
 }
 
 /** How long an upshift cuts the drive, seconds. */
@@ -57,7 +69,7 @@ export class EngineModel {
 
   update(inp: EngineInput, dt: number): this {
     const throttle = clamp(inp.throttle, 0, 1);
-    const gear = gearFor(inp.kmh, inp.reversing);
+    const gear = inp.held ? 0 : gearFor(inp.kmh, inp.reversing);
     this.shift = gear > this.gear && this.gear >= 1 ? 1 : gear < this.gear && gear >= 1 ? -1 : 0;
     this.gear = gear;
     this.cutStart = this.shift === 1 && throttle > 0.3;
@@ -71,10 +83,13 @@ export class EngineModel {
     if (gear === 1) {
       // on power the clutch slips to hold launch revs until first gear catches up with them
       target = Math.max(target, IDLE_RPM + (LAUNCH_RPM - IDLE_RPM) * throttle);
+    } else if (inp.held) {
+      target = IDLE_RPM + throttle * (GRID_RPM - IDLE_RPM);
     } else if (gear === 0) {
       // free revving in neutral: full throttle runs into the limiter
       target = IDLE_RPM + throttle * (LIMITER_RPM + 400 - IDLE_RPM);
     }
+    target *= inp.bog ?? 1;
     target += clamp(inp.spin, 0, 1) * SPIN_RPM;
     if (this.blipLeft > 0) target += BLIP_RPM * (this.blipLeft / BLIP_SECONDS);
     this.limiter = target >= LIMITER_RPM;

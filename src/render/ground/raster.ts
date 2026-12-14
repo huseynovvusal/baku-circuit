@@ -24,7 +24,10 @@ export class LayerRaster {
     const ctx =
       typeof OffscreenCanvas === 'undefined'
         ? createCanvas(size).getContext('2d', { alpha: false, willReadFrequently: true })
-        : new OffscreenCanvas(size, size).getContext('2d', { alpha: false, willReadFrequently: true });
+        : new OffscreenCanvas(size, size).getContext('2d', {
+            alpha: false,
+            willReadFrequently: true,
+          });
     if (!ctx) throw new Error('2D canvas is not available');
     this.ctx = ctx;
   }

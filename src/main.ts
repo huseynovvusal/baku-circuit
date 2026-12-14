@@ -1,3 +1,4 @@
+import { runBrands } from '@/scenes/brands';
 import { runCityPreview } from '@/scenes/cityPreview';
 import { runFxPreview } from '@/scenes/fxPreview';
 import { runGallery } from '@/scenes/gallery';
@@ -22,6 +23,10 @@ document.documentElement.dataset.scene = scene;
 switch (scene) {
   case 'gallery':
     runGallery(canvas, 3);
+    ready();
+    break;
+  case 'brands':
+    runBrands(canvas);
     ready();
     break;
   case 'city':

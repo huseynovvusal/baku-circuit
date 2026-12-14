@@ -1,31 +1,16 @@
-import { GROUND_PX_PER_M, Paint, type GroundPlan, type Surface } from '@/world/GroundPlan';
+import { GROUND_PX_PER_M, type GroundPlan, type ShapeLayer } from '@/world/GroundPlan';
 import { makeSurface, type Surface as Canvas } from './canvas';
 import type { FollowCamera } from './FollowCamera';
-import { edgeField } from './ground/edgeField';
-import { LayerRaster, rasteriseDensity, rasteriseKinds } from './ground/raster';
-import { groundColour, type GroundPixel } from './GroundTexture';
+import { CS, Q, QS, S, TilePainter } from './ground/TilePainter';
+import type { TileReply, TileRequest } from './ground/tileProtocol';
 import { SQUASH } from './projection';
 
-/** Tile size in ground pixels (8 m). The ground is painted at full detail: one ground pixel = one game pixel. */
-const CS = 128;
-/** One pixel of overlap on every side hides the seams between rotated tiles. */
-const S = CS + 2;
-/** Extra pixels rasterised round a tile, so pixels near its edge still see their neighbours. */
-const M = 8;
-const R = CS + 2 * M;
-/** How far edge effects (kerb stones, shore foam) look, pixels. */
-const EDGE_CAP = M;
-/** Most tiles kept; 256 tiles of 130 x 130 x 4 bytes = 17.3 MB. */
-const MAX_TILES = 256;
+/** Most tiles kept unless the caller asks for more; 768 tiles of 130 x 130 x 4 bytes = 52 MB. */
+const MAX_TILES = 768;
 /** Milliseconds of tile building allowed per frame when the caller gives a normal budget. */
 const FRAME_MS = 3;
-/**
- * Ground pixels per pixel of a coarse stand-in tile. At 2 it is hard to tell from the full tile in motion
- * and costs about 40 % of one (quarter resolution costs 25 % but breaks the edge lines into blobs).
- */
-const Q = 2;
-/** Coarse tile size in its own pixels, with one pixel (Q ground pixels) of overlap on every side. */
-const QS = CS / Q + 2;
+/** Tiles asked of the worker at a time: few, so a new priority (a turn, a jump) is served soon. */
+const MAX_INFLIGHT = 4;
 /** Skid marks kept for a coarse tile until its full version is built. */
 const MAX_MARKS = 1024;
 
@@ -51,10 +36,13 @@ interface Tile {
 
 /** Tile building cost, for tuning. */
 export interface GroundStats {
+  /** full tiles painted on the main thread */
   builds: number;
   totalMs: number;
   maxMs: number;
-  /** coarse stand-ins drawn because a full tile on screen could not be built in time */
+  /** full tiles painted by the worker */
+  workerBuilds: number;
+  /** coarse stand-ins drawn because a full tile on screen was not ready in time */
   coarseBuilds: number;
   coarseMs: number;
 }
@@ -73,44 +61,116 @@ export function tileAction(have: 'none' | 'coarse' | 'full', mayBuild: boolean):
   return have === 'none' ? 'coarse' : 'draw';
 }
 
-const isKerb = (p: number): boolean => p === Paint.KerbRed || p === Paint.KerbWhite;
-/** Paint p ends next to a pixel with paint q (red and white kerb blocks count as one kerb). */
-const endsAt = (p: number, q: number | undefined): boolean =>
-  q !== p && !(isKerb(p) && isKerb(q ?? 0));
+/**
+ * Keys of the tiles within `radiusM` of a list of points (metres, x y pairs), in the order of the points:
+ * the first point's tiles first. Each tile once.
+ */
+export function tilesAlong(points: readonly number[], radiusM: number): number[] {
+  const out: number[] = [];
+  const seen = new Set<number>();
+  const tileM = CS / GROUND_PX_PER_M;
+  const r = radiusM / tileM;
+  for (let i = 0; i + 1 < points.length; i += 2) {
+    const px = (points[i] ?? 0) / tileM;
+    const py = (points[i + 1] ?? 0) / tileM;
+    for (let cy = Math.floor(py - r); cy <= Math.floor(py + r); cy++)
+      for (let cx = Math.floor(px - r); cx <= Math.floor(px + r); cx++) {
+        // distance from the point to the nearest point of the tile, in tiles
+        const dx = Math.max(cx - px, 0, px - cx - 1);
+        const dy = Math.max(cy - py, 0, py - cy - 1);
+        if (dx * dx + dy * dy > r * r) continue;
+        const key = tileKey(cx, cy);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(key);
+      }
+  }
+  return out;
+}
+
+function tileKey(cx: number, cy: number): number {
+  return (cx + 32768) * 65536 + (cy + 32768);
+}
+
+const keyX = (key: number): number => Math.floor(key / 65536) - 32768;
+const keyY = (key: number): number => (key % 65536) - 32768;
+
+export interface GroundRendererOptions {
+  /** paint tiles in a worker as well (default: when the page can start one) */
+  readonly worker?: boolean;
+}
 
 /**
  * Paints the ground as a cache of small textured tiles at full detail. A tile is rasterised once from the
  * GroundPlan (surfaces, paint, rubber), textured pixel by pixel, and then only drawn with the camera transform.
- * Tiles are built within a time budget per frame, the ones on screen first, then a ring round the screen so
- * the tiles a fast car drives into are usually ready. Skid marks are stamped straight into the tiles.
+ * A worker paints the tiles ahead of time: the ones on screen first, then the tiles along a route the caller
+ * names (the lap ahead of the player, see `want`), then a ring round the screen. Tiles on screen that are
+ * still missing are built on this thread within a time budget per frame, and past the budget a cheap coarse
+ * stand-in is drawn, so the ground never has a hole. Skid marks are stamped straight into the tiles.
  */
 export class GroundRenderer {
-  readonly stats: GroundStats = { builds: 0, totalMs: 0, maxMs: 0, coarseBuilds: 0, coarseMs: 0 };
-  private readonly tiles = new Map<number, Tile>();
-  private readonly raster = new LayerRaster(R);
-  private readonly coarseRaster = new LayerRaster(QS, 1 / Q);
-  private readonly coarseSurface = new Uint8Array(QS * QS);
-  private readonly coarsePaint = new Uint8Array(QS * QS);
-  private readonly coarseRubber = new Uint8Array(QS * QS);
-  private readonly surfaceMap = new Uint8Array(R * R);
-  private readonly paintMap = new Uint8Array(R * R);
-  private readonly rubberMap = new Uint8Array(R * R);
-  private readonly dist = new Uint8Array(R * R);
-  private readonly next = new Uint8Array(R * R);
-  private readonly pixel: GroundPixel = {
-    surface: 0 as Surface,
-    paint: Paint.None,
-    rubber: 0,
-    dist: 0,
-    next: 0 as Surface,
-    paintEdge: false,
+  readonly stats: GroundStats = {
+    builds: 0,
+    totalMs: 0,
+    maxMs: 0,
+    workerBuilds: 0,
+    coarseBuilds: 0,
+    coarseMs: 0,
   };
+  /** most tiles kept; raise it to hold a longer route (recordings) */
+  capacity = MAX_TILES;
+  private readonly tiles = new Map<number, Tile>();
+  private readonly painter: TilePainter;
+  private worker: Worker | null = null;
+  private readonly inflight = new Set<number>();
+  /** tiles the worker should paint, most wanted first; rebuilt every frame */
+  private queue: number[] = [];
+  /** tiles along the caller's route, nearest first */
+  private route: number[] = [];
   private frame = 0;
   /** screen centre on the ground last frame, ground pixels, to prefetch in the direction of travel */
   private lastX = NaN;
   private lastY = NaN;
 
-  constructor(private readonly plan: GroundPlan) {}
+  constructor(plan: GroundPlan, options: GroundRendererOptions = {}) {
+    this.painter = new TilePainter(plan);
+    if ((options.worker ?? true) && typeof Worker !== 'undefined') this.startWorker(plan);
+  }
+
+  /**
+   * Ask for the tiles within `radiusM` of a list of points (metres, x y pairs), nearest first: they are
+   * painted ahead of time and kept while they stay wanted. Replaces the previous route.
+   */
+  want(points: readonly number[], radiusM: number): void {
+    this.route = tilesAlong(points, radiusM);
+  }
+
+  /** How many tiles of the current route are not built yet. */
+  get routeMissing(): number {
+    let n = 0;
+    for (const key of this.route) if (!this.full(key)) n++;
+    return n;
+  }
+
+  /**
+   * Build tiles of the route for about `budgetMs` on this thread and keep the worker busy with the rest
+   * (loading screens). Returns how many route tiles are still missing.
+   */
+  pump(budgetMs: number): number {
+    this.frame++;
+    const started = performance.now();
+    for (const key of this.route) this.touch(key);
+    this.queue = this.route.slice();
+    this.feed();
+    for (let i = this.queue.length - 1; i >= 0; i--) {
+      if (performance.now() - started >= budgetMs) break;
+      // from the far end, so this thread and the worker do not paint the same tile
+      const key = this.queue[i];
+      if (key === undefined || this.full(key) || this.inflight.has(key)) continue;
+      this.install(key, this.build(keyX(key), keyY(key)));
+    }
+    return this.routeMissing;
+  }
 
   /**
    * @param budget how many missing tiles may be built this frame; above 64 every missing tile is built
@@ -138,7 +198,8 @@ export class GroundRenderer {
     const vr = Math.hypot(W / 2, H / 2 / SQUASH) + CS * 2;
     const reach = CS * 0.75;
     const ahead = CS * 2;
-    const prefetch: [number, number, number][] = [];
+    const ring: [number, number][] = [];
+    const upgrade: number[] = [];
     const mvx = Number.isFinite(this.lastX) ? wcx - this.lastX : 0;
     const mvy = Number.isFinite(this.lastY) ? wcy - this.lastY : 0;
     this.lastX = wcx;
@@ -156,43 +217,47 @@ export class GroundRenderer {
         const sy = cam.screenY(mx, my);
         const out = Math.max(-sx, sx - W, -sy, sy - H);
         if (out > reach + ahead) continue;
-        const key = GroundRenderer.key(cx, cy);
+        const key = tileKey(cx, cy);
         let tile = this.tiles.get(key);
         if (out > reach) {
           const behind =
             moving && ((cx + 0.5) * CS - wcx) * mvx + ((cy + 0.5) * CS - wcy) * mvy < 0;
           if (tile) tile.lastUsed = this.frame;
-          else if (!behind) prefetch.push([out, cx, cy]);
+          if ((!tile || tile.coarse) && !behind) ring.push([out, key]);
           continue;
         }
         const action = tileAction(tile ? (tile.coarse ? 'coarse' : 'full') : 'none', mayBuild());
         if (action === 'build') {
           left--;
           built++;
-          const old = tile;
-          tile = this.build(cx, cy);
-          if (old) for (const m of old.marks) this.mark(tile, m);
-          this.tiles.set(key, tile);
+          tile = this.install(key, this.build(cx, cy));
         } else if (action === 'coarse') {
-          tile = this.buildCoarse(cx, cy);
-          this.tiles.set(key, tile);
+          tile = this.install(key, this.buildCoarse(cx, cy));
         }
         if (!tile) continue;
+        if (tile.coarse) upgrade.push(key);
         tile.lastUsed = this.frame;
         ctx.drawImage(tile.surface.canvas, tile.x0, tile.y0, tile.size, tile.size);
       }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = smooth;
-    // with time to spare, build the nearest tiles just off screen
-    prefetch.sort((p, q) => p[0] - q[0]);
-    for (const [, cx, cy] of prefetch) {
-      if (left <= 0 || performance.now() - started >= FRAME_MS) break;
-      left--;
-      const tile = this.build(cx, cy);
-      tile.lastUsed = this.frame;
-      this.tiles.set(GroundRenderer.key(cx, cy), tile);
-    }
-    if (this.tiles.size > MAX_TILES) this.trim(MAX_TILES - 32);
+    for (const key of this.route) this.touch(key);
+    ring.sort((p, q) => p[0] - q[0]);
+    // the worker's list: coarse tiles on screen, the route, then the ring round the screen
+    this.queue = upgrade.concat(
+      this.route,
+      ring.map((r) => r[1]),
+    );
+    if (this.worker) this.feed();
+    else
+      // no worker: with time to spare, build the nearest tiles of the list on this thread
+      for (const key of this.queue) {
+        if (left <= 0 || performance.now() - started >= FRAME_MS) break;
+        if (this.full(key)) continue;
+        left--;
+        this.install(key, this.build(keyX(key), keyY(key)));
+      }
+    if (this.tiles.size > this.capacity) this.trim(this.capacity - 32);
   }
 
   /**
@@ -206,16 +271,11 @@ export class GroundRenderer {
     // a mark on a tile border goes into every tile it touches (tiles overlap by a pixel)
     for (let cy = Math.floor((py - 1) / CS); cy <= Math.floor((py + m.size) / CS); cy++)
       for (let cx = Math.floor((px - 1) / CS); cx <= Math.floor((px + m.size) / CS); cx++) {
-        const tile = this.tiles.get(GroundRenderer.key(cx, cy));
+        const tile = this.tiles.get(tileKey(cx, cy));
         if (!tile) continue;
         if (!tile.coarse) this.mark(tile, m);
         else if (tile.marks.length < MAX_MARKS) tile.marks.push(m);
       }
-  }
-
-  private mark(tile: Tile, m: Mark): void {
-    tile.surface.ctx.fillStyle = m.colour;
-    tile.surface.ctx.fillRect(m.px - tile.x0, m.py - tile.y0, m.size, m.size);
   }
 
   /** Number of tiles in the cache and their memory in bytes (coarse tiles counted at full size, an upper bound). */
@@ -223,79 +283,113 @@ export class GroundRenderer {
     return { tiles: this.tiles.size, bytes: this.tiles.size * S * S * 4 };
   }
 
+  private full(key: number): boolean {
+    const t = this.tiles.get(key);
+    return t !== undefined && !t.coarse;
+  }
+
+  private touch(key: number): void {
+    const t = this.tiles.get(key);
+    if (t) t.lastUsed = this.frame;
+  }
+
+  /** Put a tile in the cache; a full tile replacing a coarse one gets the marks the coarse one kept. */
+  private install(key: number, tile: Tile): Tile {
+    const old = this.tiles.get(key);
+    if (old?.coarse && !tile.coarse) for (const m of old.marks) this.mark(tile, m);
+    this.tiles.set(key, tile);
+    return tile;
+  }
+
+  private mark(tile: Tile, m: Mark): void {
+    tile.surface.ctx.fillStyle = m.colour;
+    tile.surface.ctx.fillRect(m.px - tile.x0, m.py - tile.y0, m.size, m.size);
+  }
+
+  /** Send the worker the most wanted tiles it does not have yet, up to MAX_INFLIGHT at a time. */
+  private feed(): void {
+    const worker = this.worker;
+    if (!worker) return;
+    for (const key of this.queue) {
+      if (this.inflight.size >= MAX_INFLIGHT) return;
+      if (this.full(key) || this.inflight.has(key)) continue;
+      this.inflight.add(key);
+      const request: TileRequest = { type: 'tile', cx: keyX(key), cy: keyY(key) };
+      worker.postMessage(request);
+    }
+  }
+
+  private startWorker(plan: GroundPlan): void {
+    let worker: Worker;
+    try {
+      worker = new Worker(new URL('./ground/tileWorker.ts', import.meta.url), { type: 'module' });
+    } catch {
+      return;
+    }
+    const shapes = (layers: readonly ShapeLayer[]): ShapeLayer['shapes'][] =>
+      layers.map((l) => l.shapes);
+    const layers: TileRequest = {
+      type: 'layers',
+      surfaces: shapes(plan.surfaces),
+      paints: shapes(plan.paints),
+      rubber: plan.rubberLayer.shapes,
+    };
+    worker.postMessage(layers);
+    worker.onmessage = (e: MessageEvent<TileReply>) => {
+      this.receive(e.data);
+    };
+    // a worker that cannot start leaves the work to this thread
+    worker.onerror = () => {
+      worker.terminate();
+      this.worker = null;
+      this.inflight.clear();
+    };
+    this.worker = worker;
+  }
+
+  private receive({ cx, cy, pixels }: TileReply): void {
+    const key = tileKey(cx, cy);
+    this.inflight.delete(key);
+    if (!this.full(key)) {
+      const surface = makeSurface(S, S, true);
+      surface.ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer), S, S), 0, 0);
+      this.install(key, {
+        surface,
+        x0: cx * CS - 1,
+        y0: cy * CS - 1,
+        size: S,
+        coarse: false,
+        marks: [],
+        lastUsed: this.frame,
+      });
+      this.stats.workerBuilds++;
+    }
+    this.feed();
+  }
+
   private build(cx: number, cy: number): Tile {
     const t0 = performance.now();
-    const rx = cx * CS - M;
-    const ry = cy * CS - M;
-    rasteriseKinds(this.raster, rx, ry, this.plan.surfaces, this.surfaceMap);
-    rasteriseKinds(this.raster, rx, ry, this.plan.paints, this.paintMap);
-    rasteriseDensity(this.raster, rx, ry, this.plan.rubberLayer, this.rubberMap);
-    edgeField(this.surfaceMap, R, EDGE_CAP, this.dist, this.next);
-    const x0 = cx * CS - 1;
-    const y0 = cy * CS - 1;
+    const pixels = this.painter.paint(cx, cy);
     const surface = makeSurface(S, S, true);
-    const img = surface.ctx.createImageData(S, S);
-    const out = new Uint32Array(img.data.buffer);
-    const px = this.pixel;
-    const paint = this.paintMap;
-    for (let y = 0; y < S; y++)
-      for (let x = 0; x < S; x++) {
-        const i = (y + M - 1) * R + (x + M - 1);
-        const p = paint[i] ?? 0;
-        px.surface = (this.surfaceMap[i] ?? 0) as Surface;
-        px.paint = p as Paint;
-        px.rubber = this.rubberMap[i] ?? 0;
-        px.dist = this.dist[i] ?? EDGE_CAP;
-        px.next = (this.next[i] ?? 0) as Surface;
-        px.paintEdge =
-          p !== 0 &&
-          (endsAt(p, paint[i - 1]) ||
-            endsAt(p, paint[i + 1]) ||
-            endsAt(p, paint[i - R]) ||
-            endsAt(p, paint[i + R]));
-        const c = groundColour(px, x0 + x, y0 + y);
-        // ImageData is RGBA in memory: little-endian ABGR as a 32-bit word
-        out[y * S + x] = 0xff000000 | ((c & 255) << 16) | (c & 0xff00) | ((c >> 16) & 255);
-      }
-    surface.ctx.putImageData(img, 0, 0);
+    surface.ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer), S, S), 0, 0);
     const ms = performance.now() - t0;
     this.stats.builds++;
     this.stats.totalMs += ms;
     this.stats.maxMs = Math.max(this.stats.maxMs, ms);
+    const x0 = cx * CS - 1;
+    const y0 = cy * CS - 1;
     return { surface, x0, y0, size: S, coarse: false, marks: [], lastUsed: this.frame };
   }
 
-  /**
-   * A cheap stand-in at half the resolution: the right surfaces, paint and rubber in their texture colours,
-   * without surface outlines, kerb stone edges or shore foam (no edge field).
-   */
   private buildCoarse(cx: number, cy: number): Tile {
     const t0 = performance.now();
-    const x0 = cx * CS - Q;
-    const y0 = cy * CS - Q;
-    rasteriseKinds(this.coarseRaster, x0, y0, this.plan.surfaces, this.coarseSurface);
-    rasteriseKinds(this.coarseRaster, x0, y0, this.plan.paints, this.coarsePaint);
-    rasteriseDensity(this.coarseRaster, x0, y0, this.plan.rubberLayer, this.coarseRubber);
+    const pixels = this.painter.paintCoarse(cx, cy);
     const surface = makeSurface(QS, QS, true);
-    const img = surface.ctx.createImageData(QS, QS);
-    const out = new Uint32Array(img.data.buffer);
-    const px = this.pixel;
-    px.dist = EDGE_CAP;
-    px.paintEdge = false;
-    for (let y = 0; y < QS; y++)
-      for (let x = 0; x < QS; x++) {
-        const i = y * QS + x;
-        px.surface = (this.coarseSurface[i] ?? 0) as Surface;
-        px.next = px.surface;
-        px.paint = (this.coarsePaint[i] ?? 0) as Paint;
-        px.rubber = this.coarseRubber[i] ?? 0;
-        // the block's first ground pixel: slab joints (every 8 pixels) still land on a block
-        const c = groundColour(px, x0 + x * Q, y0 + y * Q);
-        out[i] = 0xff000000 | ((c & 255) << 16) | (c & 0xff00) | ((c >> 16) & 255);
-      }
-    surface.ctx.putImageData(img, 0, 0);
+    surface.ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer), QS, QS), 0, 0);
     this.stats.coarseBuilds++;
     this.stats.coarseMs += performance.now() - t0;
+    const x0 = cx * CS - Q;
+    const y0 = cy * CS - Q;
     return { surface, x0, y0, size: QS * Q, coarse: true, marks: [], lastUsed: this.frame };
   }
 
@@ -304,9 +398,5 @@ export class GroundRenderer {
       .filter(([, t]) => t.lastUsed < this.frame)
       .sort((p, q) => p[1].lastUsed - q[1].lastUsed);
     for (const [key] of old.slice(0, this.tiles.size - max)) this.tiles.delete(key);
-  }
-
-  private static key(cx: number, cy: number): number {
-    return (cx + 32768) * 65536 + (cy + 32768);
   }
 }
