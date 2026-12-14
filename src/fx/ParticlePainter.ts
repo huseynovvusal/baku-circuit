@@ -12,11 +12,11 @@ export type ParticleLayer = 'ground' | 'air' | 'all';
 const MAX_PUFF_RADIUS = 11;
 /** How much of a puff is left at each stage of its fade: opacity, and the share of pixels kept. */
 const PUFF_STAGES: readonly (readonly [fromLife: number, alpha: number, keep: number])[] = [
-  [0.62, 0.6, 4],
-  [0.42, 0.48, 4],
-  [0.27, 0.48, 3],
-  [0.13, 0.36, 2],
-  [0, 0.36, 1],
+  [0.62, 0.58, 4],
+  [0.42, 0.46, 4],
+  [0.27, 0.46, 3],
+  [0.13, 0.34, 2],
+  [0, 0.34, 1],
 ];
 /** Ordered dither, 4 x 4: a pixel is kept when its threshold is below 4 * keep. */
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5] as const;
@@ -115,7 +115,7 @@ export class ParticlePainter {
       const sy = Math.floor(cam.screenY(wx, wy) - (p.z[i] ?? 0) * PX_PER_M);
       if (sx < -r || sx > W + r || sy < -r || sy > H + r) continue;
       const t = (p.life[i] ?? 0) / (p.maxLife[i] ?? 1);
-      let alpha = 0.36;
+      let alpha = 0.34;
       let keep = 1;
       for (const [from, a, k] of PUFF_STAGES)
         if (t >= from) {
@@ -189,7 +189,8 @@ export class ParticlePainter {
     const d = 2 * r + 1;
     const surface = makeSurface(d, d);
     const g = surface.ctx;
-    g.fillStyle = css(colour);
+    const lit = css(colour);
+    const shaded = css(shade(colour, 0.84));
     const edge = (r - 1) * (r - 1);
     for (let y = 0; y < d; y++)
       for (let x = 0; x < d; x++) {
@@ -198,7 +199,10 @@ export class ParticlePainter {
         // the rim is always one step thinner than the body, so a puff never has a hard outline
         const k = d2 > edge && r > 2 ? keep - 1 : keep;
         const threshold = BAYER[((y + phase) & 3) * 4 + ((x + (phase >> 1)) & 3)] ?? 0;
-        if (threshold < k * 4) g.fillRect(x, y, 1, 1);
+        if (threshold >= k * 4) continue;
+        // lit from the upper left like everything else: the lower right of a puff is in its own shade
+        g.fillStyle = (x - r) * 0.5 + (y - r) > r * 0.4 ? shaded : lit;
+        g.fillRect(x, y, 1, 1);
       }
     sprite = surface.canvas;
     this.puffs.set(key, sprite);

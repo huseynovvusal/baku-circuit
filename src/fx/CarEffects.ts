@@ -29,6 +29,7 @@ export interface CarEffectsOptions {
 
 /** A frame longer than this is treated as this long: after a pause the effects do not catch up in one go. */
 const MAX_DT = 0.1;
+const MAX_MOVE = 12;
 
 /**
  * Everything cosmetic that cars cause: tyre smoke, skid marks, sparks, crash debris and camera shake.
@@ -65,21 +66,22 @@ export class CarEffects {
 
   /**
    * Advance the effects by one rendered frame.
-   * @param dt seconds since the previous call
    * @param cars every car, in simulation order
    * @param inputs what each driver asked for in the latest step, indexed by car id like Simulation.step
    * @param events everything the simulation steps reported since the previous call
+   * @param dt seconds since the previous call
    */
   update(
-    dt: number,
     cars: readonly Car[],
     inputs: readonly CarInput[],
     events: readonly SimEvent[],
+    dt: number,
   ): void {
     const h = Math.min(Math.max(dt, 0), MAX_DT);
     for (const car of cars) this.trackMovement(car);
     for (const e of events) {
-      const car = cars[e.carId]?.id === e.carId ? cars[e.carId] : cars.find((c) => c.id === e.carId);
+      const car =
+        cars[e.carId]?.id === e.carId ? cars[e.carId] : cars.find((c) => c.id === e.carId);
       if (car) this.walls.hit(e, car, this.state(car.id));
     }
     if (h > 0)
@@ -117,7 +119,7 @@ export class CarEffects {
     this.skidMarks.lift(carId);
     const st = this.state(carId);
     st.seen = false;
-    st.scrapeLeft = 0;
+    st.wallKnown = false;
     st.scrapePen.lift();
   }
 
@@ -129,8 +131,12 @@ export class CarEffects {
 
   private trackMovement(car: Car): void {
     const st = this.state(car.id);
-    st.moveX = st.seen ? car.x - st.prevX : 0;
-    st.moveY = st.seen ? car.y - st.prevY : 0;
+    const dx = car.x - st.prevX;
+    const dy = car.y - st.prevY;
+    // a jump further than any car can drive in a frame means the car was put somewhere else
+    const driven = st.seen && dx * dx + dy * dy < MAX_MOVE * MAX_MOVE;
+    st.moveX = driven ? dx : 0;
+    st.moveY = driven ? dy : 0;
     st.prevX = car.x;
     st.prevY = car.y;
     st.seen = true;

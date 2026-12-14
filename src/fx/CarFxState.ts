@@ -35,12 +35,15 @@ export class CarFxState {
   floorSparksDue = 0;
   lastBrake = 0;
 
-  /** seconds the car is still taken to be grinding along a barrier, and the barrier's normal */
-  scrapeLeft = 0;
-  scrapeNx = 0;
-  scrapeNy = 0;
-  /** which flank touches: -1 left, 1 right, 0 the nose */
-  scrapeSide = 0;
+  /**
+   * The stretch of barrier the car last hit, as a point on it and its normal (pointing onto the track).
+   * While the car stays against that line it is taken to be grinding along the barrier.
+   */
+  wallKnown = false;
+  wallX = 0;
+  wallY = 0;
+  wallNx = 0;
+  wallNy = 0;
   scrapeSparksDue = 0;
   scrapeChipsDue = 0;
   readonly scrapePen = new MarkTrail(M_PER_PX);

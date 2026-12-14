@@ -1,4 +1,5 @@
 import { runCityPreview } from '@/scenes/cityPreview';
+import { runFxPreview } from '@/scenes/fxPreview';
 import { runGallery } from '@/scenes/gallery';
 import { runGame } from '@/scenes/gameScene';
 import { runMapScene } from '@/scenes/mapScene';
@@ -25,6 +26,9 @@ switch (scene) {
     break;
   case 'city':
     runCityPreview(canvas, ready);
+    break;
+  case 'fx':
+    runFxPreview(canvas, ready);
     break;
   case 'map':
     runMapScene(canvas, hud, ready);

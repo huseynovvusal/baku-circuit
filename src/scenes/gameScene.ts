@@ -1,4 +1,5 @@
-import { Game } from '@/game/Game';
+import { Game, type GameOptions } from '@/game/Game';
+import { Scenery } from '@/game/Scenery';
 import { bakuTrack, bakuWorld } from '@/world/baku';
 
 /** Where the Maiden Tower stands, metres. The default drive starts a little before it. */
@@ -6,7 +7,8 @@ const MAIDEN_TOWER = [-490, 316] as const;
 
 /**
  * The game itself. URL parameters: demo=1 (autopilot), at=<lap distance in metres>, t=<seconds> (simulate
- * that long, draw one frame and stop), h=<screen height in game pixels>.
+ * that long, draw one frame and stop), h=<screen height in game pixels>, px/py/pa=<fixed camera: metres and
+ * degrees, pa is the world direction that points up the screen>.
  */
 export function runGame(
   canvas: HTMLCanvasElement,
@@ -24,8 +26,15 @@ export function runGame(
     demo: q.get('demo') === '1',
     startAt: num('at') ?? nearTower - 320,
     freezeAt: num('t'),
+    photo: photoView(num('px'), num('py'), num('pa')),
     viewHeight: num('h'),
   });
+  for (const layer of new Scenery(bakuTrack, game.walls, bakuWorld).layers) game.addLayer(layer);
   game.start(onFrame);
   return game;
+}
+
+function photoView(x: number | null, y: number | null, angle: number | null): GameOptions['photo'] {
+  if (x === null || y === null) return null;
+  return { x, y, angle: ((angle ?? -90) * Math.PI) / 180 };
 }

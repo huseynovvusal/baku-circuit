@@ -10,6 +10,7 @@ export const enum Ground {
   Grass,
   Pool,
   Street,
+  Dash,
   Footprint,
   Track,
   Rubber,
@@ -18,7 +19,7 @@ export const enum Ground {
   KerbWhite,
   Chequer,
 }
-export const GROUND_KINDS = 12;
+export const GROUND_KINDS = 13;
 
 /** A filled polygon or a stroked line, in world pixels, with its bounding box. */
 export interface GroundShape {
@@ -55,11 +56,38 @@ export class GroundPlan {
     for (const p of world.water) this.fill(Ground.Pool, p);
     for (const r of world.roads) {
       const w = STREET_WIDTH[r.kind];
-      if (w !== undefined) this.line(Ground.Street, r.pts, w);
+      if (w === undefined) continue;
+      this.line(Ground.Street, r.pts, w);
+      if (w >= 7) this.addDashes(r.pts);
     }
     for (const b of world.buildings) this.fill(Ground.Footprint, b.poly);
     this.addTrack(track);
     this.addStartGrid(track);
+  }
+
+  /** Broken centre line of a city street: 3 m dashes, 6 m gaps. */
+  private addDashes(pts: readonly Pt[]): void {
+    let along = 0;
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      if (!a || !b) continue;
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (len === 0) continue;
+      const ux = (b[0] - a[0]) / len;
+      const uy = (b[1] - a[1]) / len;
+      // dashes start at multiples of 9 m measured along the whole street
+      for (let s = Math.ceil(along / 9) * 9 - along; s + 3 <= len; s += 9)
+        this.line(
+          Ground.Dash,
+          [
+            [a[0] + ux * s, a[1] + uy * s],
+            [a[0] + ux * (s + 3), a[1] + uy * (s + 3)],
+          ],
+          0.2,
+        );
+      along += len;
+    }
   }
 
   private addTrack(track: Track): void {

@@ -39,7 +39,7 @@ export class TyreSmoke {
       st.slideSmokeDue = 0;
       return;
     }
-    const rate = 6 + 40 * slide;
+    const rate = 10 + 50 * slide;
     const n = owed(st.slideSmokeDue, rate, dt);
     st.slideSmokeDue = carry(st.slideSmokeDue, rate, dt);
     for (let k = 0; k < n; k++) {
@@ -56,21 +56,21 @@ export class TyreSmoke {
       st.spinSmokeDue = 0;
       return;
     }
-    const rate = 34 * spin;
+    const rate = 30 * spin;
     const n = owed(st.spinSmokeDue, rate, dt);
     st.spinSmokeDue = carry(st.spinSmokeDue, rate, dt);
     const ca = Math.cos(car.heading);
     const sa = Math.sin(car.heading);
     for (let k = 0; k < n; k++) {
       // a spinning tyre throws its smoke backwards
-      const back = this.emit.range(1, 4.5);
+      const back = this.emit.range(2, 7);
       this.puff(
         car,
         st,
         TyreSmoke.wheel(false, this.emit.chance(0.5)),
         car.vx * 0.1 - ca * back,
         car.vy * 0.1 - sa * back,
-        0.3 + 0.6 * spin,
+        0.2 + 0.5 * spin,
       );
     }
   }
@@ -82,7 +82,8 @@ export class TyreSmoke {
       st.lockSmokeDue = 0;
       return;
     }
-    const rate = 22 * lock;
+    // faster means more road per second to leave smoke over
+    const rate = 45 * lock * clamp(0.4 + car.speed / 40, 0.5, 1.5);
     const n = owed(st.lockSmokeDue, rate, dt);
     st.lockSmokeDue = carry(st.lockSmokeDue, rate, dt);
     const turning = Math.abs(car.steer) > 0.2;

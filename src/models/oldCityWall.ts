@@ -66,7 +66,7 @@ export function buildCityWall(lengthM: number = WALL_SEGMENT_M): Vox {
   const y1 = 1 + THICK;
   v.box(0, y0, 0, L, y1, WALK, (x, y, z) => face(x + (y === y0 ? 400 : 0), z));
   // the foot of the wall is a little thicker
-  v.box(0, 0, 0, L, THICK + 2, vx(0.75), (x, y, z) => shade(face(x + 200, z), 0.93));
+  v.box(0, 0, 0, L, THICK + 2, vx(0.75), (x, _y, z) => shade(face(x + 200, z), 0.93));
   v.repaint((x, y, z, _c, top) =>
     top && z === WALK - 1 ? shade(WALK_STONE, 0.95 + 0.08 * hashf(x >> 2, y >> 2, 3)) : null,
   );
@@ -125,7 +125,8 @@ export function buildBastion(): Vox {
       if (inTower(x, y, PARAPET_THICK)) continue;
       const townSide = y + 0.5 < cy - half + PARAPET_THICK;
       const h = townSide ? BREAST : parapetHeight(u);
-      for (let z = 0; z < h; z++) v.set(x, y, top + z, inSlit(u, z) && !townSide ? SLIT : face(u, top + z));
+      for (let z = 0; z < h; z++)
+        v.set(x, y, top + z, inSlit(u, z) && !townSide ? SLIT : face(u, top + z));
     }
   return v;
 }

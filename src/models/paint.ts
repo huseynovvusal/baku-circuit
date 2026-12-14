@@ -59,8 +59,8 @@ export function masonryTone(u: number, z: number, m: Masonry): number {
 /** Weathered limestone: block tones plus large darker stains. `u` runs along the wall face. */
 export function limestone(base: Rgb, stain: Rgb, m: Masonry): (u: number, z: number) => Rgb {
   return (u, z) => {
-    const patch = vnoise(u / 26, z / 34, m.seed + 11);
-    const c = patch > 0.52 ? mix(base, stain, (patch - 0.52) * 1.1) : base;
+    const patch = vnoise(u / 22, z / 24, m.seed + 11);
+    const c = patch > 0.55 ? mix(base, stain, (patch - 0.55) * 0.9) : base;
     return shade(c, masonryTone(u, z, m));
   };
 }

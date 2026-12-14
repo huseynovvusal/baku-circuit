@@ -168,7 +168,11 @@ export class ParticleSystem {
         this.size[i] = (this.size[i] ?? 0) + (this.grow[i] ?? 0) * dt;
       } else {
         const drag =
-          kind === ParticleKind.Spark ? sparkDrag : kind === ParticleKind.Dust ? dustDrag : chipDrag;
+          kind === ParticleKind.Spark
+            ? sparkDrag
+            : kind === ParticleKind.Dust
+              ? dustDrag
+              : chipDrag;
         vx *= drag;
         vy *= drag;
         const airborne = z > 0 || vz > 0;

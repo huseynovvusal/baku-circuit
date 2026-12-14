@@ -50,7 +50,15 @@ export function buildDatePalm(variant: number): Vox {
   // clusters of dates under the crown
   for (let i = 0; i < 3; i++) {
     const a = rnd() * TAU;
-    v.ellipsoid(head.x + Math.cos(a) * 3.5, head.y + Math.sin(a) * 3.5, h - 4, 1.5, 1.5, 2, 0xc9822a);
+    v.ellipsoid(
+      head.x + Math.cos(a) * 3.5,
+      head.y + Math.sin(a) * 3.5,
+      h - 4,
+      1.5,
+      1.5,
+      2,
+      0xc9822a,
+    );
   }
   return v;
 }
@@ -73,7 +81,13 @@ function frond(v: Vox, x0: number, y0: number, z0: number, f: Frond): void {
     const d = k / 2;
     const t = d / f.length;
     const z = z0 + f.rise * Math.sin(Math.min(1, t * 1.6) * (Math.PI / 2)) - f.droop * d * d;
-    const green = f.dead ? 0x9a8450 : t > 0.8 ? 0x7fa046 : hashf(k, Math.round(f.dir * 9), 4) < 0.5 ? 0x3d7a3c : 0x4c8f44;
+    const green = f.dead
+      ? 0x9a8450
+      : t > 0.8
+        ? 0x7fa046
+        : hashf(k, Math.round(f.dir * 9), 4) < 0.5
+          ? 0x3d7a3c
+          : 0x4c8f44;
     const x = x0 + cx * d;
     const y = y0 + cy * d;
     v.set(x, y, z, f.dead ? 0x8a7444 : 0x356c36);
@@ -134,7 +148,11 @@ function planeFoliage(variant: number, z0: number, z1: number): VoxelPaint {
   const base = leaves(0x3c6b2e, 0x4f8638, 0x6ea045, 31 + variant);
   return (x, y, z) => {
     const t = (z - z0) / (z1 - z0);
-    return mix(mix(base(x, y, z), 0x24451f, 0.35 * (1 - t)), 0x9dbb55, t > 0.7 ? (t - 0.7) * 0.5 : 0);
+    return mix(
+      mix(base(x, y, z), 0x24451f, 0.35 * (1 - t)),
+      0x9dbb55,
+      t > 0.7 ? (t - 0.7) * 0.5 : 0,
+    );
   };
 }
 
@@ -155,7 +173,9 @@ export function buildCypress(variant: number): Vox {
     const profile = t < 0.25 ? 0.7 + 1.2 * t : Math.pow(1 - (t - 0.25) / 0.75, 0.75);
     const wobble = 1 + 0.12 * (hashf(z >> 2, variant, 6) - 0.5);
     const rz = Math.max(0.8, r * profile * wobble);
-    v.cylinder(c + skew * t, c, z, z + 1, rz, (x, y, zz) => mix(foliage(x, y, zz), 0x4c7f43, t * 0.25));
+    v.cylinder(c + skew * t, c, z, z + 1, rz, (x, y, zz) =>
+      mix(foliage(x, y, zz), 0x4c7f43, t * 0.25),
+    );
   }
   return v;
 }
@@ -172,7 +192,15 @@ export function buildBush(variant: number): Vox {
   v.ellipsoid(c, c, h * 0.45, r, r, h * 0.6, foliage);
   for (let i = 0; i < 3; i++) {
     const a = rnd() * TAU;
-    v.ellipsoid(c + Math.cos(a) * r * 0.45, c + Math.sin(a) * r * 0.45, h * 0.5, r * 0.6, r * 0.6, h * 0.5, foliage);
+    v.ellipsoid(
+      c + Math.cos(a) * r * 0.45,
+      c + Math.sin(a) * r * 0.45,
+      h * 0.5,
+      r * 0.6,
+      r * 0.6,
+      h * 0.5,
+      foliage,
+    );
   }
   if (variant % 2 === 1)
     v.repaint((x, y, z, _c, top) => (top && hashf(x, y, z + 3) < 0.12 ? 0xe9e2f0 : null));

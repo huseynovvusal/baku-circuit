@@ -35,18 +35,18 @@ export class ParticleEmitter {
    */
   tyreSmoke(x: number, y: number, vx: number, vy: number, strength: number): void {
     const a = this.rng() * TAU;
-    const spread = this.range(0, 0.9);
+    const spread = this.range(0, 1.4);
     this.particles.spawn(
       ParticleKind.Smoke,
-      x + this.range(-0.2, 0.2),
-      y + this.range(-0.2, 0.2),
+      x + this.range(-0.3, 0.3),
+      y + this.range(-0.3, 0.3),
       this.range(0.15, 0.4),
       vx + Math.cos(a) * spread,
       vy + Math.sin(a) * spread,
-      this.range(0.5, 1.3),
-      this.range(0.45, 0.7) + 0.5 * strength,
-      this.range(0.2, 0.3) + 0.12 * strength,
-      this.range(0.7, 1.0) + 0.7 * strength,
+      this.range(0.5, 1.4),
+      this.range(0.4, 0.65) + 0.55 * strength,
+      this.range(0.14, 0.24) + 0.14 * strength,
+      this.range(0.9, 1.4) + 0.5 * strength,
       this.pick(SMOKE, 0xdcdcd8),
       this.byte(),
     );

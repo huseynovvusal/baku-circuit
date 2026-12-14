@@ -2,7 +2,7 @@ import { shade, type Rgb } from '@/core/color';
 import { TAU } from '@/core/math';
 import { hashf } from '@/core/rng';
 import { M_PER_PX, vx } from '@/core/units';
-import { Vox } from '@/voxel/Vox';
+import { Vox, VoxKind } from '@/voxel/Vox';
 import { limestone } from './paint';
 
 /**
@@ -19,17 +19,22 @@ const RADIUS = vx(8.25);
 const HEIGHT = vx(29.5);
 /** the ribs start a third of the way up */
 const RIB_FROM = vx(9.75);
-/** a protruding and a flush course together */
-const RIB_PITCH = 4;
+/** brightness of the four levels of one rib, upwards: rib, its lit top edge, flush course, flush course in shade */
+const RIB_TONES = [1, 1.1, 0.9, 0.76] as const;
 /** the roof deck; the parapet stands above it */
 const ROOF = HEIGHT - vx(0.75);
 /** only the outer skin is built, nothing inside can be seen */
-const SKIN = 5;
+const SKIN = 3;
 const MARGIN = 2;
 
+interface Edge {
+  readonly from: readonly [number, number];
+  readonly to: readonly [number, number];
+}
+
 /** Buttress outline, voxels from the cylinder centre: the two points on the cylinder and the two at the tip. */
-const SIDE_A = { from: [60, 25.8], to: [141.6, 54.6] } as const;
-const SIDE_B = { from: [64, -19.8], to: [146.4, 31.4] } as const;
+const SIDE_A: Edge = { from: [60, 25.8], to: [141.6, 54.6] };
+const SIDE_B: Edge = { from: [64, -19.8], to: [146.4, 31.4] };
 /** round end of the buttress */
 const TIP = { x: 132.4, y: 37.5, r: 13 } as const;
 const AXIS = { x: 0.899, y: 0.438 } as const;
@@ -39,13 +44,16 @@ const CY = RADIUS + MARGIN;
 const SX = CX + Math.ceil(TIP.x + TIP.r) + MARGIN;
 const SY = 2 * CY;
 
-const STONE: Rgb = 0xb5a689;
-const STAIN: Rgb = 0x86775f;
+const STONE: Rgb = 0xb9ad94;
+const STAIN: Rgb = 0x877b69;
 const DARK: Rgb = 0x2a2521;
-const ROOF_DECK: Rgb = 0x9c917d;
+const ROOF_DECK: Rgb = 0xa1978a;
 const HATCH: Rgb = 0x6f675b;
 
-/** Where the cylinder centre stood in OSM, world metres (x east, y south). */
+/** same light as the voxel shader: from the upper left of model space */
+const LIGHT = { x: -0.55, y: -0.83 } as const;
+
+/** Where the cylinder centre stands in OSM, world metres (x east, y south). */
 const CENTRE_WORLD = { x: -490.7, y: 315.47 } as const;
 
 export const MAIDEN_TOWER = {
@@ -61,11 +69,7 @@ export const MAIDEN_TOWER = {
 } as const;
 
 /** Signed distance of a point from the line through a directed edge, voxels (positive towards +y of it). */
-function sideOf(
-  edge: { readonly from: readonly [number, number]; readonly to: readonly [number, number] },
-  px: number,
-  py: number,
-): number {
+function sideOf(edge: Edge, px: number, py: number): number {
   const ex = edge.to[0] - edge.from[0];
   const ey = edge.to[1] - edge.from[1];
   return (ex * (py - edge.from[1]) - ey * (px - edge.from[0])) / Math.hypot(ex, ey);
@@ -80,115 +84,147 @@ function inPlan(px: number, py: number, grow: number): boolean {
   return along > 0 && sideOf(SIDE_A, px, py) <= grow && sideOf(SIDE_B, px, py) >= -grow;
 }
 
-/** One horizontal cut through the tower: which cells belong to the skin, and which to the whole section. */
+/**
+ * How much light a wall face at this point gets, from its true direction. The voxel shader only knows eight
+ * directions, which puts vertical stripes on a big round wall, so the tower is lit here instead.
+ */
+function wallLight(px: number, py: number, grow: number): number {
+  let nx = 0;
+  let ny = 0;
+  for (let k = 0; k < 16; k++) {
+    const dx = Math.cos((k / 16) * TAU);
+    const dy = Math.sin((k / 16) * TAU);
+    if (inPlan(px + dx * 3.5, py + dy * 3.5, grow)) continue;
+    nx += dx;
+    ny += dy;
+  }
+  const len = Math.hypot(nx, ny) || 1;
+  return 0.78 + 0.2 * ((nx * LIGHT.x + ny * LIGHT.y) / len);
+}
+
+/** One horizontal cut through the tower. */
 interface Section {
-  readonly skin: Uint8Array;
+  /** cell indices (x + SX * y) of the outer skin */
+  readonly skin: Uint32Array;
+  /** all cells inside the plan */
   readonly solid: Uint8Array;
+  /** light on the wall face, for skin cells */
+  readonly light: Float32Array;
 }
 
 function section(grow: number): Section {
-  const skin = new Uint8Array(SX * SY);
+  const skin: number[] = [];
   const solid = new Uint8Array(SX * SY);
+  const light = new Float32Array(SX * SY);
   for (let y = 0; y < SY; y++)
     for (let x = 0; x < SX; x++) {
       const px = x + 0.5 - CX;
       const py = y + 0.5 - CY;
       if (!inPlan(px, py, grow)) continue;
-      solid[x + SX * y] = 1;
-      if (!inPlan(px, py, grow - SKIN)) skin[x + SX * y] = 1;
+      const i = x + SX * y;
+      solid[i] = 1;
+      if (inPlan(px, py, grow - SKIN)) continue;
+      skin.push(i);
+      light[i] = wallLight(px, py, grow);
     }
-  return { skin, solid };
+  return { skin: Uint32Array.from(skin), solid, light };
 }
 
-/** Distance along the wall face for every cell, so that stone blocks follow the curve. */
-function faceCoordinate(): Float32Array {
-  const u = new Float32Array(SX * SY);
+/** Per cell: the distance along the wall face (so stone blocks follow the curve) and the compass angle. */
+interface FaceMap {
+  readonly along: Float32Array;
+  /** angle round the cylinder, radians, 0 = east, growing towards south; -1 off the cylinder */
+  readonly azimuth: Float32Array;
+}
+
+function faceMap(): FaceMap {
+  const along = new Float32Array(SX * SY);
+  const azimuth = new Float32Array(SX * SY).fill(-1);
   for (let y = 0; y < SY; y++)
     for (let x = 0; x < SX; x++) {
       const px = x + 0.5 - CX;
       const py = y + 0.5 - CY;
-      const onCylinder = Math.hypot(px, py) <= RADIUS + 2;
-      u[x + SX * y] = onCylinder
-        ? (Math.atan2(py, px) + Math.PI) * RADIUS
-        : px * AXIS.x + py * AXIS.y + 1000;
+      const i = x + SX * y;
+      if (Math.hypot(px, py) <= RADIUS + 2) {
+        const a = (Math.atan2(py, px) + TAU) % TAU;
+        azimuth[i] = a;
+        along[i] = a * RADIUS;
+      } else along[i] = px * AXIS.x + py * AXIS.y + 1000;
     }
-  return u;
+  return { along, azimuth };
 }
 
 interface Opening {
-  /** compass-like angle around the cylinder, radians, 0 = east, growing towards south */
+  /** angle round the cylinder, as in FaceMap */
   readonly at: number;
   readonly z0: number;
   readonly z1: number;
   /** half width along the wall, voxels */
   readonly half: number;
+  readonly arched: boolean;
 }
 
-/** The door at ground level on the south-west side and the slit windows that spiral up with the stair. */
+/** The door at ground level on the south-west side and the slit windows that climb with the stair. */
 function openings(): Opening[] {
-  const list: Opening[] = [{ at: TAU * 0.42, z0: 0, z1: vx(2.4), half: 5 }];
+  const list: Opening[] = [{ at: TAU * 0.36, z0: 0, z1: vx(2.4), half: 5, arched: true }];
   for (let i = 0; i < 7; i++) {
     const z0 = vx(4.2) + i * vx(3.4);
-    list.push({ at: TAU * (0.12 + i * 0.07), z0, z1: z0 + (i === 3 ? 9 : 6), half: i === 3 ? 2 : 1 });
+    const big = i === 3;
+    list.push({
+      at: TAU * (0.12 + i * 0.07),
+      z0,
+      z1: z0 + (big ? 9 : 6),
+      half: big ? 2 : 1,
+      arched: false,
+    });
   }
   return list;
 }
 
-function inOpening(o: Opening, px: number, py: number, z: number): boolean {
-  if (z < o.z0 || z >= o.z1) return false;
-  const d = Math.abs(((Math.atan2(py, px) - o.at + TAU * 1.5) % TAU) - Math.PI) * RADIUS;
-  // the top of the door is an arch
-  const arch = o.half > 3 && z >= o.z1 - 3 ? o.z1 - z - 1 : 99;
-  return d <= Math.min(o.half, o.half - 3 + arch);
+function inOpening(o: Opening, azimuth: number, z: number): boolean {
+  if (z < o.z0 || z >= o.z1 || azimuth < 0) return false;
+  const d = Math.abs(((azimuth - o.at + TAU * 1.5) % TAU) - Math.PI) * RADIUS;
+  const arch = o.arched && z >= o.z1 - 3 ? o.z1 - z - 4 : 0;
+  return d <= o.half + arch;
 }
 
 export function buildMaidenTower(): Vox {
   const v = new Vox(SX, SY, HEIGHT);
   const flush = section(0);
   const proud = section(1);
-  const u = faceCoordinate();
+  const face = faceMap();
   const stone = limestone(STONE, STAIN, { course: 3, block: 8, seed: 41 });
   const holes = openings();
 
-  const wallColour = (x: number, y: number, z: number, rib: boolean, recess: boolean): Rgb => {
-    const px = x + 0.5 - CX;
-    const py = y + 0.5 - CY;
-    if (px * px + py * py <= (RADIUS + 2) * (RADIUS + 2))
-      for (const o of holes) if (inOpening(o, px, py, z)) return DARK;
-    const face = u[x + SX * y] ?? 0;
-    // rain streaks and soot make the lower courses darker
-    const low = z < RIB_FROM ? 0.9 + 0.06 * hashf(Math.floor(face / 5), z >> 3, 5) : 1;
-    return shade(stone(face, z), low * (rib ? 1.07 : recess ? 0.8 : 1));
-  };
-
   for (let z = 0; z < ROOF; z++) {
-    const ribbed = z >= RIB_FROM;
-    const rib = ribbed && (z - RIB_FROM) % RIB_PITCH < 2;
-    const mask = (rib ? proud : flush).skin;
-    for (let y = 0; y < SY; y++)
-      for (let x = 0; x < SX; x++)
-        if (mask[x + SX * y]) v.set(x, y, z, wallColour(x, y, z, rib, ribbed && !rib));
+    const ribLevel = z >= RIB_FROM ? (z - RIB_FROM) % RIB_TONES.length : -1;
+    const cut = ribLevel === 0 || ribLevel === 1 ? proud : flush;
+    // the smooth lower courses are darker with age
+    const tone = RIB_TONES[ribLevel] ?? 0.9;
+    const open = holes.filter((o) => z >= o.z0 && z < o.z1);
+    for (const i of cut.skin) {
+      const azimuth = face.azimuth[i] ?? -1;
+      const dark = open.some((o) => inOpening(o, azimuth, z));
+      const c = dark ? DARK : shade(stone(face.along[i] ?? 0, z), tone * (cut.light[i] ?? 1));
+      v.set(i % SX, Math.floor(i / SX), z, c, VoxKind.Flat);
+    }
   }
-  roof(v, flush, u, stone);
+  roof(v, flush, face, stone);
   return v;
 }
 
 /** Roof deck over the whole plan, a parapet round the cylinder, the stair hatch and the capped light well. */
-function roof(
-  v: Vox,
-  plan: Section,
-  u: Float32Array,
-  stone: (u: number, z: number) => Rgb,
-): void {
+function roof(v: Vox, plan: Section, face: FaceMap, stone: (u: number, z: number) => Rgb): void {
   for (let y = 0; y < SY; y++)
     for (let x = 0; x < SX; x++) {
-      if (!plan.solid[x + SX * y]) continue;
-      const tone = 0.94 + 0.1 * hashf(x >> 2, y >> 2, 9);
+      const i = x + SX * y;
+      if (!plan.solid[i]) continue;
+      const tone = 0.95 + 0.09 * hashf(x >> 2, y >> 2, 9);
       if (!v.kindAt(x, y, ROOF - 1)) v.set(x, y, ROOF - 1, shade(ROOF_DECK, tone));
       v.set(x, y, ROOF, shade(ROOF_DECK, tone));
       const r = Math.hypot(x + 0.5 - CX, y + 0.5 - CY);
       if (r > RADIUS || r < RADIUS - 4) continue;
-      for (let z = ROOF; z < HEIGHT; z++) v.set(x, y, z, stone(u[x + SX * y] ?? 0, z));
+      for (let z = ROOF; z < HEIGHT; z++) v.set(x, y, z, stone(face.along[i] ?? 0, z));
     }
   v.cylinder(CX, CY, ROOF + 1, ROOF + 3, 9, HATCH);
   v.cylinder(CX, CY, ROOF + 3, ROOF + 4, 6, DARK);

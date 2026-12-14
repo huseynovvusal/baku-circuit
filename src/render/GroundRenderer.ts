@@ -1,9 +1,8 @@
-import { shade, type Rgb } from '@/core/color';
-import { hash3, vnoise } from '@/core/rng';
 import { PX_PER_M } from '@/core/units';
 import { Ground, GROUND_KINDS, type GroundPlan, type GroundShape } from '@/world/GroundPlan';
 import { makeSurface, type Surface } from './canvas';
 import type { FollowCamera } from './FollowCamera';
+import { groundColour, type Surround } from './GroundTexture';
 import { SQUASH } from './projection';
 
 /** Chunk size in world pixels (25.6 m). */
@@ -18,11 +17,11 @@ interface Chunk {
   lastUsed: number;
 }
 
-const ASPHALT: readonly Rgb[] = [0x34343b, 0x3e3e46, 0x46464e, 0x53535c];
-const RUBBER: readonly Rgb[] = [0x2c2c32, 0x35353c, 0x3b3b43, 0x46464e];
-const STREET: readonly Rgb[] = [0x56565e, 0x60606a, 0x686872, 0x74747e];
-const GRASS: readonly Rgb[] = [0x5a9447, 0x68a452, 0x78b45e];
-const SEA: readonly Rgb[] = [0x3b78a8, 0x4686b6, 0x5596c4, 0x8fc0de];
+/** Extra pixels rasterised round a tile, so a pixel near the tile's edge still sees its neighbours. */
+const M = 8;
+const R = CS + 2 * M;
+/** Distances at which water looks for the shore. */
+const SHORE_STEPS = [1, 2, 3, 5, 7] as const;
 
 /**
  * Paints the ground as a cache of small textured tiles. A tile is rasterised once from the GroundPlan
@@ -31,7 +30,7 @@ const SEA: readonly Rgb[] = [0x3b78a8, 0x4686b6, 0x5596c4, 0x8fc0de];
  */
 export class GroundRenderer {
   private readonly chunks = new Map<number, Chunk>();
-  private readonly scratch = makeSurface(S, S);
+  private readonly scratch = makeSurface(R, R);
   private frame = 0;
 
   constructor(private readonly plan: GroundPlan) {}
@@ -93,13 +92,15 @@ export class GroundRenderer {
   private build(cx: number, cy: number): Chunk {
     const x0 = cx * CS - 1;
     const y0 = cy * CS - 1;
-    const kinds = this.rasterise(x0, y0);
+    const kinds = this.rasterise(cx * CS - M, cy * CS - M);
     const surface = makeSurface(S, S, true);
     const img = surface.ctx.createImageData(S, S);
     const d = img.data;
     for (let y = 0; y < S; y++)
       for (let x = 0; x < S; x++) {
-        const c = GroundRenderer.texture((kinds[y * S + x] ?? 0) as Ground, x0 + x, y0 + y);
+        const i = (y + M - 1) * R + (x + M - 1);
+        const kind = (kinds[i] ?? 0) as Ground;
+        const c = groundColour(kind, x0 + x, y0 + y, GroundRenderer.surround(kinds, i, kind));
         const p = (y * S + x) * 4;
         d[p] = (c >> 16) & 255;
         d[p + 1] = (c >> 8) & 255;
@@ -110,23 +111,58 @@ export class GroundRenderer {
     return { surface, x0, y0, lastUsed: this.frame };
   }
 
-  /** Which material covers each pixel of a tile: draw every layer as a mask and keep the last one that hits. */
+  /** What lies next to pixel i of the material map. */
+  private static surround(kinds: Uint8Array, i: number, kind: Ground): Surround {
+    let next = kind;
+    for (const o of [-1, 1, -R, R]) {
+      const k = kinds[i + o];
+      if (k !== undefined && k !== kind) {
+        next = k as Ground;
+        break;
+      }
+    }
+    let shore = 99;
+    if (kind === Ground.Sea || kind === Ground.Pool)
+      for (const step of SHORE_STEPS) {
+        const hit = [
+          -step,
+          step,
+          -step * R,
+          step * R,
+          -step * (R + 1),
+          step * (R + 1),
+          step * (R - 1),
+          -step * (R - 1),
+        ].some((o) => {
+          const k = kinds[i + o];
+          return k !== undefined && k !== Ground.Sea && k !== Ground.Pool;
+        });
+        if (hit) {
+          shore = step;
+          break;
+        }
+      }
+    return { edge: next !== kind, next, shore };
+  }
+
+  /** Which material covers each pixel round a tile: draw every layer as a mask and keep the last one that hits. */
   private rasterise(x0: number, y0: number): Uint8Array {
-    const kinds = new Uint8Array(S * S);
+    const kinds = new Uint8Array(R * R);
     const g = this.scratch.ctx;
     for (let kind = 1; kind < GROUND_KINDS; kind++) {
       const shapes = (this.plan.layers[kind] ?? []).filter(
-        (s) => s.x1 >= x0 && s.x0 <= x0 + S && s.y1 >= y0 && s.y0 <= y0 + S,
+        (s) => s.x1 >= x0 && s.x0 <= x0 + R && s.y1 >= y0 && s.y0 <= y0 + R,
       );
       if (shapes.length === 0) continue;
       g.setTransform(1, 0, 0, 1, 0, 0);
-      g.clearRect(0, 0, S, S);
+      g.clearRect(0, 0, R, R);
       g.setTransform(1, 0, 0, 1, -x0, -y0);
       g.fillStyle = g.strokeStyle = '#000';
-      g.lineJoin = g.lineCap = 'round';
+      g.lineJoin = 'round';
+      g.lineCap = kind === Ground.Dash ? 'butt' : 'round';
       for (const s of shapes) GroundRenderer.trace(g, s);
-      const a = g.getImageData(0, 0, S, S).data;
-      for (let i = 0; i < S * S; i++) if ((a[i * 4 + 3] ?? 0) > 127) kinds[i] = kind;
+      const a = g.getImageData(0, 0, R, R).data;
+      for (let i = 0; i < R * R; i++) if ((a[i * 4 + 3] ?? 0) > 127) kinds[i] = kind;
     }
     return kinds;
   }
@@ -145,52 +181,6 @@ export class GroundRenderer {
     } else {
       g.closePath();
       g.fill();
-    }
-  }
-
-  /** The colour of one ground pixel. wx, wy are world pixels, so the texture never swims. */
-  private static texture(kind: Ground, wx: number, wy: number): Rgb {
-    const h = hash3(wx, wy, 7);
-    const hv = h & 255;
-    const speckle = (pal: readonly Rgb[]): Rgb => {
-      const c = hv < 22 ? pal[0] : hv < 44 ? pal[2] : hv < 49 ? pal[3] : pal[1];
-      return vnoise(wx / 40, wy / 40, 12) > 0.66 ? shade(c ?? 0, 0.93) : (c ?? 0);
-    };
-    switch (kind) {
-      case Ground.Track:
-        return speckle(ASPHALT);
-      case Ground.Rubber:
-        return vnoise(wx / 18, wy / 18, 3) > 0.35 ? speckle(RUBBER) : speckle(ASPHALT);
-      case Ground.Street:
-        return speckle(STREET);
-      case Ground.Line:
-        return hv < 16 ? (ASPHALT[2] ?? 0) : hv < 60 ? 0xd9d7cf : 0xecebe4;
-      case Ground.KerbRed:
-        return hv < 40 ? 0xb83029 : 0xcf3a31;
-      case Ground.KerbWhite:
-        return hv < 40 ? 0xdcdbd4 : 0xefeee8;
-      case Ground.Chequer:
-        return ((wx >> 1) + (wy >> 1)) & 1 ? 0xf0efe9 : 0x1d1d22;
-      case Ground.Grass: {
-        const v = vnoise(wx / 14, wy / 14, 5) * 2.2 + ((h >> 8) & 255) / 255 - 0.5;
-        return GRASS[v < 0.7 ? 0 : v < 1.6 ? 1 : 2] ?? 0;
-      }
-      case Ground.Sea:
-      case Ground.Pool: {
-        const v = vnoise(wx / 30, wy / 22, 9) * 3;
-        if ((wy + Math.floor(vnoise(wx / 9, wy / 30, 2) * 12)) % 13 === 0 && hv < 150)
-          return SEA[3] ?? 0;
-        return SEA[Math.min(2, Math.floor(v))] ?? 0;
-      }
-      case Ground.Footprint:
-        return 0x80766a;
-      case Ground.Paving:
-      default: {
-        // paving slabs, 2 m squares
-        if (wx % 10 === 0 || wy % 10 === 0) return 0xb9b09c;
-        const v = vnoise(wx / 50, wy / 50, 21);
-        return hv < 18 ? 0xc2b9a4 : v > 0.6 ? 0xd2c9b4 : 0xcbc2ad;
-      }
     }
   }
 

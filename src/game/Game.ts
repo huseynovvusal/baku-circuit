@@ -1,6 +1,7 @@
 import { AutoDriver } from '@/ai/AutoDriver';
 import { SpeedProfile } from '@/ai/SpeedProfile';
 import { FixedLoop } from '@/core/FixedLoop';
+import { clamp, smoothstep } from '@/core/math';
 import { mulberry32 } from '@/core/rng';
 import type { Driver } from '@/drivers/Driver';
 import { KeyboardDriver } from '@/drivers/KeyboardDriver';
@@ -36,9 +37,15 @@ export interface GameOptions {
   readonly startAt: number;
   /** simulate exactly this many seconds, draw one frame and stop: repeatable screenshots */
   readonly freezeAt: number | null;
+  /** fixed camera for pictures: looks at (x, y) metres with `angle` radians pointing up the screen */
+  readonly photo: { readonly x: number; readonly y: number; readonly angle: number } | null;
   /** height of the game screen in game pixels; null picks the reference camera distance */
   readonly viewHeight: number | null;
 }
+
+/** Below this speed (m/s) the camera sits at its nearest, above the far speed at its widest. */
+const ZOOM_NEAR_SPEED = 30;
+const ZOOM_FAR_SPEED = 62;
 
 /** Something drawn over the finished scene and fed by what happened in the simulation. */
 export interface GameEffects {
@@ -61,6 +68,7 @@ export class Game {
   readonly scene = new Scene();
   readonly ground: GroundRenderer;
   readonly cam = new FollowCamera();
+  readonly walls: TrackWalls;
   private readonly view: GameView;
   private readonly cars: CarLayer;
   private readonly drivers: Driver[] = [];
@@ -71,6 +79,8 @@ export class Game {
   private readonly jitter = mulberry32(7);
   private readonly player: Car;
   private readonly timer: LapTimer;
+  /** 1 = camera at its nearest (slow), 0 = pulled back to the widest view (fast) */
+  private closeness = 1;
   private effects: GameEffects | null = null;
   private last = 0;
 
@@ -81,8 +91,8 @@ export class Game {
     private readonly track: Track,
     private readonly options: GameOptions,
   ) {
-    const walls = new TrackWalls(track);
-    this.sim = new Simulation(track, new WallCollider(walls.segments));
+    this.walls = new TrackWalls(track);
+    this.sim = new Simulation(track, new WallCollider(this.walls.segments));
     this.view = new GameView(canvas, options.viewHeight);
     this.ground = new GroundRenderer(new GroundPlan(world, track));
     this.cars = new CarLayer(
@@ -98,7 +108,11 @@ export class Game {
     this.scene.add(this.cars);
     // three equal sectors until the official timing lines are placed
     this.timer = new LapTimer(track.length, [track.length / 3, (2 * track.length) / 3]);
-    this.hud = new Hud(overlay, options.demo ? 'demo' : 'ox düymələri və ya WASD · boşluq: əyləc');
+    this.hud = new Hud(
+      overlay,
+      options.demo ? 'demo' : 'ox düymələri və ya WASD · boşluq: əyləc',
+      track.points,
+    );
   }
 
   /** Add scenery (buildings, props) to the sorted scene. */
@@ -156,7 +170,16 @@ export class Game {
     for (const e of this.events)
       if (e.carId === this.player.id)
         this.cam.shake = Math.max(this.cam.shake, Math.min(1, e.impact / 14));
-    this.cam.follow(this.player, this.track, dt);
+    const photo = this.options.photo;
+    if (photo) this.cam.lookAt(photo.x, photo.y, photo.angle);
+    else this.cam.follow(this.player, this.track, dt);
+    // pull back as the car goes faster: a formula car needs to see further than a rally car
+    const want =
+      1 -
+      smoothstep(
+        clamp((this.player.speed - ZOOM_NEAR_SPEED) / (ZOOM_FAR_SPEED - ZOOM_NEAR_SPEED), 0, 1),
+      );
+    this.closeness = photo ? 0 : this.closeness + (want - this.closeness) * Math.min(1, dt * 1.4);
     this.effects?.update(this.sim.cars, this.inputs, this.events, dt);
   }
 
@@ -170,7 +193,7 @@ export class Game {
       (this.jitter() - 0.5) * shake,
       (this.jitter() - 0.5) * shake,
     );
-    v.slide(this.cam.subX, this.cam.subY);
+    v.present(this.cam.subX, this.cam.subY, 1 + (v.closeFactor - 1) * this.closeness);
     v.ctx.fillStyle = '#cbc2ad';
     v.ctx.fillRect(0, 0, v.width, v.height);
     this.ground.draw(

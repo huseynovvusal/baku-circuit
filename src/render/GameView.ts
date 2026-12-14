@@ -28,6 +28,12 @@ export class GameView {
   /** where the camera target sits on screen */
   anchorX = 160;
   anchorY = 168;
+  /**
+   * How much closer the nearest view is than the widest one. The canvas always holds the widest view and is
+   * magnified around the anchor; at both ends of the range a game pixel is a whole number of screen pixels.
+   */
+  closeFactor = 1;
+  private zoom = 1;
   /** scratch layer for shadows, same size as the screen */
   shadows: Surface = makeSurface(1, 1);
 
@@ -56,6 +62,7 @@ export class GameView {
     }
     if (hasSize(this.canvas, this.width, this.height) && this.cssScale === k / dpr) return;
     this.cssScale = k / dpr;
+    this.closeFactor = (k + 1) / k;
     this.anchorX = Math.round(this.width / 2);
     this.anchorY = Math.round(this.height * 0.7);
     const cv = this.canvas;
@@ -65,6 +72,7 @@ export class GameView {
     cv.style.height = `${String(this.height * this.cssScale)}px`;
     cv.style.left = cv.style.top = `${String(-this.cssScale)}px`;
     cv.style.position = 'absolute';
+    cv.style.transformOrigin = `${String(this.anchorX * this.cssScale)}px ${String(this.anchorY * this.cssScale)}px`;
     this.ctx.imageSmoothingEnabled = false;
     this.shadows = makeSurface(this.width, this.height);
   }
@@ -76,8 +84,18 @@ export class GameView {
     return metres * PX_PER_M;
   }
 
-  /** Slide the canvas by a fraction of a game pixel. */
+  /**
+   * Place the picture on screen: slide it by a fraction of a game pixel (smooth scrolling) and magnify it
+   * around the anchor. zoom 1 is the widest view, `closeFactor` the nearest.
+   */
+  present(fx: number, fy: number, zoom = 1): void {
+    this.zoom = Math.min(this.closeFactor, Math.max(1, zoom));
+    const scale = this.cssScale * this.zoom;
+    this.canvas.style.transform = `translate3d(${(fx * scale).toFixed(3)}px,${(fy * scale).toFixed(3)}px,0) scale(${this.zoom.toFixed(4)})`;
+  }
+
+  /** Slide only, at the widest view. */
   slide(fx: number, fy: number): void {
-    this.canvas.style.transform = `translate3d(${(fx * this.cssScale).toFixed(3)}px,${(fy * this.cssScale).toFixed(3)}px,0)`;
+    this.present(fx, fy, 1);
   }
 }

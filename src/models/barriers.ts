@@ -44,32 +44,33 @@ export function buildConcreteBarrier(opts: ConcreteBarrierOptions = {}): Vox {
   const W = vx(BLOCK_WIDTH_M);
   const H = vx(BLOCK_HEIGHT_M);
   const fence = opts.fence ?? false;
-  const v = new Vox(L, fence ? W + 2 : W, fence ? vx(FENCE_TOP_M) : H);
-  const tone = (x: number, y: number, z: number): Rgb =>
-    shade(CONCRETE, 0.95 + 0.09 * hashf(x >> 1, y + z, 8));
-  v.box(0, 0, 0, L, W, H, tone);
-  // the top is narrower than the foot
-  v.cut(0, 0, 3, L, 1, H).cut(0, W - 1, 3, L, W, H);
+  // room on both sides for the fence top, so the block stays on the model centre
+  const y0 = fence ? FENCE_LEAN : 0;
+  const v = new Vox(L, W + 2 * y0, fence ? vx(FENCE_TOP_M) : H);
   const unit = vx(BLOCK_LENGTH_M);
-  for (let x = 0; x < L; x++) {
+  v.box(0, y0, 0, L, y0 + W, H, (x, y, z) => {
     const m = x % unit;
-    const slot = (m >= 6 && m < 10) || (m >= unit - 10 && m < unit - 6);
-    if (slot) v.box(x, 0, 0, x + 1, W, 1, SLOT);
-    if (m === 0) v.box(x, 0, 0, x + 1, W, H, CONCRETE_DARK);
-  }
-  v.cut(0, 0, 3, L, 1, H).cut(0, W - 1, 3, L, W, H);
-  if (fence) debrisFence(v, L, W, H);
+    if (m === 0) return CONCRETE_DARK;
+    if (z === 0 && ((m >= 6 && m < 10) || (m >= unit - 10 && m < unit - 6))) return SLOT;
+    return shade(CONCRETE, 0.95 + 0.09 * hashf(x >> 1, y + z, 8));
+  });
+  // the top is narrower than the foot
+  v.cut(0, y0, 3, L, y0 + 1, H).cut(0, y0 + W - 1, 3, L, y0 + W, H);
+  if (fence) debrisFence(v, L, y0 + (W >> 1), H);
   return v;
 }
 
+/** how far the fence top leans over the track, voxels */
+const FENCE_LEAN = 4;
+
 /** Posts, cables and mesh on top of a block. The posts stand at x = 0 and every 2 m, so pieces tile. */
-function debrisFence(v: Vox, L: number, W: number, H: number): void {
+function debrisFence(v: Vox, L: number, y: number, H: number): void {
   const top = v.sz;
-  const y = 2;
-  const bend = top - 4;
+  const bend = top - FENCE_LEAN;
   const yAt = (z: number): number => (z < bend ? y : y + (z - bend) + 1);
   for (let x = 0; x < L; x += vx(2)) {
-    for (let z = H; z < top; z++) v.set(x, yAt(z), z, z % 6 === 0 ? STEEL_DARK : STEEL, VoxKind.Flat);
+    for (let z = H; z < top; z++)
+      v.set(x, yAt(z), z, z % 6 === 0 ? STEEL_DARK : STEEL, VoxKind.Flat);
     v.set(x, y - 1, H, STEEL_DARK).set(x, y + 1, H, STEEL_DARK);
   }
   const cables = [H + 4, H + 9, H + 14, top - 1];

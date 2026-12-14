@@ -1,16 +1,22 @@
-import type { Placement } from '@/world/TrackDressing';
 import type { BakedSprite } from './BakedSprite';
 import type { FollowCamera } from './FollowCamera';
 import type { SceneItem, SceneLayer } from './Scene';
 
+/** Where something stands: metres and radians. */
+export interface PropPlacement {
+  readonly x: number;
+  readonly y: number;
+  readonly angle: number;
+}
+
 /** One placed object and the sprite it is drawn with. */
-class Prop implements SceneItem {
+class Prop<T extends PropPlacement> implements SceneItem {
   depth = 0;
   private sprite: BakedSprite | null = null;
 
   constructor(
-    readonly at: Placement,
-    private readonly resolve: (p: Placement) => BakedSprite,
+    readonly at: T,
+    private readonly resolve: (p: T) => BakedSprite,
   ) {}
 
   /** The sprite is looked up on first use, so models are only built for what comes into view. */
@@ -43,14 +49,14 @@ class Prop implements SceneItem {
 /** Grid cell size, metres. */
 const CELL = 24;
 /** Tall things below the bottom edge still reach into the picture: look this far past the screen, metres. */
-const MARGIN = 34;
+const MARGIN = 46;
 
 /** Draws fixed objects (barriers, trees, lamps, signs, landmarks) from a list of placements. */
-export class PropLayer implements SceneLayer {
-  private readonly cells = new Map<number, Prop[]>();
+export class PropLayer<T extends PropPlacement> implements SceneLayer {
+  private readonly cells = new Map<number, Prop<T>[]>();
 
   /** @param resolve gives the sprite for a placement; called once per placement, when it is first seen */
-  constructor(placements: readonly Placement[], resolve: (p: Placement) => BakedSprite) {
+  constructor(placements: readonly T[], resolve: (p: T) => BakedSprite) {
     for (const at of placements) {
       const key = PropLayer.key(Math.floor(at.x / CELL), Math.floor(at.y / CELL));
       const prop = new Prop(at, resolve);

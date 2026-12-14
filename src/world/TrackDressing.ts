@@ -56,16 +56,17 @@ export class TrackDressing {
   ) {
     this.buildings = new PolygonIndex(world.buildings.map((b) => b.poly));
     this.open = new PolygonIndex([...world.sea, ...world.water]);
-    this.addBarriers(walls.left);
-    this.addBarriers(walls.right);
+    // a block's front looks to the right of its direction: right for the left wall, turned round for the right one
+    this.addBarriers(walls.left, 0);
+    this.addBarriers(walls.right, Math.PI);
     this.addLampsAndMarshals();
     this.addBrakeBoards();
-    this.add('gantry', this.track.pointAt(0), this.track.headingAt(0), 0);
+    this.add('gantry', this.track.pointAt(0), this.track.headingAt(0) + Math.PI / 2, 0);
     this.addTrees();
   }
 
   /** Blocks of a fixed length laid end to end along a closed wall line. */
-  private addBarriers(wall: readonly Pt[]): void {
+  private addBarriers(wall: readonly Pt[], turn: number): void {
     const first = wall[0];
     if (!first) return;
     let from: Pt = first;
@@ -86,7 +87,7 @@ export class TrackDressing {
       this.add(
         'barrier',
         [(from[0] + end[0]) / 2, (from[1] + end[1]) / 2],
-        Math.atan2(dy, dx),
+        Math.atan2(dy, dx) + turn,
         this.placements.length,
       );
       from = end;
@@ -97,13 +98,7 @@ export class TrackDressing {
     const t = this.track;
     for (let d = 0, k = 0; d < t.length - LAMP_SPACING / 2; d += LAMP_SPACING, k++) {
       const side = k % 2 === 0 ? 1 : -1;
-      this.addBeside(
-        'lamp',
-        d,
-        side * (t.widthAt(d) / 2 + BARRIER_SETBACK + 2.4),
-        side > 0 ? Math.PI : 0,
-        k,
-      );
+      this.addBeside('lamp', d, side * (t.widthAt(d) / 2 + BARRIER_SETBACK + 1.3), Math.PI / 2, k);
     }
     for (let d = MARSHAL_SPACING / 2; d < t.length; d += MARSHAL_SPACING)
       this.addBeside('marshal', d, -(t.widthAt(d) / 2 + BARRIER_SETBACK + 1.6), 0, 0);

@@ -15,12 +15,10 @@ export const MARBLES: readonly Rgb[] = [0x1d1d22, 0x2a2a30, 0x6a655c];
 
 /** Tyre marks, light to heavy. Stamps overlap, so each alpha is low. */
 export const RUBBER_MARK: readonly string[] = [
-  'rgba(14,14,18,0.07)',
-  'rgba(14,14,18,0.13)',
-  'rgba(14,14,18,0.2)',
+  'rgba(14,14,18,0.1)',
+  'rgba(14,14,18,0.17)',
+  'rgba(14,14,18,0.26)',
 ];
 /** Where bodywork ground along a barrier or the road. */
 export const SCRAPE_MARK = 'rgba(16,15,20,0.3)';
 export const SCORCH_MARK = 'rgba(10,10,12,0.22)';
-/** Pale scratch a skid plank leaves when it touches the road. */
-export const PLANK_MARK = 'rgba(188,184,170,0.1)';

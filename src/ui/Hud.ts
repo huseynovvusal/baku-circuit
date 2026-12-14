@@ -1,5 +1,7 @@
 import { formatLapTime, type LapTimes } from '@/race/LapTimer';
 import type { Car } from '@/sim/Car';
+import type { Pt } from '@/world/types';
+import { Minimap } from './Minimap';
 
 /** Upper speed of each gear in km/h, eight forward gears. */
 const GEAR_TOPS = [85, 130, 170, 210, 250, 285, 315] as const;
@@ -19,10 +21,11 @@ export class Hud {
   private readonly lap = document.createElement('div');
   private readonly current = document.createElement('div');
   private readonly record = document.createElement('div');
+  private readonly map: Minimap;
   private shown = '';
   private shownTimes = '';
 
-  constructor(parent: HTMLElement, hint: string) {
+  constructor(parent: HTMLElement, hint: string, lap: readonly Pt[]) {
     const root = document.createElement('div');
     root.id = 'race-hud';
     const dash = document.createElement('div');
@@ -42,11 +45,13 @@ export class Hud {
     this.record.className = 'record';
     timing.append(this.lap, this.current, this.record);
     root.append(timing, dash, this.note);
+    this.map = new Minimap(root, lap);
     parent.append(root);
   }
 
   update(car: Car, times: LapTimes): void {
     this.showTimes(times);
+    this.map.update(car.x, car.y);
     const kmh = Math.round(car.speed * 3.6);
     const text = `${gearAt(kmh, car.forwardSpeed < -0.5)}|${String(kmh)}`;
     if (text === this.shown) return;
