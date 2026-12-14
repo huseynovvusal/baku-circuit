@@ -1,4 +1,5 @@
 import { attachPanZoom } from '@/core/input';
+import { runGallery } from '@/game/gallery';
 import { boundsOf, Camera } from '@/render/camera';
 import { drawMap } from '@/render/mapView';
 import { parseView } from '@/render/viewQuery';
@@ -12,6 +13,8 @@ function required<T>(value: T | null, what: string): T {
 const canvas = required(document.querySelector<HTMLCanvasElement>('#game'), '#game');
 const hud = required(document.querySelector<HTMLDivElement>('#hud'), '#hud');
 const ctx = required(canvas.getContext('2d'), '2D context');
+
+const scene = new URLSearchParams(location.search).get('scene');
 
 const cam = new Camera();
 const view = parseView(location.search);
@@ -61,6 +64,11 @@ function frame(): void {
   requestAnimationFrame(frame);
 }
 
-addEventListener('resize', resize);
-resize();
-frame();
+if (scene === 'gallery') {
+  runGallery(canvas, 4);
+  document.documentElement.dataset.ready = '1';
+} else {
+  addEventListener('resize', resize);
+  resize();
+  frame();
+}
