@@ -9,32 +9,42 @@ export interface TowerEntry {
   readonly tyre: 'S' | 'M' | 'H';
 }
 
+/** A line of the tower: the running order, plus what race control knows once the flag is out. */
+export interface TowerStanding extends Standing {
+  /** took the chequered flag */
+  readonly finished?: boolean;
+  /** retired */
+  readonly out?: boolean;
+}
+
 /** Rows shown on a narrow screen besides the player and the cars right around them. */
 const NARROW_TOP = 3;
 const NARROW_QUERY = '(max-width: 700px), (max-height: 500px)';
+/** Seconds a place-change arrow stays up. */
+const ARROW_SECONDS = 3;
 
 interface Row {
   readonly el: HTMLDivElement;
   readonly pos: HTMLSpanElement;
   readonly gap: HTMLSpanElement;
-  readonly best: HTMLSpanElement;
   slot: number;
   position: number;
   gapText: string;
-  hidden: boolean;
-  fastest: boolean;
-  /** sim time until which the row flashes after a change of place */
-  flashUntil: number;
+  /** the flags set on the row element: gain, loss, fastest, done, off, out */
+  state: string;
+  arrowUntil: number;
+  arrow: '' | 'gain' | 'loss';
 }
 
 /**
- * The timing tower down the left side: lap counter, then one row per car with place, team colour, driver
- * code, gap (to the leader or the car ahead, G toggles) and tyre. Rows sit at `--slot` and slide when the
- * order changes. Only text and custom properties that changed are written.
+ * The timing tower down the left side, after the world-feed graphics: lap counter on a black head, then one
+ * slim row per car (place, team stripe, three-letter code, gap, tyre). Rows sit at `--slot` and slide when the
+ * order changes; a triangle shows a place won or lost for a few seconds, a purple watch the fastest lap and a
+ * chequered square a car that has finished. Only text, classes and custom properties that changed are written.
  */
 export class TimingTower {
   readonly root = document.createElement('div');
-  private readonly lap = document.createElement('span');
+  private readonly lap = document.createElement('b');
   private readonly mode = document.createElement('div');
   private readonly body = document.createElement('div');
   private shownRows = -1;
@@ -42,6 +52,7 @@ export class TimingTower {
   private readonly narrow = window.matchMedia(NARROW_QUERY);
   private interval = true;
   private lapText = '';
+  private modeText = '';
   private updates = 0;
 
   constructor(
@@ -51,75 +62,81 @@ export class TimingTower {
     private readonly totalLaps: number,
   ) {
     this.root.className = 'tower';
+    const brand = document.createElement('div');
+    brand.className = 'tw-brand';
+    const mark = document.createElement('i');
+    mark.className = 'mark';
+    const name = document.createElement('span');
+    name.textContent = 'BAKI';
+    brand.append(mark, name);
     const head = document.createElement('div');
-    head.className = 'tower-head';
+    head.className = 'tw-lap';
     const label = document.createElement('span');
-    label.className = 'label';
     label.textContent = 'DÖVRƏ';
-    this.lap.className = 'laps';
     head.append(label, this.lap);
-    this.mode.className = 'tower-mode';
+    this.mode.className = 'tw-mode';
     const body = this.body;
-    body.className = 'tower-rows';
+    body.className = 'tw-rows';
     for (const e of entries) {
       const el = document.createElement('div');
       el.className = e.id === playerId ? 'row me' : 'row';
       const pos = document.createElement('span');
       pos.className = 'pos';
-      const bar = document.createElement('span');
-      bar.className = 'bar';
-      bar.style.background = hex(e.team);
+      const arrow = document.createElement('i');
+      arrow.className = 'arrow';
+      const stripe = document.createElement('i');
+      stripe.className = 'stripe';
+      stripe.style.background = hex(e.team);
       const code = document.createElement('span');
       code.className = 'code';
       code.textContent = e.code;
       const gap = document.createElement('span');
       gap.className = 'gap';
-      const best = document.createElement('span');
-      best.className = 'best';
+      const badge = document.createElement('i');
+      badge.className = 'badge';
       const tyre = document.createElement('span');
       tyre.className = `tyre ${e.tyre}`;
       tyre.textContent = e.tyre;
-      el.append(pos, bar, code, gap, best, tyre);
+      el.append(pos, arrow, stripe, code, gap, badge, tyre);
       body.append(el);
       this.rows.set(e.id, {
         el,
         pos,
         gap,
-        best,
         slot: -1,
         position: 0,
         gapText: '\u0000',
-        hidden: false,
-        fastest: false,
-        flashUntil: 0,
+        state: '',
+        arrowUntil: 0,
+        arrow: '',
       });
     }
-    this.root.append(head, this.mode, body);
-    this.showMode();
+    this.root.append(brand, head, this.mode, body);
     parent.append(this.root);
     window.addEventListener('keydown', (e) => {
       if (e.code !== 'KeyG' || e.repeat) return;
       this.interval = !this.interval;
-      this.showMode();
+      for (const r of this.rows.values()) r.gapText = '\u0000';
     });
   }
 
-  private showMode(): void {
-    this.mode.textContent = this.interval ? 'İNTERVAL' : 'LİDERƏ';
-    for (const r of this.rows.values()) r.gapText = '\u0000';
-  }
-
-  /** Called at most ten times a second. `time` is simulation seconds, for the place-change flash. */
+  /**
+   * Called at most ten times a second. `time` is simulation seconds, for the place-change arrows.
+   * `final`: the flag is out, the order is the classification and no longer moves.
+   */
   update(
-    standings: readonly Standing[],
+    standings: readonly TowerStanding[],
     lap: number,
     fastestId: number | null,
     time: number,
+    final = false,
   ): void {
     // slide only once the first order is on screen: a still screenshot shows rows in place
     if (++this.updates === 2) this.root.classList.add('live');
     const lapText = `${String(Math.min(lap, this.totalLaps))}/${String(this.totalLaps)}`;
     if (lapText !== this.lapText) this.lap.textContent = this.lapText = lapText;
+    const modeText = final ? 'FİNİŞ' : this.interval ? 'İNTERVAL' : 'LİDERƏ';
+    if (modeText !== this.modeText) this.mode.textContent = this.modeText = modeText;
     const visible = this.visibleSlots(standings);
     if (visible.size !== this.shownRows)
       this.body.style.setProperty('--rows', String((this.shownRows = visible.size)));
@@ -127,30 +144,37 @@ export class TimingTower {
       const r = this.rows.get(s.id);
       if (!r) continue;
       if (r.position !== s.position) {
-        if (r.position !== 0) {
-          r.el.classList.toggle('gain', s.position < r.position);
-          r.el.classList.toggle('loss', s.position > r.position);
-          r.flashUntil = time + 1.5;
+        if (r.position !== 0 && !final) {
+          r.arrow = s.position < r.position ? 'gain' : 'loss';
+          r.arrowUntil = time + ARROW_SECONDS;
         }
         r.position = s.position;
         r.pos.textContent = String(s.position);
-      } else if (r.flashUntil !== 0 && time > r.flashUntil) {
-        r.flashUntil = 0;
-        r.el.classList.remove('gain', 'loss');
-      }
+      } else if (r.arrow !== '' && time > r.arrowUntil) r.arrow = '';
       const slot = visible.get(s.id) ?? -1;
-      const hidden = slot < 0;
-      if (hidden !== r.hidden) r.el.classList.toggle('off', (r.hidden = hidden));
-      if (!hidden && slot !== r.slot) r.el.style.setProperty('--slot', String((r.slot = slot)));
-      const text =
-        s.position === 1
-          ? 'LİDER'
-          : this.interval
+      if (slot >= 0 && slot !== r.slot) r.el.style.setProperty('--slot', String((r.slot = slot)));
+      const state = [
+        r.arrow,
+        fastestId === s.id ? 'fastest' : '',
+        s.finished ? 'done' : '',
+        s.out ? 'out' : '',
+        slot < 0 ? 'off' : '',
+        s.position === 1 ? 'p1' : '',
+      ].join(' ');
+      if (state !== r.state) {
+        r.state = state;
+        r.el.className = `row${s.id === this.playerId ? ' me' : ''} ${state}`;
+      }
+      const text = s.out
+        ? 'ÇIXDI'
+        : s.position === 1
+          ? final
+            ? 'QALİB'
+            : 'LİDER'
+          : this.interval && !final
             ? formatGap(s.interval, s.lapsDownAhead)
             : formatGap(s.gap, s.lapsDown);
       if (text !== r.gapText) r.gap.textContent = r.gapText = text;
-      const fastest = fastestId === s.id;
-      if (fastest !== r.fastest) r.best.classList.toggle('on', (r.fastest = fastest));
     }
   }
 

@@ -1,6 +1,7 @@
 import { COMPOUNDS } from '@/models/car/palette';
 import { DRIVERS, driverFor, type DriverInfo } from '@/race/drivers';
 import type { LapTimes } from '@/race/LapTimer';
+import type { ResultRow } from '@/race/classification';
 import type { RaceControl, RaceEvent } from '@/race/RaceControl';
 import type { StartLights } from '@/race/StartLights';
 import type { Car } from '@/sim/Car';
@@ -11,11 +12,11 @@ import { compoundLetter, hex, teamColour } from './format';
 import { Minimap } from './Minimap';
 import { Popups, type Tag } from './Popups';
 import { RaceResult } from './RaceResult';
-import { RaceBoard, type Standing } from './RaceBoard';
+import { RaceBoard } from './RaceBoard';
 import { SessionInfo, type FlagState } from './SessionInfo';
 import { StartGraphic } from './StartGraphic';
 import { Telemetry } from './Telemetry';
-import { TimingTower, type TowerEntry } from './TimingTower';
+import { TimingTower, type TowerEntry, type TowerStanding } from './TimingTower';
 
 export { gearAt } from './format';
 
@@ -48,7 +49,7 @@ export class Hud {
   private readonly result: RaceResult;
   private readonly totalLaps: number;
   private cars: readonly Car[] = [];
-  private standings: Standing[] = [];
+  private standings: TowerStanding[] = [];
   private towerAt = -Infinity;
   private yellowUntil = -Infinity;
   private lastObserved: number | null = null;
@@ -127,14 +128,16 @@ export class Hud {
     const holding = this.start?.holding(tick) ?? false;
     if (time - this.towerAt >= TOWER_EVERY || time < this.towerAt) {
       this.towerAt = time;
-      this.standings = this.board.standings();
+      const phase = this.race?.phase;
+      const final = phase === 'finishing' || phase === 'classified';
+      this.standings = final && this.race ? classificationOrder(this.race.provisional()) : this.board.standings();
       this.tower.update(
         this.standings,
         this.race?.leaderLap ?? this.board.leaderLap(),
         this.board.fastestId,
         time,
+        final,
       );
-      const phase = this.race?.phase;
       const flag: FlagState =
         phase === 'finishing' || phase === 'classified'
           ? 'chequered'
@@ -157,4 +160,22 @@ export class Hud {
       this.lights.update(start.litAt(tick), sinceOut);
     } else this.lights.update(null, null);
   }
+}
+
+/** The tower order once the chequered flag is out: the classification as it stands, gaps to the winner. */
+export function classificationOrder(rows: readonly ResultRow[]): TowerStanding[] {
+  return rows.map((r) => {
+    const gap = r.gap.kind === 'time' ? r.gap.seconds : r.gap.kind === 'winner' ? 0 : null;
+    const lapsDown = r.gap.kind === 'laps' ? r.gap.laps : 0;
+    return {
+      id: r.carId,
+      position: r.position,
+      gap,
+      interval: null,
+      lapsDown,
+      lapsDownAhead: 0,
+      finished: r.status === 'finished',
+      out: r.status === 'dnf',
+    };
+  });
 }
