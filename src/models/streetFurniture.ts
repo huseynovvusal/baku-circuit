@@ -47,7 +47,7 @@ export function buildStreetLamp(): Vox {
 // ---------------------------------------------------------------- brake distance boards
 
 export type BrakeDistance = 50 | 100 | 150;
-export const BRAKE_BOARD_WIDTH_M = 1.625;
+export const BRAKE_BOARD_WIDTH_M = 1.875;
 export const BRAKE_BOARD_HEIGHT_M = 2.5;
 
 /**
@@ -103,31 +103,28 @@ export function buildMarshalPost(signal: MarshalSignal = 'off'): Vox {
   const D = vx(MARSHAL_POST_DEPTH_M);
   const H = vx(MARSHAL_POST_HEIGHT_M);
   const deck = vx(1);
+  const rail = deck + 9;
   const v = new Vox(W, D, H);
-  for (const x of [0, W - 1])
-    for (const y of [0, D - 1]) v.box(x, y, 0, x + 1, y + 1, deck + 9, STEEL_DARK);
+  for (const x of [0, W - 2])
+    for (const y of [0, D - 2]) v.box(x, y, 0, x + 2, y + 2, rail, STEEL_DARK);
   v.box(0, 0, deck - 1, W, D, deck, (x, y) => ((x + y) % 4 === 0 ? STEEL_DARK : STEEL));
-  // skirt with the post number, then mid and top rails
-  v.box(0, 0, deck - 5, W, 1, deck - 1, WHITE, VoxKind.Flat);
-  v.box(0, D - 1, deck - 5, W, D, deck - 1, WHITE, VoxKind.Flat);
-  writeText(v, '7', BLACK, { x: 2, y: D - 1, zTop: deck - 1 });
-  for (const z of [deck + 4, deck + 8]) {
-    v.box(0, 0, z, W, 1, z + 1, MARSHAL_ORANGE, VoxKind.Flat);
-    v.box(0, D - 1, z, W, D, z + 1, MARSHAL_ORANGE, VoxKind.Flat);
-    v.box(0, 0, z, 1, D, z + 1, MARSHAL_ORANGE, VoxKind.Flat);
-    v.box(W - 1, 0, z, W, D, z + 1, MARSHAL_ORANGE, VoxKind.Flat);
-  }
-  marshal(v, 4, 5, deck);
+  // skirt with the post number, front and back
+  v.box(0, 0, deck - 6, W, 2, deck - 1, WHITE, VoxKind.Flat);
+  v.box(0, D - 2, deck - 6, W, D, deck - 1, WHITE, VoxKind.Flat);
+  for (const y of [D - 2, D - 1]) writeText(v, '7', BLACK, { x: 5, y, zTop: deck - 2 });
+  // hand rail all round
+  v.box(0, 0, rail - 1, W, D, rail, MARSHAL_ORANGE, VoxKind.Flat);
+  v.cut(2, 2, rail - 1, W - 2, D - 2, rail);
+  marshal(v, 5, 6, deck);
   // mast and light panel
-  const mx = W - 4;
-  v.box(mx, D - 3, deck, mx + 1, D - 2, H - 8, POLE);
-  v.box(mx - 4, D - 3, H - 9, mx + 5, D - 1, H, BLACK);
+  v.box(W - 4, D - 4, deck, W - 2, D - 2, H - 9, POLE);
+  v.box(W - 9, D - 4, H - 9, W, D - 2, H, BLACK);
   v.box(
-    mx - 3,
+    W - 8,
     D - 2,
     H - 8,
-    mx + 4,
-    D - 1,
+    W - 1,
+    D,
     H - 1,
     (x, _y, z) => (signal === 'off' && (x + z) % 2 === 0 ? 0x3a3e47 : SIGNAL_COLOUR[signal]),
     signal === 'off' ? VoxKind.Flat : VoxKind.Emissive,
@@ -216,7 +213,7 @@ function lightPods(v: Vox, cx: number, depth: number, beam: number, lit: number)
   v.box(cx - 22, depth - 4, beam - 2, cx + 22, depth - 2, beam, BLACK);
   for (let i = 0; i < START_LIGHT_PODS; i++) {
     const x0 = Math.round(cx + (i - (START_LIGHT_PODS - 1) / 2) * pitch) - 3;
-    v.box(x0, depth - 5, z0, x0 + 6, depth - 1, beam - 2, BLACK);
+    v.box(x0, depth - 6, z0, x0 + 6, depth - 2, beam - 2, BLACK);
     const on = i < lit;
     for (const z of [z0 + 1, z0 + 6])
       v.box(
@@ -224,7 +221,7 @@ function lightPods(v: Vox, cx: number, depth: number, beam: number, lit: number)
         depth - 2,
         z,
         x0 + 5,
-        depth - 1,
+        depth,
         z + 4,
         on ? LIGHT_ON : LIGHT_OFF,
         on ? VoxKind.Emissive : VoxKind.Flat,
@@ -252,38 +249,31 @@ export const AD_BRANDS: readonly AdBrand[] = [
 ];
 
 /**
- * Track-side advertising board, 6 m long, printed on the front (+y) and bare on the back. The name is
- * repeated so that boards tile end to end.
+ * Track-side advertising board, 6 m long, printed on the front (+y) and bare on the back. Boards tile end to
+ * end. Front and back are two voxels thick each so neither shows through the other.
  */
 export function buildAdBoard(brand: AdBrand): Vox {
   const L = vx(AD_BOARD_LENGTH_M);
   const H = vx(AD_BOARD_HEIGHT_M);
-  const v = new Vox(L, 3, H);
+  const v = new Vox(L, 4, H);
+  v.box(0, 0, 1, L, 2, H, (x, _y, z) => (x % 8 === 0 || z === H - 1 ? STEEL_DARK : 0xc9c9c4));
   v.box(
     0,
     2,
     1,
     L,
-    3,
+    4,
     H,
-    (_x, _y, z) => (z === 1 || z === H - 1 ? brand.stripe : brand.field),
+    (x, _y, z) => {
+      if (z === 1 || z === H - 1) return brand.stripe;
+      // a coloured block at both ends frames the name
+      return x < 6 || x >= L - 6 ? brand.stripe : brand.field;
+    },
     VoxKind.Flat,
   );
-  v.box(
-    0,
-    1,
-    1,
-    L,
-    2,
-    H,
-    (x, _y, z) => (x % 8 === 0 || z === H - 1 ? STEEL_DARK : 0xc9c9c4),
-    VoxKind.Flat,
-  );
-  for (let x = 4; x < L; x += 16) v.box(x, 0, 0, x + 1, 3, 1, STEEL_DARK);
-  const half = L / 2;
-  const w = textWidth(brand.text);
-  for (const x0 of [0, half])
-    writeText(v, brand.text, brand.ink, { x: x0 + Math.floor((half - w) / 2), y: 2, zTop: H - 3 });
+  for (let x = 4; x < L; x += 16) v.box(x, 0, 0, x + 2, 4, 1, STEEL_DARK);
+  const x0 = Math.floor((L - textWidth(brand.text)) / 2);
+  for (const y of [2, 3]) writeText(v, brand.text, brand.ink, { x: x0, y, zTop: H - 3 });
   return v;
 }
 

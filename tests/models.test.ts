@@ -1,0 +1,199 @@
+import { describe, expect, it } from 'vitest';
+import { vx } from '@/core/units';
+import { buildConcreteBarrier, buildPlasticBarrier } from '@/models/barriers';
+import { MAIDEN_TOWER } from '@/models/maidenTower';
+import { textWidth } from '@/models/pixelFont';
+import { isPropId, PROP_IDS, PropCatalog } from '@/models/PropCatalog';
+import { PROP_SPECS, voxSizeMetres } from '@/models/propSpecs';
+import { buildBrakeBoard, buildStartGantry } from '@/models/streetFurniture';
+import { buildBush, buildCypress, buildDatePalm, buildPlaneTree } from '@/models/trees';
+import { Vox, VoxKind } from '@/voxel/Vox';
+
+const VOXEL_M = 0.125;
+
+function count(v: Vox, wanted: (kind: number, colour: number) => boolean): number {
+  let n = 0;
+  for (let i = 0; i < v.kind.length; i++) if (wanted(v.kind[i] ?? 0, v.colour[i] ?? 0)) n++;
+  return n;
+}
+
+const filled = (v: Vox): number => count(v, (kind) => kind !== VoxKind.Empty);
+
+function same(a: Vox, b: Vox): boolean {
+  if (a.sx !== b.sx || a.sy !== b.sy || a.sz !== b.sz) return false;
+  for (let i = 0; i < a.kind.length; i++) {
+    if (a.kind[i] !== b.kind[i]) return false;
+    if (a.kind[i] && a.colour[i] !== b.colour[i]) return false;
+  }
+  return true;
+}
+
+/** Are the columns x = a and x = b of a volume the same? */
+function sameColumn(v: Vox, a: number, b: number): boolean {
+  for (let z = 0; z < v.sz; z++)
+    for (let y = 0; y < v.sy; y++) {
+      if (v.kindAt(a, y, z) !== v.kindAt(b, y, z)) return false;
+      if (v.kindAt(a, y, z) && v.colourAt(a, y, z) !== v.colourAt(b, y, z)) return false;
+    }
+  return true;
+}
+
+describe('prop catalogue', () => {
+  it('builds a model for every id', () => {
+    for (const id of PROP_IDS) expect(filled(PROP_SPECS[id].build()), id).toBeGreaterThan(0);
+  });
+
+  it('states the size of every model in metres', () => {
+    for (const id of PROP_IDS) {
+      const spec = PROP_SPECS[id];
+      const size = voxSizeMetres(spec.build());
+      expect(spec.height, `${id} height`).toBe(size.height);
+      expect(spec.length, `${id} length`).toBeLessThanOrEqual(size.length);
+      expect(spec.width, `${id} width`).toBeLessThanOrEqual(size.width);
+      // the volume is not much larger than the object, apart from the padding that centres the bastion
+      expect(size.length - spec.length, `${id} slack`).toBeLessThanOrEqual(1.25);
+    }
+  });
+
+  it('makes tiling pieces exactly as long as their spacing', () => {
+    const tiling = PROP_IDS.filter((id) => PROP_SPECS[id].tiles);
+    expect(tiling).toContain('fenceBarrier');
+    for (const id of tiling) {
+      const spec = PROP_SPECS[id];
+      expect(spec.aligned, id).toBe(true);
+      expect(spec.build().sx, id).toBe(vx(spec.length));
+    }
+  });
+
+  it('gives round props one diameter and no front', () => {
+    for (const id of PROP_IDS) {
+      const spec = PROP_SPECS[id];
+      if (spec.aligned) continue;
+      expect(spec.length, id).toBe(spec.width);
+      expect(spec.faces, id).toBe('none');
+    }
+  });
+
+  it('answers questions about a prop without building it', () => {
+    const info = new PropCatalog().info('concreteBarrier');
+    expect(info).toMatchObject({
+      length: 4,
+      height: 1,
+      aligned: true,
+      tiles: true,
+      faces: 'track',
+    });
+    expect(info.origin).toEqual({ x: 0, y: 0 });
+  });
+
+  it('recognises ids', () => {
+    expect(isPropId('maidenTower')).toBe(true);
+    expect(isPropId('eiffelTower')).toBe(false);
+  });
+});
+
+describe('real sizes', () => {
+  it('Maiden Tower is 16.5 m across and 29.5 m high', () => {
+    const v = PROP_SPECS.maidenTower.build();
+    expect(MAIDEN_TOWER.radius * 2).toBe(16.5);
+    expect(v.filledHeight() * VOXEL_M).toBe(29.5);
+    // the cylinder: widest across y, where the buttress does not reach
+    expect(v.sy * VOXEL_M).toBeGreaterThanOrEqual(16.5);
+    expect(v.sy * VOXEL_M).toBeLessThanOrEqual(17);
+  });
+
+  it('Maiden Tower anchor puts the cylinder on its OSM centre', () => {
+    const { anchor, cylinderOffset } = MAIDEN_TOWER;
+    expect(anchor.x + cylinderOffset.x).toBeCloseTo(-490.7, 6);
+    expect(anchor.y + cylinderOffset.y).toBeCloseTo(315.47, 6);
+    // the buttress runs east, so the model centre lies east of the cylinder centre
+    expect(cylinderOffset.x).toBeLessThan(-4);
+    expect(cylinderOffset.y).toBe(0);
+    expect(PROP_SPECS.maidenTower.origin).toEqual(cylinderOffset);
+  });
+
+  it('Maiden Tower is hollow, to keep it cheap', () => {
+    const v = PROP_SPECS.maidenTower.build();
+    expect(filled(v)).toBeLessThan(0.08 * v.sx * v.sy * v.sz);
+  });
+
+  it('concrete block is 4 m x 1 m, the fence reaches 3.5 m', () => {
+    const block = buildConcreteBarrier();
+    expect([block.sx, block.filledHeight()]).toEqual([vx(4), vx(1)]);
+    expect(block.sy * VOXEL_M).toBeCloseTo(0.6, 1);
+    expect(buildConcreteBarrier({ fence: true }).filledHeight()).toBe(vx(3.5));
+  });
+
+  it('street lamp is about 10 m, the grandstand 20 m long', () => {
+    expect(PROP_SPECS.streetLamp.height).toBeGreaterThanOrEqual(10);
+    expect(PROP_SPECS.streetLamp.height).toBeLessThan(10.5);
+    expect(PROP_SPECS.grandstand.length).toBe(20);
+    expect(PROP_SPECS.cityWall.height).toBeGreaterThan(8);
+    expect(PROP_SPECS.cityWall.height).toBeLessThan(10);
+  });
+});
+
+describe('barriers tile', () => {
+  it('fence posts repeat every 2 m, so pieces can follow each other', () => {
+    const v = buildConcreteBarrier({ fence: true, lengthM: 8 });
+    for (const x of [0, 1, 5, 9])
+      expect(sameColumn(v, x, x + vx(4)), `column ${String(x)}`).toBe(true);
+  });
+
+  it('the mesh leaves most of the fence open', () => {
+    const v = buildConcreteBarrier({ fence: true });
+    let mesh = 0;
+    for (let z = vx(1); z < v.sz; z++)
+      for (let y = 0; y < v.sy; y++) for (let x = 0; x < v.sx; x++) if (v.kindAt(x, y, z)) mesh++;
+    // seen from the side the fence is 32 x 20 voxels and two deep at most
+    expect(mesh / (v.sx * (v.sz - vx(1)) * 2)).toBeLessThan(0.3);
+  });
+
+  it('plastic blocks keep alternating across a joint', () => {
+    const v = buildPlasticBarrier(4);
+    const top = v.sz - 2;
+    const colourOfBlock = (i: number): number => v.colourAt(i * vx(1) + 6, 2, top);
+    expect(colourOfBlock(0)).toBe(colourOfBlock(2));
+    expect(colourOfBlock(1)).toBe(colourOfBlock(3));
+    expect(colourOfBlock(0)).not.toBe(colourOfBlock(1));
+  });
+});
+
+describe('variants', () => {
+  const builders = [buildDatePalm, buildPlaneTree, buildCypress, buildBush];
+
+  it('are deterministic', () => {
+    for (const build of builders)
+      for (let variant = 0; variant < 3; variant++)
+        expect(same(build(variant), build(variant)), `${build.name} ${String(variant)}`).toBe(true);
+  });
+
+  it('differ from each other', () => {
+    for (const build of builders) {
+      expect(same(build(0), build(1)), build.name).toBe(false);
+      expect(same(build(1), build(2)), build.name).toBe(false);
+    }
+  });
+});
+
+describe('signs', () => {
+  it('measures text', () => {
+    expect(textWidth('')).toBe(0);
+    expect(textWidth('50')).toBe(7);
+    expect(textWidth('150')).toBe(11);
+  });
+
+  it('prints different digits on the three brake boards', () => {
+    const ink = (v: Vox): number => count(v, (kind, colour) => kind !== 0 && colour === 0x1b1b20);
+    const boards = ([150, 100, 50] as const).map((d) => ink(buildBrakeBoard(d)));
+    expect(new Set(boards).size).toBe(3);
+  });
+
+  it('lights as many start pods as asked', () => {
+    const lit = (n: number): number =>
+      count(buildStartGantry({ lit: n }), (kind) => kind === VoxKind.Emissive);
+    expect(lit(0)).toBe(0);
+    expect(lit(1)).toBeGreaterThan(0);
+    expect(lit(5)).toBe(5 * lit(1));
+  });
+});

@@ -63,23 +63,27 @@ export function buildConcreteBarrier(opts: ConcreteBarrierOptions = {}): Vox {
 /** how far the fence top leans over the track, voxels */
 const FENCE_LEAN = 4;
 
-/** Posts, cables and mesh on top of a block. The posts stand at x = 0 and every 2 m, so pieces tile. */
+/**
+ * Posts, cables and mesh on top of a block. The posts stand at x = 0 and every 2 m, so pieces tile. Everything
+ * is two voxels thick: a single layer drops out of the picture at some view angles.
+ */
 function debrisFence(v: Vox, L: number, y: number, H: number): void {
   const top = v.sz;
   const bend = top - FENCE_LEAN;
   const yAt = (z: number): number => (z < bend ? y : y + (z - bend) + 1);
-  for (let x = 0; x < L; x += vx(2)) {
-    for (let z = H; z < top; z++)
-      v.set(x, yAt(z), z, z % 6 === 0 ? STEEL_DARK : STEEL, VoxKind.Flat);
-    v.set(x, y - 1, H, STEEL_DARK).set(x, y + 1, H, STEEL_DARK);
-  }
-  const cables = [H + 4, H + 9, H + 14, top - 1];
+  const put = (x: number, z: number, c: Rgb): void => {
+    v.set(x, yAt(z), z, c, VoxKind.Flat).set(x, yAt(z) + 1, z, c, VoxKind.Flat);
+  };
+  const cables = [H + 6, H + 13, top - 1];
   for (let x = 0; x < L; x++) {
-    for (const z of cables) v.set(x, yAt(z), z, STEEL, VoxKind.Flat);
-    // diamond mesh, one voxel in eight
-    for (let z = H + 1; z < top - 1; z++)
-      if ((x + z) % 4 === 0 && (x - z + 400) % 4 === 0 && !v.kindAt(x, yAt(z), z))
-        v.set(x, yAt(z), z, MESH, VoxKind.Flat);
+    const post = x % vx(2) < 2;
+    for (let z = H; z < top; z++) {
+      if (post) put(x, z, z % 6 === 0 ? STEEL_DARK : STEEL);
+      else if (cables.includes(z)) put(x, z, STEEL);
+      // diamond mesh, one voxel in eight and a single layer: it may thin out further at some angles
+      else if ((x + z) % 4 === 0 && (x - z + 400) % 4 === 0)
+        v.set(x, yAt(z) + 1, z, MESH, VoxKind.Flat);
+    }
   }
 }
 

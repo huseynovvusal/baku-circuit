@@ -104,7 +104,7 @@ export type PropFacing = 'track' | 'oncoming' | 'none';
 export interface PropInfo {
   /** size of the object along model x; for pieces that tile this is exactly the spacing between two pieces */
   readonly length: number;
-  /** size across, along model y */
+  /** size across on the ground, along model y (a fence that leans over the track is not counted) */
   readonly width: number;
   readonly height: number;
   /**
@@ -135,6 +135,7 @@ export interface PropSpec extends PropInfo {
 
 const CENTRE = { x: 0, y: 0 } as const;
 
+/** A round prop: `across` is the widest the crown gets. */
 function round(
   height: number,
   across: number,
@@ -184,7 +185,7 @@ const concrete = (lengthM: number, fence: boolean): PropSpec =>
     { length: lengthM, width: BLOCK_WIDTH_M, height: fence ? FENCE_TOP_M : BLOCK_HEIGHT_M },
     'track',
     () => buildConcreteBarrier({ lengthM, fence }),
-    { tiles: true, grain: 0.03, outline: fence ? 'soft' : 'hard' },
+    { tiles: true, grain: 0.03, outline: fence ? 'none' : 'hard' },
   );
 
 const plastic = (lengthM: number): PropSpec =>
@@ -230,7 +231,7 @@ const startGantry = (lit: number): PropSpec =>
 
 const adBoard = (brand: AdBrand | undefined): PropSpec =>
   aligned(
-    { length: AD_BOARD_LENGTH_M, width: 0.375, height: AD_BOARD_HEIGHT_M },
+    { length: AD_BOARD_LENGTH_M, width: 0.5, height: AD_BOARD_HEIGHT_M },
     'track',
     () => buildAdBoard(brand ?? { text: '', ink: 0, field: 0xf2f0e6, stripe: 0x1b1b20 }),
     { tiles: true },
@@ -238,7 +239,7 @@ const adBoard = (brand: AdBrand | undefined): PropSpec =>
 
 const grandstand = (roof: boolean): PropSpec =>
   aligned(
-    { length: GRANDSTAND_LENGTH_M, width: GRANDSTAND_DEPTH_M, height: roof ? 10.375 : 7 },
+    { length: GRANDSTAND_LENGTH_M, width: GRANDSTAND_DEPTH_M, height: roof ? 10 : 6.625 },
     'track',
     () => buildGrandstand({ roof }),
     { tiles: true, angles: 32, outline: 'soft' },
@@ -247,7 +248,7 @@ const grandstand = (roof: boolean): PropSpec =>
 /** Every track-side prop: how to build it, how to bake it and how big it is. */
 export const PROP_SPECS: Readonly<Record<PropId, PropSpec>> = {
   maidenTower: aligned(
-    { length: 27.125, width: 2 * MAIDEN_TOWER.radius, height: MAIDEN_TOWER.height },
+    { length: 26.625, width: 2 * MAIDEN_TOWER.radius, height: MAIDEN_TOWER.height },
     'none',
     buildMaidenTower,
     { angles: 16, grain: 0.05, origin: MAIDEN_TOWER.cylinderOffset },
@@ -255,23 +256,27 @@ export const PROP_SPECS: Readonly<Record<PropId, PropSpec>> = {
   cityWall: wall(8),
   cityWallShort: wall(4),
   cityWallTower: aligned(
-    { length: BASTION_LENGTH_M, width: WALL_THICKNESS_M + BASTION_RADIUS_M, height: 11.625 },
+    {
+      length: BASTION_LENGTH_M,
+      width: WALL_THICKNESS_M + 0.125 + BASTION_RADIUS_M,
+      height: 11.625,
+    },
     'track',
     buildBastion,
     { tiles: true, grain: 0.04 },
   ),
-  palm0: round(9.2, 6.8, () => buildDatePalm(0)),
-  palm1: round(9.2, 6.8, () => buildDatePalm(1)),
-  palm2: round(9.2, 6.8, () => buildDatePalm(2)),
-  plane0: round(11.5, 8.5, () => buildPlaneTree(0)),
-  plane1: round(11.5, 8.5, () => buildPlaneTree(1)),
-  plane2: round(11.5, 8.5, () => buildPlaneTree(2)),
-  cypress0: round(10, 2.2, () => buildCypress(0)),
-  cypress1: round(10, 2.2, () => buildCypress(1)),
-  cypress2: round(10, 2.2, () => buildCypress(2)),
-  bush0: round(1.1, 1.5, () => buildBush(0), { angles: 8 }),
-  bush1: round(1.1, 1.5, () => buildBush(1), { angles: 8 }),
-  bush2: round(1.1, 1.5, () => buildBush(2), { angles: 8 }),
+  palm0: round(9.5, 6.5, () => buildDatePalm(0)),
+  palm1: round(9.25, 7, () => buildDatePalm(1)),
+  palm2: round(9.5, 6.75, () => buildDatePalm(2)),
+  plane0: round(11.75, 8.375, () => buildPlaneTree(0)),
+  plane1: round(10.875, 9.25, () => buildPlaneTree(1)),
+  plane2: round(11.375, 9.125, () => buildPlaneTree(2)),
+  cypress0: round(9, 1.75, () => buildCypress(0)),
+  cypress1: round(8.75, 2, () => buildCypress(1)),
+  cypress2: round(10.875, 2, () => buildCypress(2)),
+  bush0: round(1.125, 1.25, () => buildBush(0), { angles: 8 }),
+  bush1: round(1.125, 1.5, () => buildBush(1), { angles: 8 }),
+  bush2: round(0.75, 1.25, () => buildBush(2), { angles: 8 }),
   hedge: aligned({ length: 2, width: HEDGE_WIDTH_M, height: HEDGE_HEIGHT_M }, 'none', buildHedge, {
     tiles: true,
     grain: 0.06,
@@ -283,7 +288,7 @@ export const PROP_SPECS: Readonly<Record<PropId, PropSpec>> = {
   plasticBarrier: plastic(4),
   plasticBarrierShort: plastic(2),
   streetLamp: aligned(
-    { length: 4.25, width: 0.5, height: LAMP_HEIGHT_M + 0.25 },
+    { length: 4.5, width: 0.5, height: LAMP_HEIGHT_M + 0.25 },
     'none',
     buildStreetLamp,
     {

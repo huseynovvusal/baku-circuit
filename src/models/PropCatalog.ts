@@ -21,7 +21,10 @@ export class PropCatalog {
     let sprite = this.sprites.get(id);
     if (!sprite) {
       const spec = PROP_SPECS[id];
-      sprite = new BakedSprite(propModel(spec), spec.angles);
+      const model = propModel(spec);
+      sprite = new BakedSprite(model, spec.angles);
+      // the sprite is all that is drawn from now on; the slices of a big model take tens of megabytes
+      model.release();
       this.sprites.set(id, sprite);
     }
     return sprite;

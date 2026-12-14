@@ -222,9 +222,17 @@ function roof(v: Vox, plan: Section, face: FaceMap, stone: (u: number, z: number
       const tone = 0.95 + 0.09 * hashf(x >> 2, y >> 2, 9);
       if (!v.kindAt(x, y, ROOF - 1)) v.set(x, y, ROOF - 1, shade(ROOF_DECK, tone));
       v.set(x, y, ROOF, shade(ROOF_DECK, tone));
-      const r = Math.hypot(x + 0.5 - CX, y + 0.5 - CY);
+      const px = x + 0.5 - CX;
+      const py = y + 0.5 - CY;
+      const r = Math.hypot(px, py);
       if (r > RADIUS || r < RADIUS - 4) continue;
-      for (let z = ROOF; z < HEIGHT; z++) v.set(x, y, z, stone(face.along[i] ?? 0, z));
+      // the outer half of the parapet is lit from outside, the inner half from the roof side
+      const out = r > RADIUS - 2 ? 1 : -1;
+      const light = 0.78 + (0.2 * out * (px * LIGHT.x + py * LIGHT.y)) / r;
+      for (let z = ROOF; z < HEIGHT; z++) {
+        const c = stone(face.along[i] ?? 0, z);
+        v.set(x, y, z, z === HEIGHT - 1 ? c : shade(c, light), VoxKind.Flat);
+      }
     }
   v.cylinder(CX, CY, ROOF + 1, ROOF + 3, 9, HATCH);
   v.cylinder(CX, CY, ROOF + 3, ROOF + 4, 6, DARK);

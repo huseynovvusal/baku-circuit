@@ -32,7 +32,7 @@ def smoothstep(t):
     return t * t * (3 - 2 * t)
 
 
-def profile(track, sample_props):
+def profile(track, sample_props, quiet=False):
     """Adds `width` to the track dict. Needs cornerInfo (T8, T12). sample_props: OSM tags of the way under each sample."""
     n, step = len(track['pts']), track['step']
     base = smooth_closed(np.array([lanes_width(p) for p in sample_props]), CHANGE_SIGMA / step)
@@ -42,6 +42,8 @@ def profile(track, sample_props):
     inside = np.minimum((d - a) / CASTLE_RAMP + 1, (b - d) / CASTLE_RAMP + 1)
     w = base + (CASTLE - base) * smoothstep(inside)
     track['width'] = [float(v) for v in w.round(2)]
+    if quiet:
+        return w
     zones, s = [], 0
     r = w.round(1)
     for i in range(1, n + 1):

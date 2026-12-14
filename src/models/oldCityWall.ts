@@ -1,7 +1,7 @@
 import { shade, type Rgb } from '@/core/color';
 import { hashf } from '@/core/rng';
 import { vx } from '@/core/units';
-import { Vox } from '@/voxel/Vox';
+import { Vox, VoxKind } from '@/voxel/Vox';
 import { limestone } from './paint';
 
 /**
@@ -37,6 +37,29 @@ const WALK_STONE: Rgb = 0xb3a383;
 const SLIT: Rgb = 0x3a3128;
 
 const face = limestone(STONE, STAIN, { course: 3, block: 7, seed: 23 });
+
+/** what the voxel shader gives the side of a flat voxel; faces lit here are divided by it */
+const FLAT_LIGHT = 0.9;
+/** the shader's light direction, from the upper left of model space */
+const LIGHT = { x: -0.55, y: -0.83 } as const;
+
+/**
+ * Light on the bastion's face from its true direction (px, py from the centre of the half disc). The voxel
+ * shader only knows eight directions and would put stripes on the round wall.
+ */
+function faceLight(px: number, py: number, radius: number): number {
+  let nx = 0;
+  let ny = -1;
+  if (py > 0) {
+    const r = Math.hypot(px, py) || 1;
+    nx = px / r;
+    ny = py / r;
+  } else if (Math.abs(px) > radius - PARAPET_THICK - 0.5) {
+    nx = Math.sign(px);
+    ny = 0;
+  }
+  return 0.74 + 0.15 * (nx * LIGHT.x + ny * LIGHT.y);
+}
 
 /** Is this position along the parapet inside a merlon (true) or in the gap between two (false)? */
 function inMerlon(along: number): boolean {
@@ -120,13 +143,15 @@ export function buildBastion(): Vox {
     for (let x = 0; x < L; x++) {
       if (!inTower(x, y, 0)) continue;
       const u = along(x, y);
-      for (let z = 0; z < top; z++) v.set(x, y, z, face(u, z));
-      v.set(x, y, top - 1, shade(WALK_STONE, 0.97));
-      if (inTower(x, y, PARAPET_THICK)) continue;
       const townSide = y + 0.5 < cy - half + PARAPET_THICK;
-      const h = townSide ? BREAST : parapetHeight(u);
-      for (let z = 0; z < h; z++)
-        v.set(x, y, top + z, inSlit(u, z) && !townSide ? SLIT : face(u, top + z));
+      const onParapet = !inTower(x, y, PARAPET_THICK);
+      const columnTop = top + (onParapet ? (townSide ? BREAST : parapetHeight(u)) : 0);
+      const lit = faceLight(x + 0.5 - cx, y + 0.5 - (cy + half), R) / FLAT_LIGHT;
+      for (let z = 0; z < columnTop; z++) {
+        const slit = z >= top && !townSide && inSlit(u, z - top);
+        const c = slit ? SLIT : z === top - 1 && !onParapet ? WALK_STONE : face(u, z);
+        v.set(x, y, z, z === columnTop - 1 ? c : shade(c, lit), VoxKind.Flat);
+      }
     }
   return v;
 }

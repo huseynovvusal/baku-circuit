@@ -65,6 +65,15 @@ export class VoxelModel {
     return Math.ceil(Math.hypot(this.sw, this.sh) / 2) + 1;
   }
 
+  /**
+   * Give back the memory of the slice canvases. Call it once nothing will stack this model again, for example
+   * after it was baked into a sprite. The sizes (sw, sh, n) stay valid.
+   */
+  release(): void {
+    this.strip.width = this.strip.height = 1;
+    if (this.silhouetteCanvas) this.silhouetteCanvas.width = this.silhouetteCanvas.height = 1;
+  }
+
   get silhouette(): HTMLCanvasElement {
     if (!this.silhouetteCanvas) {
       const { canvas, ctx } = makeSurface(this.strip.width, this.strip.height);

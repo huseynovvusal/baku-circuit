@@ -20,8 +20,8 @@ import sys
 
 import numpy as np
 
-from geo import (GUIDE_GEOJSON, LAT0, LON0, PIT_LANE_NAME, STEP, closed_length, cumulative, curvature, load_features,
-                 project, resample_closed, signed_area, smooth_closed, xy)
+from geo import (GUIDE_GEOJSON, LAT0, LON0, PIT_LANE_NAME, STEP, closed_length, curvature, load_features, project,
+                 resample_closed, signed_area, smooth_closed, xy)
 
 # (OSM way id, what it is). Each way is drawn in the racing direction.
 RACEWAY_ROUTE = [
@@ -123,34 +123,32 @@ def guide_check(P):
     return float(np.median(dev)), float(max(dev))
 
 
-def build():
-    """Returns the track dict (pts, names, lat0, lon0, step) and per-sample OSM way properties."""
+def trace():
+    """The smoothed lap at about STEP spacing, starting anywhere: (points, OSM way id per sample, ways)."""
     sharp, way_ids, ways = route_lap(load_features())
     dense, src = resample_closed(sharp, DENSE)
     smooth = smooth_closed(dense, CORNER_SIGMA / DENSE)
-    n = int(round(closed_length(smooth) / STEP))
-    P, idx = resample_closed(smooth, n=n)
-    sample_way = [way_ids[src[i]] for i in idx]
+    P, idx = resample_closed(smooth, STEP)
+    print(f'centre line: {closed_length(sharp):.1f} m along the OSM nodes, {closed_length(smooth):.1f} m smoothed')
+    return P, [way_ids[src[i]] for i in idx], ways
 
+
+def finish(P, sample_way, ways):
+    """Put sample 0 on the start line and resample. Returns the track dict and the OSM tags under every sample."""
+    n = int(round(closed_length(P) / STEP))
+    P, idx = resample_closed(P, n=n)
+    sample_way = [sample_way[i] for i in idx]
     # start line: a fixed distance before the T1 apex (strongest curvature on the T1 raceway way)
-    k = np.abs(curvature(P))
+    k = np.abs(smooth_closed(curvature(P), 1.0))
     t1 = [i for i, w in enumerate(sample_way) if w == RACEWAY_ROUTE[0][0]]
     apex = max(range(t1[0] - 5, t1[-1] + 6), key=lambda i: k[i % n])
-    step = closed_length(P) / n
-    start = (apex - int(round(START_TO_T1_APEX / step))) % n
-    # resample again from the start point so that sample 0 is exactly on the line
-    P, idx2 = resample_closed(np.roll(P, -start, 0), n=n)
-    sample_way = [sample_way[(start + i) % n] for i in idx2]
-
+    start = (apex - int(round(START_TO_T1_APEX / (closed_length(P) / n)))) % n
+    P = np.roll(P, -start, 0)
+    sample_way = sample_way[start:] + sample_way[:start]
     props = [ways[w] for w in sample_way]
-    names = [p.get('name') or p['highway'] for p in props]
     length = closed_length(P)
-    med, worst = guide_check(P)
-    print(f'centre line: sharp {closed_length(sharp):.1f} m, smoothed {length:.1f} m (official 6003), {n} samples, '
-          f'step {length / n:.4f} m')
-    print(f'  bacinger cross-check: median {med:.1f} m, max {worst:.1f} m from the lap')
-    track = {'pts': P.round(2).tolist(), 'names': names, 'lat0': LAT0, 'lon0': LON0,
-             'step': round(length / n, 4), 'length': round(length, 1)}
+    track = {'pts': P.round(2).tolist(), 'names': [p.get('name') or p['highway'] for p in props],
+             'lat0': LAT0, 'lon0': LON0, 'step': round(length / n, 4), 'length': round(length, 1)}
     return track, props, sample_way
 
 
@@ -165,6 +163,7 @@ def street_runs(names, step):
 
 
 if __name__ == '__main__':
-    t, _, _ = build()
+    t, _, _ = finish(*trace())
+    print(f"{t['length']} m, {len(t['pts'])} samples, bacinger cross-check (median, max): {guide_check(np.array(t['pts']))}")
     for a, b, name in street_runs(t['names'], t['step']):
         print(f'{a:7.0f} {b:7.0f}  {name}')

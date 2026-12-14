@@ -29,6 +29,8 @@ export class ParticleSystem {
   readonly capacity: number;
   /** number of live particles; they occupy indices 0..count-1 in no particular order */
   count = 0;
+  /** particles added since construction */
+  spawned = 0;
   /** how many times a live particle had to make room for a new one */
   recycled = 0;
 
@@ -91,6 +93,7 @@ export class ParticleSystem {
     variant = 0,
   ): number {
     if (!(life > 0)) return -1;
+    this.spawned++;
     let i = this.count;
     if (i < this.capacity) this.count++;
     else {

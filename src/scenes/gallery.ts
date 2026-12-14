@@ -312,4 +312,5 @@ export function runGallery(canvas: HTMLCanvasElement, scale: number): void {
   out.imageSmoothingEnabled = false;
   out.drawImage(low, 0, 0, W * k, H * k);
   labels(out, placed, k, req.title);
+  canvas.title = req.title;
 }

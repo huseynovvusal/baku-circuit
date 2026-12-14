@@ -55,8 +55,8 @@ export class FloorSparks {
       const along = this.emit.range(-3.1, -2.4);
       const side = this.emit.range(-0.6, 0.6);
       const f = this.emit.range(0, 1);
-      const keep = this.emit.range(0.7, 0.97);
-      const fan = this.emit.range(-3.5, 3.5);
+      const keep = this.emit.range(0.78, 0.98);
+      const fan = this.emit.range(-6, 6);
       this.emit.spark(
         car.x + ca * along - sa * side - st.moveX * f,
         car.y + sa * along + ca * side - st.moveY * f,

@@ -57,21 +57,22 @@ export class TyreSmoke {
       st.spinSmokeDue = 0;
       return;
     }
-    const rate = 30 * spin;
+    const rate = 16 * spin;
     const n = owed(st.spinSmokeDue, rate, dt);
     st.spinSmokeDue = carry(st.spinSmokeDue, rate, dt);
     const ca = Math.cos(car.heading);
     const sa = Math.sin(car.heading);
     for (let k = 0; k < n; k++) {
       // a spinning tyre throws its smoke backwards
-      const back = this.emit.range(2, 7);
+      const back = this.emit.range(2, 9);
+      const across = this.emit.range(-1.5, 1.5);
       this.puff(
         car,
         st,
         TyreSmoke.wheel(false, this.emit.chance(0.5)),
-        car.vx * 0.1 - ca * back,
-        car.vy * 0.1 - sa * back,
-        0.2 + 0.5 * spin,
+        car.vx * 0.1 - ca * back - sa * across,
+        car.vy * 0.1 - sa * back + ca * across,
+        0.2 + 0.3 * spin,
       );
     }
   }
@@ -144,7 +145,7 @@ export class TyreSmoke {
     for (let k = 0; k < n; k++) {
       const wheel = TyreSmoke.wheel(this.emit.chance(0.4), right);
       const f = this.emit.range(0, 1);
-      const drift = this.emit.range(0.5, 0.92);
+      const drift = this.emit.range(0.75, 1);
       this.emit.dust(
         this.layout.worldX(wheel, car.x, car.heading) - st.moveX * f,
         this.layout.worldY(wheel, car.y, car.heading) - st.moveY * f,

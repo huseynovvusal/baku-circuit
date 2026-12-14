@@ -2,8 +2,8 @@
 
 Usage (repo root): python3 tools/geo/build_track.py [out.json]
 
-Steps: centreline.py (route along OSM streets, start line), corners.py (T1 to T20), elevation.py, width.py,
-pitlane.py. Each module explains its own rules. Output fields:
+Steps: centreline.py (route along OSM streets, start line), clearance.py (room for the track), corners.py
+(T1 to T20), elevation.py, width.py, pitlane.py. Each module explains its own rules. Output fields:
 
   pts       [[x, y]]  centre line, one sample every `step` metres, sample 0 = start line, anticlockwise
   names     street name under every sample
@@ -18,6 +18,7 @@ import sys
 import numpy as np
 
 import centreline
+import clearance
 import corners
 import elevation
 import pitlane
@@ -29,7 +30,17 @@ OFFICIAL_LENGTH = 6003.0
 
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else TRACK_JSON
-    track, props, _ = centreline.build()
+    P, sample_way, ways = centreline.trace()
+    # first pass: corners and widths on the raw line, only to know how much room the track needs
+    track, props, sample_way = centreline.finish(P, sample_way, ways)
+    corners.detect(track)
+    width.profile(track, props, quiet=True)
+    # second pass on the line that clears buildings and the other carriageway
+    track, props, _ = centreline.finish(clearance.fit(track), sample_way, ways)
+    n, length = len(track['pts']), track['length']
+    med, worst = centreline.guide_check(np.array(track['pts']))
+    print(f"lap: {length:.1f} m, {n} samples, step {track['step']:.4f} m; bacinger cross-check: median {med:.1f} m, "
+          f'max {worst:.1f} m from the lap')
     for a, b, name in centreline.street_runs(track['names'], track['step']):
         print(f'  {a:6.0f} to {b:6.0f} m  {name}')
     info = corners.detect(track)
