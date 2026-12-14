@@ -2,7 +2,27 @@ import type { VoxelModel } from '@/voxel/VoxelModel';
 import { makeSurface, type Surface } from './canvas';
 import { OUTLINE_CSS, SHADOW_DX, SHADOW_DY, SQUASH } from './projection';
 
+/**
+ * A separate small model stacked in with the main one, slice for slice: a wheel that steers and turns, a wing
+ * flap that opens. Its slices go in right after the main model's slice of the same level.
+ */
+export interface StackPart {
+  model: VoxelModel;
+  /** where the centre of the part's slices sits, from the centre of the main model's slices, pixels along and across */
+  du: number;
+  dv: number;
+  /** the main model's slice the part's first slice sits on */
+  z0: number;
+  /** turn about the part's own centre, radians, the same way as the stack's angle */
+  yaw: number;
+  /** leans with the body (roll and pitch); unsprung parts such as wheels stay on the road */
+  sprung: boolean;
+}
+
 export interface StackPose {
+  /** parts stacked in with the model; when given, `partsKey` must change whenever any of them changes */
+  parts?: readonly StackPart[];
+  partsKey?: number;
   /** lean across the model, pixels of shift per slice */
   roll?: number;
   /** lean along the model, pixels of shift per slice */
@@ -21,12 +41,40 @@ export interface StackPose {
 const ANGLE_EPS = 0.004;
 const LEAN_EPS = 0.01;
 
+const NO_PARTS: readonly StackPart[] = [];
+
 /** A rectangle on one of the stack's surfaces. */
 interface Box {
   x: number;
   y: number;
   w: number;
   h: number;
+}
+
+/** Parts can reach this far outside the main model's box (a steered wheel), pixels. */
+const PART_MARGIN = 3;
+
+/**
+ * Where a point of a stacked model lands on screen, from the point the stack is drawn at. (u, v) is the point
+ * in slice pixels from the centre of the slice (u towards the slice's right = the model's +x, v down = +y),
+ * k the slice. The lean shifts slice k by (pitch * k, roll * k) as in the stack. Pure.
+ */
+export function stackPoint(
+  angle: number,
+  u: number,
+  v: number,
+  k: number,
+  roll: number,
+  pitch: number,
+  out: { x: number; y: number },
+): { x: number; y: number } {
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  const U = u + pitch * k;
+  const V = v + roll * k;
+  out.x = c * U - s * V;
+  out.y = (s * U + c * V) * SQUASH - k;
+  return out;
 }
 
 /** Is the stack drawn last still good for this pose? Pure. */
@@ -71,7 +119,14 @@ export class LiveStack {
   /** the box the framed surface was last drawn for (it covers one pixel more on every side) */
   private readonly framedBox: Box = { x: 0, y: 0, w: 0, h: 0 };
   /** what the surfaces hold now */
-  private last = { model: null as VoxelModel | null, angle: 0, roll: 0, pitch: 0, spread: 1 };
+  private last = {
+    model: null as VoxelModel | null,
+    angle: 0,
+    roll: 0,
+    pitch: 0,
+    spread: 1,
+    key: NaN,
+  };
   private framedFresh = false;
   private shadowFor: { model: VoxelModel | null; angle: number } = { model: null, angle: 0 };
 
@@ -100,7 +155,7 @@ export class LiveStack {
     angle: number,
     pose: StackPose = {},
   ): void {
-    this.restack(m, angle, pose.roll ?? 0, pose.pitch ?? 0, pose.spread ?? 1);
+    this.restack(m, angle, pose.roll ?? 0, pose.pitch ?? 0, pose.spread ?? 1, pose);
     const X = Math.round(sx - this.cx);
     const Y = Math.round(sy - this.cy);
     const b = this.box;
@@ -157,10 +212,19 @@ export class LiveStack {
     ctx.drawImage(this.shadow.canvas, b.x, b.y, b.w, b.h, X + b.x, Y + b.y, b.w, b.h);
   }
 
-  private restack(m: VoxelModel, angle: number, roll: number, pitch: number, spread: number): void {
+  private restack(
+    m: VoxelModel,
+    angle: number,
+    roll: number,
+    pitch: number,
+    spread: number,
+    pose: StackPose,
+  ): void {
     const last = this.last;
-    if (last.model === m && sameStack(last, angle, roll, pitch, spread)) return;
-    this.last = { model: m, angle, roll, pitch, spread };
+    const parts = pose.parts ?? NO_PARTS;
+    const key = parts.length === 0 ? 0 : (pose.partsKey ?? NaN);
+    if (last.model === m && last.key === key && sameStack(last, angle, roll, pitch, spread)) return;
+    this.last = { model: m, angle, roll, pitch, spread, key };
     this.framedFresh = false;
     const { sw, sh, n, strip } = m;
     const c = Math.cos(angle);
@@ -171,20 +235,53 @@ export class LiveStack {
     // the square that any angle needs
     const b = this.box;
     if (b.w > 0) g.clearRect(b.x, b.y, b.w, b.h);
-    this.fitBox(sw, sh, n, c, s, roll, pitch, spread);
-    for (let k = 0; k < n; k++) {
+    this.fitBox(sw, sh, n, c, s, roll, pitch, spread, parts.length > 0 ? PART_MARGIN : 0);
+    let top = n;
+    for (const p of parts) top = Math.max(top, p.z0 + p.model.n);
+    for (let k = 0; k < top; k++) {
       // roll shifts the upper slices across the car, pitch shifts them along it
       const lx = pitch * k;
       const ly = roll * k;
-      g.setTransform(
-        c,
-        s * SQUASH,
-        -s,
-        c * SQUASH,
-        this.cx + lx * c - ly * s,
-        this.cy - k * spread + (lx * s + ly * c) * SQUASH,
-      );
-      g.drawImage(strip, m.sliceX(k), m.sliceY(k), sw, sh, -sw / 2, -sh / 2, sw, sh);
+      const y = this.cy - k * spread;
+      if (k < n) {
+        g.setTransform(
+          c,
+          s * SQUASH,
+          -s,
+          c * SQUASH,
+          this.cx + lx * c - ly * s,
+          y + (lx * s + ly * c) * SQUASH,
+        );
+        g.drawImage(strip, m.sliceX(k), m.sliceY(k), sw, sh, -sw / 2, -sh / 2, sw, sh);
+      }
+      for (const p of parts) {
+        const j = k - p.z0;
+        const pm = p.model;
+        if (j < 0 || j >= pm.n) continue;
+        const u = p.du + (p.sprung ? lx : 0);
+        const v = p.dv + (p.sprung ? ly : 0);
+        const pc = p.yaw === 0 ? c : Math.cos(angle + p.yaw);
+        const ps = p.yaw === 0 ? s : Math.sin(angle + p.yaw);
+        g.setTransform(
+          pc,
+          ps * SQUASH,
+          -ps,
+          pc * SQUASH,
+          this.cx + u * c - v * s,
+          y + (u * s + v * c) * SQUASH,
+        );
+        g.drawImage(
+          pm.strip,
+          pm.sliceX(j),
+          pm.sliceY(j),
+          pm.sw,
+          pm.sh,
+          -pm.sw / 2,
+          -pm.sh / 2,
+          pm.sw,
+          pm.sh,
+        );
+      }
     }
     g.setTransform(1, 0, 0, 1, 0, 0);
   }
@@ -220,12 +317,13 @@ export class LiveStack {
     roll: number,
     pitch: number,
     spread: number,
+    margin: number,
   ): void {
     const ac = Math.abs(c);
     const as = Math.abs(s);
     // corners of a turned slice: half extents across and (squashed) down the screen, plus a pixel each way
-    const ex = (ac * sw + as * sh) / 2 + 2;
-    const ey = ((as * sw + ac * sh) / 2) * SQUASH + 2;
+    const ex = (ac * sw + as * sh) / 2 + 2 + margin;
+    const ey = ((as * sw + ac * sh) / 2) * SQUASH + 2 + margin;
     const lean = (Math.abs(roll) + Math.abs(pitch)) * n;
     const W = this.scratch.canvas.width;
     const H = this.scratch.canvas.height;

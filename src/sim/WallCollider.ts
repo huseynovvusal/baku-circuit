@@ -8,6 +8,13 @@ const CELL = 8;
 const SLIDE_KEEP = 0.9;
 const BOUNCE = 0.2;
 const MIN_REPORTED_IMPACT = 1.5;
+/**
+ * A wall only claims a car whose centre is at most this far behind it, metres. Deep enough for the fastest
+ * car to be caught after one step into the wall (94 m/s for 1/120 s is 0.8 m), shallow enough that a car
+ * running along the front of a wall that stands back to back with another one (about 1.5 m apart where two
+ * parts of the lap pass each other) is not taken for being behind the other wall and pushed through it.
+ */
+export const WALL_BACK_REACH = 1.2;
 
 /**
  * Keeps cars inside the barriers. Wall segments sit in a uniform grid; a car is three circles along its body.
@@ -72,7 +79,7 @@ export class WallCollider {
     const qy = s.ay + ey * t;
     // signed distance in front of the wall; a centre that got behind the wall is pushed back to the front
     const dist = (px - qx) * s.nx + (py - qy) * s.ny;
-    if (dist >= r || dist < -3 || Math.hypot(px - qx, py - qy) > 3) return;
+    if (dist >= r || dist < -WALL_BACK_REACH || Math.hypot(px - qx, py - qy) > 3) return;
     const pen = r - dist;
     car.x += s.nx * pen;
     car.y += s.ny * pen;

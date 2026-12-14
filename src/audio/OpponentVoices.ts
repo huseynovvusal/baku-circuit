@@ -1,7 +1,7 @@
 import { clamp } from '@/core/math';
 import type { Car } from '@/sim/Car';
 import type { CarInput } from '@/sim/types';
-import { cycleHz, firingHz, gearFor, LAUNCH_RPM, rpmFraction, rpmInGear } from './gearbox';
+import { cycleHz, firingHz, gearFor, IDLE_RPM, LAUNCH_RPM, rpmFraction, rpmInGear } from './gearbox';
 import { airCutoff, distanceGain, doppler, panOf } from './mapping';
 import type { Mixer } from './Mixer';
 import { filterNode, gainNode, loopNode, oscNode, Smoothed } from './Smoothed';
@@ -12,14 +12,13 @@ export const OPPONENT_VOICES = 4;
 /** Cars further than this are not heard, metres. */
 export const HEARING_RANGE = 450;
 /** An opponent right beside you, relative to your own engine. */
-const LEVEL = 0.85;
+const LEVEL = 2.6;
 
 /** Engine speed of a car the sound only knows from the outside: speed, pedals. */
 export function opponentRpm(kmh: number, reversing: boolean, throttle: number): number {
   const gear = gearFor(kmh, reversing);
   const rpm = rpmInGear(kmh, gear);
-  if (gear === 1) return Math.max(rpm, rpm + (LAUNCH_RPM - rpm) * throttle * clamp(1 - kmh / 45, 0, 1));
-  return rpm;
+  return gear === 1 ? Math.max(rpm, IDLE_RPM + (LAUNCH_RPM - IDLE_RPM) * throttle) : rpm;
 }
 
 /**
@@ -67,7 +66,7 @@ class Voice {
     this.osc = oscNode(ctx, wave, 60);
     this.firing = oscNode(ctx, 'sine', 360);
     jitter.connect(gainNode(ctx, k % 2 === 0 ? 12 : -12)).connect(this.osc.detune);
-    const body = gainNode(ctx, 0.7);
+    const body = gainNode(ctx, 1);
     const band = filterNode(ctx, 'bandpass', 1300, 1.1);
     const am = gainNode(ctx, 0.5);
     const raspG = gainNode(ctx, 0.2);
@@ -100,10 +99,7 @@ export class OpponentVoices {
   private slots: number[];
   private readonly rpm = new Map<number, number>();
 
-  constructor(
-    mix: Mixer,
-    count = OPPONENT_VOICES,
-  ) {
+  constructor(mix: Mixer, count = OPPONENT_VOICES) {
     const wave = engineWave(mix.ctx, 'press');
     const jitter = loopNode(mix.ctx, mix.wander, 1.9);
     for (let k = 0; k < count; k++) this.voices.push(new Voice(mix, wave, jitter, k));
@@ -135,7 +131,16 @@ export class OpponentVoices {
       const dx = car.x - listener.x;
       const dy = car.y - listener.y;
       const d = Math.hypot(dx, dy);
-      const shift = doppler(car.x, car.y, car.vx, car.vy, listener.x, listener.y, listener.vx, listener.vy);
+      const shift = doppler(
+        car.x,
+        car.y,
+        car.vx,
+        car.vy,
+        listener.x,
+        listener.y,
+        listener.vx,
+        listener.vy,
+      );
       const fresh = v.carId !== car.id;
       v.carId = car.id;
       const f0 = cycleHz(rpm) * shift;
@@ -147,7 +152,7 @@ export class OpponentVoices {
         v.fFiring.set(firingHz(rpm) * shift, time);
       }
       const rf = Math.min(1, rpmFraction(rpm));
-      v.rasp.set((0.08 + 0.4 * throttle) * (0.4 + 0.6 * rf), time);
+      v.rasp.set((0.1 + 0.5 * throttle) * (0.4 + 0.6 * rf), time);
       v.raspHz.set(clamp(firingHz(rpm) * shift * 2.2, 250, 5000), time);
       v.air.set(airCutoff(d) * (0.5 + 0.5 * throttle), time);
       v.gain.set(LEVEL * distanceGain(d) * (0.55 + 0.45 * rf) * (0.6 + 0.4 * throttle), time);

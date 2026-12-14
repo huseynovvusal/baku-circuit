@@ -50,7 +50,8 @@ export class GameSound {
     audio.update(cars, inputs, events, dt, ctx.currentTime);
     // main-thread cost per frame, smoothed, on the page for measurements (data-audio-ms)
     this.ms += (performance.now() - t0 - this.ms) * 0.05;
-    if (++this.frames % 30 === 0) this.target.document.documentElement.dataset.audioMs = this.ms.toFixed(3);
+    if (++this.frames % 30 === 0)
+      this.target.document.documentElement.dataset.audioMs = this.ms.toFixed(3);
   }
 
   private toggleMute(): void {

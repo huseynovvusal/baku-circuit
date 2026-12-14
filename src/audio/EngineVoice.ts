@@ -99,7 +99,10 @@ export class EngineVoice {
     this.whistle2.connect(gainNode(ctx, 0.35)).connect(whistleG);
     whistleG.connect(out);
     const ersG = gainNode(ctx, 0);
-    this.ers.connect(filterNode(ctx, 'lowpass', 4000)).connect(ersG).connect(out);
+    this.ers
+      .connect(filterNode(ctx, 'lowpass', 4000))
+      .connect(ersG)
+      .connect(out);
 
     this.popBus = gainNode(ctx, 0.5);
     this.popBus.connect(filterNode(ctx, 'bandpass', 1100, 0.55)).connect(out);

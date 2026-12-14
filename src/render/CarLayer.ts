@@ -1,8 +1,13 @@
 import { angDiff } from '@/core/math';
+import { FLAP_AT, FRONT_LEFT_AT, FRONT_RIGHT_AT, REAR_AXLE_AT } from '@/models/car/rig';
 import type { Car } from '@/sim/Car';
-import type { VoxelModel } from '@/voxel/VoxelModel';
+import { SIM_DT } from '@/sim/Simulation';
+import { VoxelModel } from '@/voxel/VoxelModel';
+import { CarAnim, steerAngle } from './car/CarAnim';
+import { drawCarLights } from './car/CarLights';
+import { placePart, type CarRig } from './car/CarRig';
 import type { FollowCamera } from './FollowCamera';
-import { LiveStack, type StackPose } from './LiveStack';
+import { LiveStack, type StackPart, type StackPose } from './LiveStack';
 import { SQUASH } from './projection';
 import type { SceneItem, SceneLayer, ScreenBox } from './Scene';
 
@@ -59,6 +64,18 @@ export function blendPose(
   return out;
 }
 
+/** Body lean as drawn, from the simulation's: squat under power is small in the numbers, so it is made a little bigger. */
+const DIVE_GAIN = 1.1;
+const SQUAT_GAIN = 2.2;
+const ROLL_GAIN = 1.15;
+
+/** What a car is drawn with: one still model, or a rig whose wheels, flap and lights move. */
+export type CarLook = VoxelModel | CarRig;
+
+function partOf(model: VoxelModel, sprung: boolean): StackPart {
+  return { model, du: 0, dv: 0, z0: 0, yaw: 0, sprung };
+}
+
 /** One car on screen: its simulation state plus the model to draw it with. */
 class CarSprite implements SceneItem {
   depth = 0;
@@ -71,18 +88,40 @@ class CarSprite implements SceneItem {
   private readonly prev: CarPose;
   /** what is drawn this frame */
   readonly shown: CarPose;
+  /** the still model: the whole car, also used for the shadow */
+  private readonly model: VoxelModel;
+  private readonly rig: CarRig | null;
+  readonly anim = new CarAnim();
+  private readonly parts: StackPart[] = [];
+  private readonly stackPose: StackPose = { roll: 0, pitch: 0, outline: true };
 
   constructor(
     readonly car: Car,
-    private readonly model: VoxelModel,
+    look: CarLook,
     private readonly stack: LiveStack,
   ) {
     this.prev = poseOf(car, emptyPose());
     this.shown = poseOf(car, emptyPose());
+    if (look instanceof VoxelModel) {
+      this.model = look;
+      this.rig = null;
+    } else {
+      this.model = look.whole;
+      this.rig = look;
+      const w = look.wheels;
+      this.parts.push(
+        partOf(w.rear[0] ?? look.body, false),
+        partOf(w.frontLeft[0] ?? look.body, false),
+        partOf(w.frontRight[0] ?? look.body, false),
+        partOf(look.flap[0], true),
+      );
+    }
   }
 
   capture(): void {
     poseOf(this.car, this.prev);
+    // the moving parts follow the car step by step, as it was before the step about to run
+    if (this.rig) this.anim.step(this.car, SIM_DT);
   }
 
   blend(alpha: number): void {
@@ -90,14 +129,13 @@ class CarSprite implements SceneItem {
   }
 
   draw(ctx: CanvasRenderingContext2D, cam: FollowCamera): void {
-    this.stack.draw(
-      ctx,
-      this.model,
-      this.sx(cam),
-      this.sy(cam),
-      this.shown.heading + cam.phi,
-      this.pose(true),
-    );
+    const sx = this.sx(cam);
+    const sy = this.sy(cam);
+    const angle = this.shown.heading + cam.phi;
+    const pose = this.pose(true);
+    this.stack.draw(ctx, this.rig?.body ?? this.model, sx, sy, angle, pose);
+    if (this.rig)
+      drawCarLights(ctx, this.anim, sx, sy, angle, pose.roll ?? 0, pose.pitch ?? 0);
   }
 
   drawShadow(ctx: CanvasRenderingContext2D, cam: FollowCamera): void {
@@ -117,7 +155,7 @@ class CarSprite implements SceneItem {
     // no outline here: the outline is four dark copies, which would dim the car underneath
     this.stack.draw(
       ctx,
-      this.model,
+      this.rig?.body ?? this.model,
       this.sx(cam),
       this.sy(cam),
       this.shown.heading + cam.phi,
@@ -146,7 +184,27 @@ class CarSprite implements SceneItem {
   }
 
   private pose(outline: boolean): StackPose {
-    return { roll: this.shown.roll, pitch: this.shown.pitch, outline };
+    const p = this.stackPose;
+    const pitch = this.shown.pitch;
+    p.roll = this.shown.roll * ROLL_GAIN;
+    p.pitch = pitch * (pitch < 0 ? SQUAT_GAIN : DIVE_GAIN);
+    p.outline = outline;
+    const rig = this.rig;
+    if (rig) {
+      const a = this.anim;
+      const steer = steerAngle(this.car.steer);
+      const [rear, left, right, flap] = this.parts;
+      const w = rig.wheels;
+      const rp = a.rearPattern();
+      const fp = a.frontPattern();
+      if (rear) placePart(rear, REAR_AXLE_AT, w.rear[rp] ?? rig.body, 0);
+      if (left) placePart(left, FRONT_LEFT_AT, w.frontLeft[fp] ?? rig.body, steer);
+      if (right) placePart(right, FRONT_RIGHT_AT, w.frontRight[fp] ?? rig.body, steer);
+      if (flap) placePart(flap, FLAP_AT, rig.flap[a.flapOpen ? 1 : 0], 0);
+      p.parts = this.parts;
+      p.partsKey = a.key(steer);
+    }
+    return p;
   }
 }
 
@@ -163,9 +221,13 @@ export class CarLayer implements SceneLayer {
     private readonly maxSlices: number,
   ) {}
 
-  add(car: Car, model: VoxelModel): void {
+  /**
+   * Add a car. With a rig (buildCarRig) its wheels steer and turn, the rear wing flap opens and the brake
+   * lights and discs glow; with a plain model it is drawn still.
+   */
+  add(car: Car, look: CarLook): void {
     // a stack per car: it keeps the car's last picture and reuses it while the car does not turn
-    this.sprites.push(new CarSprite(car, model, new LiveStack(this.maxRadius, this.maxSlices)));
+    this.sprites.push(new CarSprite(car, look, new LiveStack(this.maxRadius, this.maxSlices)));
   }
 
   /** Call right before every simulation step: remembers where each car was. */

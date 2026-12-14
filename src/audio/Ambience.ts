@@ -51,7 +51,10 @@ export class Ambience {
     const windG = gainNode(ctx, 0);
     white.connect(windBand).connect(windG).connect(out);
     const windLowG = gainNode(ctx, 0);
-    brown.connect(filterNode(ctx, 'lowpass', 220)).connect(windLowG).connect(out);
+    brown
+      .connect(filterNode(ctx, 'lowpass', 220))
+      .connect(windLowG)
+      .connect(out);
     const whistleBand = filterNode(ctx, 'bandpass', 900, 14);
     const whistleG = gainNode(ctx, 0);
     white.connect(whistleBand).connect(whistleG).connect(out);
@@ -60,9 +63,15 @@ export class Ambience {
     const surfZone = gainNode(ctx, 0);
     surfZone.connect(out);
     const surfEnv = gainNode(ctx, 0.1);
-    brown.connect(filterNode(ctx, 'lowpass', 650, 0.5)).connect(surfEnv).connect(surfZone);
+    brown
+      .connect(filterNode(ctx, 'lowpass', 650, 0.5))
+      .connect(surfEnv)
+      .connect(surfZone);
     const foamEnv = gainNode(ctx, 0.02);
-    white.connect(filterNode(ctx, 'highpass', 2400)).connect(foamEnv).connect(surfZone);
+    white
+      .connect(filterNode(ctx, 'highpass', 2400))
+      .connect(foamEnv)
+      .connect(surfZone);
 
     const leavesG = gainNode(ctx, 0);
     white
@@ -76,12 +85,21 @@ export class Ambience {
     loopNode(ctx, mix.wander, 2.9).connect(gainNode(ctx, 0.35)).connect(crowdAm.gain);
     const crowdG = gainNode(ctx, 0);
     white.connect(filterNode(ctx, 'bandpass', 650, 0.7)).connect(crowdAm);
-    white.connect(filterNode(ctx, 'bandpass', 1700, 1.6)).connect(gainNode(ctx, 0.5)).connect(crowdAm);
+    white
+      .connect(filterNode(ctx, 'bandpass', 1700, 1.6))
+      .connect(gainNode(ctx, 0.5))
+      .connect(crowdAm);
     crowdAm.connect(crowdG).connect(out);
 
     const cityG = gainNode(ctx, 0);
-    brown.connect(filterNode(ctx, 'lowpass', 160)).connect(cityG).connect(out);
-    white.connect(filterNode(ctx, 'bandpass', 380, 0.5)).connect(gainNode(ctx, 0.12)).connect(cityG);
+    brown
+      .connect(filterNode(ctx, 'lowpass', 160))
+      .connect(cityG)
+      .connect(out);
+    white
+      .connect(filterNode(ctx, 'bandpass', 380, 0.5))
+      .connect(gainNode(ctx, 0.12))
+      .connect(cityG);
 
     this.wind = new Smoothed(windG.gain, 0.6);
     this.windHz = new Smoothed(windBand.frequency, 0.8);
@@ -108,13 +126,13 @@ export class Ambience {
     }
     this.gust += (this.gustTarget - this.gust) * (1 - Math.exp(-dt / 1.2));
     const windy = (0.35 + 0.65 * z.sea) * (0.25 + 0.75 * this.gust);
-    this.wind.set(0.09 * windy, time);
+    this.wind.set(0.16 * windy, time);
     this.windHz.set(320 + 520 * this.gust, time);
-    this.windLow.set(0.12 * windy, time);
+    this.windLow.set(0.035 * windy, time);
     this.whistle.set(0.035 * windy * this.gust, time);
-    this.leaves.set(0.05 * z.park * (0.3 + 0.7 * this.gust), time);
-    this.city.set(0.11 * z.city, time);
-    this.crowd.set(0.06 * z.crowd * (0.6 + 0.8 * clamp(excite, 0, 1)), time);
+    this.leaves.set(0.07 * z.park * (0.3 + 0.7 * this.gust), time);
+    this.city.set(0.045 * z.city, time);
+    this.crowd.set(0.09 * z.crowd * (0.6 + 0.8 * clamp(excite, 0, 1)), time);
     this.surfZone.set(0.32 * z.sea, time);
     if (time >= this.nextWave) {
       const a = 0.55 + 0.45 * rng();
@@ -133,7 +151,8 @@ export class Ambience {
     if (chance(RATES.coo, z.stone)) coo(this.mix, this.place(), at, 0.03);
     if (chance(RATES.carHorn, z.city)) carHorn(this.mix, this.place(), at, 0.012 + 0.015 * rng());
     if (chance(RATES.airHorn, z.crowd)) airHorn(this.mix, this.place(), at, 0.035);
-    if (chance(RATES.cheer + excite * 0.6, z.crowd)) cheer(this.mix, this.place(), at, 0.07 * z.crowd);
+    if (chance(RATES.cheer + excite * 0.6, z.crowd))
+      cheer(this.mix, this.place(), at, 0.07 * z.crowd);
     if (time > this.talkUntil && chance(RATES.announcer, z.crowd))
       this.talkUntil = at + announcer(this.mix, this.place(0.3), at, 0.05) + 4;
   }

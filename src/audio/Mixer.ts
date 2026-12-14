@@ -3,7 +3,7 @@ import { mulberry32, type Rng } from '@/core/rng';
 import { filterNode, gainNode, loopNode, Smoothed } from './Smoothed';
 
 /** Master volume: modest, the engine at full song peaks well below full scale. */
-export const MASTER_VOLUME = 0.34;
+export const MASTER_VOLUME = 0.27;
 
 /**
  * The audio graph's trunk: one bus per kind of sound, a short stone-wall echo for narrow streets, a safety
@@ -111,7 +111,11 @@ export class Mixer {
   }
 
   private buffer(seconds: number, fill: (d: Float32Array) => void): AudioBuffer {
-    const b = this.ctx.createBuffer(1, Math.max(1, Math.round(seconds * this.ctx.sampleRate)), this.ctx.sampleRate);
+    const b = this.ctx.createBuffer(
+      1,
+      Math.max(1, Math.round(seconds * this.ctx.sampleRate)),
+      this.ctx.sampleRate,
+    );
     fill(b.getChannelData(0));
     return b;
   }
@@ -151,7 +155,7 @@ function popShape(d: Float32Array, sampleRate: number, rng: Rng): void {
   for (let i = 0; i < d.length; i++) {
     const t = i / sampleRate;
     const env = Math.exp(-t / 0.009);
-    lp += ((rng() * 2 - 1) - lp) * 0.35;
+    lp += (rng() * 2 - 1 - lp) * 0.35;
     const thud = Math.sin(2 * Math.PI * 140 * t) * Math.exp(-t / 0.018);
     d[i] = clamp(lp * 1.6 * env + 0.6 * thud, -1, 1);
   }
@@ -165,11 +169,10 @@ function applause(d: Float32Array, sampleRate: number, rng: Rng): void {
     const at = Math.floor(rng() * (d.length - len));
     const amp = 0.25 + 0.75 * rng();
     const decay = sampleRate * (0.002 + rng() * 0.003);
-    let hp = 0;
     let last = 0;
     for (let i = 0; i < len; i++) {
       const n = rng() * 2 - 1;
-      hp = n - last;
+      const hp = n - last;
       last = n;
       const j = at + i;
       d[j] = (d[j] ?? 0) + hp * amp * Math.exp(-i / decay) * 0.35;

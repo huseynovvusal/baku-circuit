@@ -40,21 +40,24 @@ export class TyreVoice {
 
     const kerb = oscNode(ctx, 'sawtooth', 60);
     const kerbG = gainNode(ctx, 0);
-    kerb.connect(filterNode(ctx, 'lowpass', 420, 1.2)).connect(kerbG).connect(out);
+    kerb
+      .connect(filterNode(ctx, 'lowpass', 420, 1.2))
+      .connect(kerbG)
+      .connect(out);
 
     const grind = filterNode(ctx, 'bandpass', 2900, 1.3);
     const grit = gainNode(ctx, 0.6);
     loopNode(ctx, mix.wander, 2.3).connect(gainNode(ctx, 0.4)).connect(grit.gain);
     const scrapeG = gainNode(ctx, 0);
     mix.whiteLoop.connect(grind).connect(grit).connect(scrapeG).connect(out);
-    mix.whiteLoop.connect(filterNode(ctx, 'bandpass', 5200, 4)).connect(gainNode(ctx, 0.5)).connect(scrapeG);
+    mix.whiteLoop
+      .connect(filterNode(ctx, 'bandpass', 5200, 4))
+      .connect(gainNode(ctx, 0.5))
+      .connect(scrapeG);
 
     for (const o of [tone1, tone2, vibrato, kerb]) o.start();
     this.squealGain = new Smoothed(squeal.gain, 0.05);
-    this.squealHz = [
-      new Smoothed(tone1.frequency, 0.08),
-      new Smoothed(tone2.frequency, 0.08),
-    ];
+    this.squealHz = [new Smoothed(tone1.frequency, 0.08), new Smoothed(tone2.frequency, 0.08)];
     this.bandHz = new Smoothed(band.frequency, 0.08);
     this.rollGain = new Smoothed(rollG.gain, 0.1);
     this.rollCutoff = new Smoothed(roll.frequency, 0.1);

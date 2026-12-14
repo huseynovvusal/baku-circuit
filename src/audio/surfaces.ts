@@ -57,7 +57,8 @@ export class KerbMap {
 
   private inside(d: number, s: LapSpan): boolean {
     const L = this.lapLength;
-    return [d, d - L, d + L].some((x) => x >= s.from && x <= s.to);
+    const to = s.to < s.from ? s.to + L : s.to;
+    return [d, d - L, d + L].some((x) => x >= s.from && x <= to);
   }
 }
 

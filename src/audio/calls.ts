@@ -7,7 +7,14 @@ import { filterNode, gainNode } from './Smoothed';
  */
 
 /** An envelope that rises to `peak` in `attack` s, holds, and falls with time constant `release`. */
-function envelope(g: GainNode, at: number, peak: number, attack: number, hold: number, release: number): void {
+function envelope(
+  g: GainNode,
+  at: number,
+  peak: number,
+  attack: number,
+  hold: number,
+  release: number,
+): void {
   g.gain.setValueAtTime(0, at);
   g.gain.linearRampToValueAtTime(peak, at + attack);
   g.gain.setTargetAtTime(0, at + attack + hold, release);

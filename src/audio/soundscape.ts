@@ -64,9 +64,11 @@ function nearestEdge(px: number, py: number, lines: readonly (readonly Pt[])[]):
 
 /** Metres from lap distance d to a span (0 inside it), on a closed lap of length L. */
 function spanGap(d: number, s: LapSpan, L: number): number {
+  // a span across the start line may be given as from > to
+  const to = s.to < s.from ? s.to + L : s.to;
   let best = Infinity;
   for (const x of [d, d - L, d + L])
-    best = Math.min(best, x < s.from ? s.from - x : x > s.to ? x - s.to : 0);
+    best = Math.min(best, x < s.from ? s.from - x : x > to ? x - to : 0);
   return best;
 }
 
@@ -108,8 +110,11 @@ export class SoundscapeMap {
         (n, t) => n + (Math.hypot(t.p[0] - x, t.p[1] - y) < 50 ? 1 : 0),
         0,
       );
-      const sea = clamp(1 - (nearestEdge(x, y, shore) - 40) / 260, 0, 1);
-      const park = Math.max(clamp(1 - nearestEdge(x, y, world.parks) / 90, 0, 1), clamp(trees / 10, 0, 1));
+      const sea = clamp(1 - (nearestEdge(x, y, shore) - 120) / 380, 0, 1);
+      const park = Math.max(
+        clamp(1 - nearestEdge(x, y, world.parks) / 50, 0, 1),
+        clamp((trees - 2) / 16, 0, 1),
+      );
       const walls = (options.stone ?? []).reduce(
         (w, s) => Math.max(w, clamp(1 - spanGap(d, s, L) / 40, 0, 1)),
         0,

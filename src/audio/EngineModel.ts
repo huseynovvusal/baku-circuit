@@ -1,12 +1,5 @@
 import { clamp } from '@/core/math';
-import {
-  gearFor,
-  IDLE_RPM,
-  LAUNCH_RPM,
-  LIMITER_RPM,
-  rpmFraction,
-  rpmInGear,
-} from './gearbox';
+import { gearFor, IDLE_RPM, LAUNCH_RPM, LIMITER_RPM, rpmFraction, rpmInGear } from './gearbox';
 
 /** What the engine sound needs from the car each frame. */
 export interface EngineInput {
@@ -25,10 +18,8 @@ export const CUT_SECONDS = 0.04;
 /** How long the throttle blip of a downshift lasts, seconds, and how far it lifts the revs. */
 const BLIP_SECONDS = 0.11;
 const BLIP_RPM = 700;
-/** Below this speed in first gear the clutch slips towards LAUNCH_RPM. */
-const LAUNCH_BELOW_KMH = 45;
 /** Extra rpm when the rear wheels spin fully. */
-const SPIN_RPM = 2600;
+const SPIN_RPM = 1500;
 /** Seconds the exhaust keeps popping after a lift at high revs. */
 const OVERRUN_SECONDS = 1.4;
 
@@ -78,8 +69,8 @@ export class EngineModel {
 
     let target = rpmInGear(inp.kmh, gear);
     if (gear === 1) {
-      const slip = throttle * clamp(1 - inp.kmh / LAUNCH_BELOW_KMH, 0, 1);
-      target = Math.max(target, target + (LAUNCH_RPM - target) * slip);
+      // on power the clutch slips to hold launch revs until first gear catches up with them
+      target = Math.max(target, IDLE_RPM + (LAUNCH_RPM - IDLE_RPM) * throttle);
     } else if (gear === 0) {
       // free revving in neutral: full throttle runs into the limiter
       target = IDLE_RPM + throttle * (LIMITER_RPM + 400 - IDLE_RPM);

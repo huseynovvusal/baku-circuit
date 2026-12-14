@@ -141,7 +141,12 @@ export function newTyreTone(): TyreTone {
  * Squeal from the same signals the smoke uses. A slide sings highest, a locked front lower and rougher,
  * wheelspin in between. `sideSpeed` (m/s) bends the pitch of a slide.
  */
-export function tyreTone(t: TyreSignals, speed: number, sideSpeed: number, out: TyreTone): TyreTone {
+export function tyreTone(
+  t: TyreSignals,
+  speed: number,
+  sideSpeed: number,
+  out: TyreTone,
+): TyreTone {
   const slide = clamp(t.slide, 0, 1);
   const lock = clamp(t.lock, 0, 1);
   const spin = clamp(t.spin, 0, 1);
