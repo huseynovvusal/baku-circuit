@@ -18,8 +18,8 @@ geographic data. Personal project of Vusal Huseynov. Not for app stores.
 - Branding: no real F1, team, sponsor or driver names, logos or liveries. Invent Azerbaijani-style teams and drivers.
   Real places and track layouts are fine.
 - Engine: port the Dustline Rally single-file HTML engine into TS modules. Keep its mechanics (sprite stacks,
-  surfaces, physics feel). The source HTML is a local reference only: it lives in `legacy/dustline-rally.html`,
-  is gitignored and must never be committed or pushed. If it is missing, ask the user to upload it again.
+  surfaces, physics feel). The source HTML is a reference only and stays outside the repo. If it is needed and
+  missing, ask the user to upload it again.
 - Track direction: anticlockwise. Start/finish next to the pit lane (OSM way 1513267145).
 
 ## Layout

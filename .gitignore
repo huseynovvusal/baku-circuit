@@ -4,6 +4,3 @@ dist
 .DS_Store
 __pycache__
 docs/research/crop.png
-
-# Dustline Rally source: local reference only, never commit or push
-legacy/*.html

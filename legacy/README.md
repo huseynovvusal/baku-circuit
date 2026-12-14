@@ -1,5 +1,3 @@
 # legacy
 
-Put the original Dustline Rally single-file HTML here as `dustline-rally.html`. Reference only, the TS port lives in `src/`.
-
-The HTML file is gitignored on purpose. Do not commit or push it.
+Reference material for the engine port. Kept outside the repo, the TS code lives in `src/`.
