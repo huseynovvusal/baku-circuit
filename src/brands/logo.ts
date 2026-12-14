@@ -87,7 +87,15 @@ class Grid {
 }
 
 /** Write one line of text with the top of its letter bodies at `y`, centred between x0 and x1. */
-function writeLine(g: Grid, text: string, font: LogoFont, x0: number, x1: number, y: number, c: Rgb): number {
+function writeLine(
+  g: Grid,
+  text: string,
+  font: LogoFont,
+  x0: number,
+  x1: number,
+  y: number,
+  c: Rgb,
+): number {
   const m = FONT_METRICS[font];
   const w = lineWidth(text, font);
   let x = x0 + Math.floor((x1 - x0 - w) / 2);

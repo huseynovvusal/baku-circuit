@@ -135,7 +135,10 @@ export interface Glyph {
   readonly below?: string;
 }
 
-const SETS: Readonly<Record<LogoFont, Readonly<Record<string, Rows>>>> = { small: SMALL, large: LARGE };
+const SETS: Readonly<Record<LogoFont, Readonly<Record<string, Rows>>>> = {
+  small: SMALL,
+  large: LARGE,
+};
 
 /** Rows below the body of plain letters: the small Q is an O whose tail hangs below, so it never reads as Ə. */
 const TAILS: Readonly<Record<LogoFont, Readonly<Record<string, string>>>> = {

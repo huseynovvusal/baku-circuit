@@ -1,6 +1,7 @@
 import { angDiff, clamp, sign } from '@/core/math';
 import { PX_PER_M } from '@/core/units';
 import type { Track } from '@/world/track';
+import { Director } from './camera/Director';
 import { SQUASH } from './projection';
 
 const DEAD_ZONE = 0.24;
@@ -9,6 +10,17 @@ const MAX_OFF = 1.4;
 const LEAD_SECONDS = 0.24;
 /** The lead stops growing here, metres, so a fast car does not slide off the bottom of the screen. */
 const LEAD_MAX = 6.5;
+/** The camera also aims at the road this many seconds ahead, so it looks into a corner, not past it. */
+const AIM_SECONDS = 0.9;
+const AIM_MIN = 10;
+const AIM_MAX = 45;
+/** How far the view shifts toward that point, metres at the widest view, at a right-angle bend. */
+const AIM_REACH = 5;
+/** How fast the look point follows its target, per second: the view trails a change of direction a little. */
+const LOOK_RATE = 2.2;
+/** Shake (0..1) a car gets on a kerb at speed: about one game pixel of jig. */
+const KERB_RUMBLE = 0.42;
+const KERB_FULL_SPEED = 40;
 
 /** What the camera follows: a car, or the blended pose a car is drawn at. */
 export interface CameraSubject {
@@ -34,6 +46,11 @@ export class FollowCamera {
   angle = -Math.PI / 2;
   /** 0..1, decays; set by impacts */
   shake = 0;
+  /** 0..1, set every frame from how much of the car is on a kerb; does not decay */
+  rumble = 0;
+  /** magnification of the canvas, 1 = widest view; picked by the director, always a crisp level at rest */
+  zoom = 1;
+  readonly director = new Director();
   private lookX = 0;
   private lookY = 0;
   // world metres -> pixels: sx = a*x + c*y + e, sy = b*x + d*y + f
@@ -53,6 +70,8 @@ export class FollowCamera {
    * Same behaviour and constants as the Dustline Rally chase camera, in metres: the view turns towards the
    * mean direction of the road over the next screen or so, ignores bends under 0.24 rad, turns at 1.25 rad/s
    * at most, never looks more than 1.4 rad away from the direction of travel, and leads the car by 0.24 s.
+   * On top of that the director picks the zoom from the road ahead, and the lead bends toward where the road
+   * goes. The lead is divided by the zoom, so the car stays at the same place on screen while the view zooms.
    */
   follow(car: CameraSubject, track: Track, dt: number, snap = false): void {
     const v = car.speed;
@@ -85,18 +104,38 @@ export class FollowCamera {
             travel + sign(off) * (MAX_OFF + (Math.abs(off) - MAX_OFF) * Math.max(0, 1 - dt * 5));
       }
     }
-    const k = snap ? 1 : Math.min(1, dt * 2.2);
+    this.zoom = this.director.update(track, car, dt, snap);
+    const k = snap ? 1 : Math.min(1, dt * LOOK_RATE);
     const lead = v * LEAD_SECONDS > LEAD_MAX ? LEAD_MAX / v : LEAD_SECONDS;
-    this.lookX += (car.vx * lead - this.lookX) * k;
-    this.lookY += (car.vy * lead - this.lookY) * k;
-    this.x = car.x + this.lookX;
-    this.y = car.y + this.lookY;
+    let tx = car.vx * lead;
+    let ty = car.vy * lead;
+    if (moving) {
+      // bend the lead toward the road ahead: in a corner the view slides to the inside and shows the exit
+      const [ax, ay] = track.pointAt(car.lapDistance + clamp(v * AIM_SECONDS, AIM_MIN, AIM_MAX));
+      const dx = ax - car.x;
+      const dy = ay - car.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 1) {
+        tx += (dx / dist - car.vx / v) * AIM_REACH;
+        ty += (dy / dist - car.vy / v) * AIM_REACH;
+      }
+    }
+    this.lookX += (tx - this.lookX) * k;
+    this.lookY += (ty - this.lookY) * k;
+    // lead measured at the widest view: scaled down as the view closes in, so the car does not move on screen
+    this.x = car.x + this.lookX / this.zoom;
+    this.y = car.y + this.lookY / this.zoom;
     this.shake = Math.max(0, this.shake - dt * 3.2);
   }
 
-  /** How far a shaking camera may jump, in pixels. */
-  get shakePixels(): number {
-    return this.shake * this.shake * 14;
+  /** Kerb rumble from how much of the car rides a kerb (0..1) and its speed, m/s. */
+  setKerb(amount: number, speed: number): void {
+    this.rumble = KERB_RUMBLE * clamp(amount, 0, 1) * clamp(speed / KERB_FULL_SPEED, 0, 1);
+  }
+
+  /** Shake level for this frame, 0..1: the bigger of an impact and kerb rumble. */
+  get shakeLevel(): number {
+    return Math.max(this.shake, this.rumble);
   }
 
   /** Free placement, for photo views. */
@@ -105,6 +144,8 @@ export class FollowCamera {
     this.y = y;
     this.angle = angle;
     this.lookX = this.lookY = 0;
+    this.director.reset();
+    this.zoom = 1;
   }
 
   /**

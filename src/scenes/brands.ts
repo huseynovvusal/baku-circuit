@@ -30,17 +30,36 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, width: number): strin
   return lines;
 }
 
-function card(ctx: CanvasRenderingContext2D, s: Sponsor, x: number, y: number, w: number, h: number): void {
+function card(
+  ctx: CanvasRenderingContext2D,
+  s: Sponsor,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): void {
   ctx.fillStyle = CARD;
   ctx.fillRect(x, y, w, h);
   const large = LOGO_LAYOUTS.large;
   const small = LOGO_LAYOUTS.small;
   const lx = x + Math.floor((w - large.width * BIG) / 2);
-  ctx.drawImage(logoCanvas(logoPixels(s, 'large')), lx, y + 6, large.width * BIG, large.height * BIG);
+  ctx.drawImage(
+    logoCanvas(logoPixels(s, 'large')),
+    lx,
+    y + 6,
+    large.width * BIG,
+    large.height * BIG,
+  );
   const sy = y + 6 + large.height * BIG + 6;
   const smallCanvas = logoCanvas(logoPixels(s, 'small'));
   ctx.drawImage(smallCanvas, lx, sy, small.width * 2, small.height * 2);
-  ctx.drawImage(smallCanvas, lx + small.width * 2 + 6, sy + small.height / 2, small.width, small.height);
+  ctx.drawImage(
+    smallCanvas,
+    lx + small.width * 2 + 6,
+    sy + small.height / 2,
+    small.width,
+    small.height,
+  );
   // colour chips
   [s.field, s.ink, s.mark].forEach((c, i) => {
     ctx.fillStyle = css(c);
@@ -93,7 +112,11 @@ export function runBrands(canvas: HTMLCanvasElement): void {
   ctx.fillText(`Sponsors (${String(SPONSORS.length)}), all invented`, PAD, TITLE / 2 + 2);
   ctx.fillStyle = DIM;
   ctx.font = '12px system-ui, sans-serif';
-  ctx.fillText('large 64x28 at 3x  |  small 36x14 at 2x and 1:1  |  field, ink, mark', 250, TITLE / 2 + 2);
+  ctx.fillText(
+    'large 64x28 at 3x  |  small 36x14 at 2x and 1:1  |  field, ink, mark',
+    250,
+    TITLE / 2 + 2,
+  );
   const rows = Math.ceil(SPONSORS.length / COLS);
   const cw = (W - PAD * (COLS + 1)) / COLS;
   const ch = (H - TITLE - PAD * rows) / rows;

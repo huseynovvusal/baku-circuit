@@ -61,3 +61,10 @@ export function compoundLetter(index: number): 'S' | 'M' | 'H' {
 export function hex(rgb: number): string {
   return `#${(rgb & 0xffffff).toString(16).padStart(6, '0')}`;
 }
+
+/** The colour that stands for a team on dark graphics: its body colour, or the trim if the body is near black. */
+export function teamColour(body: number, trim: number): number {
+  const luma = (c: number): number =>
+    0.2126 * ((c >> 16) & 255) + 0.7152 * ((c >> 8) & 255) + 0.0722 * (c & 255);
+  return luma(body) < 40 && luma(trim) > luma(body) ? trim : body;
+}

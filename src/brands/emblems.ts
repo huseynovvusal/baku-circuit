@@ -102,7 +102,7 @@ export const EMBLEMS: Readonly<Record<string, readonly string[]>> = {
     'o.o.o.o.o',
   ],
   // shish skewer: meat and onion on a diagonal
-  tike: [
+  sisman: [
     '........o',
     '.......o.',
     '.....##..',
@@ -283,14 +283,14 @@ export const EMBLEMS: Readonly<Record<string, readonly string[]>> = {
   ],
   // straight bottle with fizz
   qazli: [
-    'o......o.',
-    '...o.o...',
-    '....#....',
-    '....#..o.',
+    '.o.....o.',
+    '...ooo...',
     '...###...',
+    '...###.o.',
     '..#####..',
     '..#ooo#..',
     '..#ooo#..',
+    '..#####..',
     '..#####..',
   ],
 };

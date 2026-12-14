@@ -1,8 +1,10 @@
 import { RaceDriver, type DriverStyle } from '@/ai/RaceDriver';
 import { SpeedProfile } from '@/ai/SpeedProfile';
 import { FixedLoop } from '@/core/FixedLoop';
-import { clamp, smoothstep } from '@/core/math';
+import { KerbMap } from '@/audio/surfaces';
 import { mulberry32 } from '@/core/rng';
+import { ShakeJitter } from '@/fx/ShakeJitter';
+import { crispLevels } from '@/render/camera/Director';
 import type { Driver } from '@/drivers/Driver';
 import { KeyboardDriver } from '@/drivers/KeyboardDriver';
 import {
@@ -57,15 +59,6 @@ export interface GameOptions {
  */
 const HELD: Readonly<CarInput> = { steer: 0, throttle: 0, brake: 0 };
 
-/**
- * The camera sits at its nearest below the first speed (m/s) and pulls back to its widest above the second.
- * Between them it keeps what it had. It only ever rests at one of the two, where a game pixel is a whole
- * number of screen pixels; any zoom in between draws uneven pixels that shimmer as the picture moves.
- */
-const ZOOM_NEAR_BELOW = 30;
-const ZOOM_FAR_ABOVE = 46;
-/** Seconds the camera takes to move between its nearest and its widest view. */
-const ZOOM_SECONDS = 0.7;
 /** Where the player lines up among the opponents, counted from the front (0 = pole). */
 const PLAYER_GRID_PLACE = 4;
 
@@ -111,16 +104,15 @@ export class Game {
   private readonly hud: Hud;
   /** the start sequence; read `startLights.stateAt(sim.tick)` / `eventsIn(from, to)` for sound */
   readonly startLights: StartLights | null;
-  private readonly jitter = mulberry32(7);
+  /** camera shake as whole game pixels; 7 px either way at full shake */
+  private readonly jitter = new ShakeJitter(mulberry32(7), 7);
+  /** where the kerbs are, for the camera's kerb rumble */
+  private readonly kerbs: KerbMap;
   /** every car in the race, the player first */
   readonly entries: Entry[] = [];
   private readonly player: Car;
   private readonly timer: LapTimer;
   private readonly order: RaceOrder;
-  /** 1 = camera at its nearest (slow), 0 = pulled back to the widest view (fast) */
-  private closeness = 1;
-  /** where the zoom is heading: true for the nearest view */
-  private zoomNear = true;
   /** the player as drawn this frame (between two simulation steps), for the camera */
   private readonly playerView = {
     x: 0,
@@ -146,6 +138,7 @@ export class Game {
     private readonly options: GameOptions,
   ) {
     this.walls = new TrackWalls(track);
+    this.kerbs = KerbMap.forTrack(track);
     this.sim = new Simulation(track, new WallCollider(this.walls.segments));
     this.view = new GameView(canvas, options.viewHeight);
     this.ground = new GroundRenderer(new GroundPlan(world, track));
@@ -260,12 +253,8 @@ export class Game {
     const photo = this.options.photo;
     if (photo) this.cam.lookAt(photo.x, photo.y, photo.angle);
     else this.cam.follow(this.viewOfPlayer(), this.track, dt);
-    // pull back as the car goes faster: a formula car needs to see further than a rally car
-    const speed = this.player.speed;
-    if (speed > ZOOM_FAR_ABOVE) this.zoomNear = false;
-    else if (speed < ZOOM_NEAR_BELOW) this.zoomNear = true;
-    const step = dt / ZOOM_SECONDS;
-    this.closeness = photo ? 0 : clamp(this.closeness + (this.zoomNear ? step : -step), 0, 1);
+    const p = this.player;
+    this.cam.setKerb(photo ? 0 : this.kerbs.amount(p.lapDistance, p.trackOffset), p.speed);
     this.effects?.update(this.sim.cars, this.inputs, this.events, dt);
   }
 
@@ -292,15 +281,15 @@ export class Game {
 
   private render(): void {
     const v = this.view;
-    v.resize(innerWidth, innerHeight, window.devicePixelRatio || 1);
-    const shake = this.cam.shakePixels;
-    this.cam.update(
-      v.anchorX,
-      v.anchorY,
-      (this.jitter() - 0.5) * shake,
-      (this.jitter() - 0.5) * shake,
-    );
-    v.present(this.cam.subX, this.cam.subY, 1 + (v.closeFactor - 1) * smoothstep(this.closeness));
+    const dpr = window.devicePixelRatio || 1;
+    v.resize(innerWidth, innerHeight, dpr);
+    // the director zooms only between crisp levels (a game pixel stays whole device pixels); GameView clamps
+    // the zoom at closeFactor, so it is raised to the director's closest level
+    this.cam.director.setLevels(crispLevels(v.cssScale * dpr));
+    v.closeFactor = Math.max(v.closeFactor, this.cam.director.maxZoom);
+    this.jitter.roll(this.cam.shakeLevel);
+    this.cam.update(v.anchorX, v.anchorY, this.jitter.x, this.jitter.y);
+    v.present(this.cam.subX, this.cam.subY, this.cam.zoom);
     v.ctx.fillStyle = '#cbc2ad';
     v.ctx.fillRect(0, 0, v.width, v.height);
     this.ground.draw(

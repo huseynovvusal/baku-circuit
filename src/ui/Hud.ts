@@ -1,12 +1,12 @@
 import { COMPOUNDS } from '@/models/car/palette';
-import { driverFor } from '@/race/drivers';
+import { DRIVERS, driverFor, type DriverInfo } from '@/race/drivers';
 import type { LapTimes } from '@/race/LapTimer';
 import type { StartLights } from '@/race/StartLights';
 import type { Car } from '@/sim/Car';
 import { SIM_DT } from '@/sim/Simulation';
 import type { SimEvent } from '@/sim/types';
 import type { Pt } from '@/world/types';
-import { compoundLetter, hex } from './format';
+import { compoundLetter, hex, teamColour } from './format';
 import { Minimap } from './Minimap';
 import { Popups, type Tag } from './Popups';
 import { RaceBoard, type Standing } from './RaceBoard';
@@ -28,7 +28,7 @@ const YELLOW_SECONDS = 5;
 /** A car in the race and the paint it wears (the part of Game's Entry the graphics need). */
 export interface HudEntry {
   readonly car: Car;
-  readonly livery: { readonly number: number; readonly body: number };
+  readonly livery: { readonly number: number; readonly body: number; readonly trim: number };
 }
 
 /**
@@ -62,16 +62,21 @@ export class Hud {
     const towerEntries: TowerEntry[] = [];
     const tags = new Map<number, Tag>();
     const colours = new Map<number, string>();
+    const used = new Set<DriverInfo>();
     entries.forEach(({ car, livery }, i) => {
-      const driver = driverFor(livery.number, i);
+      // two cars in the same paint still get two drivers
+      let driver = driverFor(livery.number, i);
+      if (used.has(driver)) driver = DRIVERS.find((d) => !used.has(d)) ?? driver;
+      used.add(driver);
       const tyre = compoundLetter(livery.number % COMPOUNDS.length);
-      towerEntries.push({ id: car.id, code: driver.code, team: livery.body, tyre });
+      const team = teamColour(livery.body, livery.trim);
+      towerEntries.push({ id: car.id, code: driver.code, team, tyre });
       tags.set(car.id, {
         code: driver.code,
         name: `${driver.first.charAt(0)}. ${driver.last.toLocaleUpperCase('az')}`,
-        team: livery.body,
+        team,
       });
-      colours.set(car.id, hex(livery.body));
+      colours.set(car.id, hex(team));
     });
     this.board = new RaceBoard(track.length);
     this.tower = new TimingTower(root, towerEntries, playerId, RACE_LAPS);

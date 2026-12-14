@@ -95,7 +95,11 @@ export class Popups {
       this.shown = key;
       this.lapNo.textContent = lapNo;
       this.running.textContent = running;
-      this.running.className = finished ? `lb-time ${this.colours[SECTORS] ?? ''}` : 'lb-time';
+      this.running.className = finished
+        ? `lb-time ${this.colours[SECTORS] ?? ''}`
+        : t.current === null
+          ? 'lb-time out'
+          : 'lb-time';
       this.chips.forEach((c, i) => {
         const split = this.splits[i];
         c.time.textContent = split === undefined ? '' : formatSplit(split);

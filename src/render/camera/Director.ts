@@ -24,21 +24,30 @@ export const enum Framing {
   Close = 2,
 }
 
-/** What lies ahead of the car within the time horizon. */
+/** What lies ahead of the car, as far as it matters now. */
 export interface RoadAhead {
-  /** metres of lap looked at */
-  readonly window: number;
-  /** narrowest track width in the window, metres */
+  /** narrowest track width over the next NARROW_SECONDS of travel, metres */
   readonly minWidth: number;
-  /** sharpest curvature in the window (12 m mean of |k|), 1/m */
+  /**
+   * sharpest curvature (12 m mean of |k|, 1/m) among the bends the car is in or must already brake for:
+   * a bend counts from the point where braking for it starts, plus TURN_IN_SECONDS
+   */
   readonly peakCurvature: number;
 }
 
-/** Seconds of travel looked ahead, so the zoom starts before the narrow part, not inside it. */
-const HORIZON = 2;
-/** The window never gets shorter or longer than this, metres. */
-const WINDOW_MIN = 40;
-const WINDOW_MAX = 190;
+/** Seconds of travel looked ahead for a narrowing: the zoom starts before the narrow part, not inside it. */
+const NARROW_SECONDS = 1.3;
+/**
+ * A bend comes into view this many seconds of travel before the car would start braking for it, so the zoom
+ * has settled by turn-in. Together with the braking this is about 1.5 to 3 s before the apex.
+ */
+const TURN_IN_SECONDS = 0.4;
+/** Lateral grip (m/s^2) and braking (m/s^2) used to guess a bend's speed and its braking point. */
+const CORNER_GRIP = 25;
+const BRAKING = 24;
+/** Metres looked at, at least and at most. */
+const WINDOW_MIN = 25;
+const WINDOW_MAX = 280;
 const SAMPLE = 4;
 /** Narrower than this ahead and the camera closes in; it only lets go once everything ahead is wider. */
 const NARROW_IN = 9;
@@ -80,21 +89,27 @@ export function crispLevels(k: number): number[] {
   return levels;
 }
 
-/** Look along the lap from `d` for `window` metres. */
+/** Look along the lap from `d` for a car going at `speed`. */
 export function readAhead(track: TrackReading, d: number, speed: number): RoadAhead {
-  const window = clamp(speed * HORIZON, WINDOW_MIN, WINDOW_MAX);
+  const v = Math.max(0, speed);
+  const narrowWindow = clamp(v * NARROW_SECONDS, WINDOW_MIN, WINDOW_MAX);
+  const turnIn = Math.max(WINDOW_MIN, v * TURN_IN_SECONDS);
   let minWidth = Infinity;
   let peak = 0;
   let k1 = 0;
   let k2 = 0;
-  for (let s = 0; s <= window; s += SAMPLE) {
-    minWidth = Math.min(minWidth, track.widthAt(d + s));
+  for (let s = 0; s <= WINDOW_MAX; s += SAMPLE) {
+    if (s <= narrowWindow) minWidth = Math.min(minWidth, track.widthAt(d + s));
     const k = Math.abs(track.curvatureAt(d + s));
-    peak = Math.max(peak, (k + k1 + k2) / 3);
+    const mean = (k + k1 + k2) / 3;
     k2 = k1;
     k1 = k;
+    // speed the bend allows, and the distance needed to slow down to it
+    const bendSpeed = Math.sqrt(CORNER_GRIP / Math.max(mean, 1e-6));
+    const braking = bendSpeed < v ? (v * v - bendSpeed * bendSpeed) / (2 * BRAKING) : 0;
+    if (s <= braking + turnIn) peak = Math.max(peak, mean);
   }
-  return { window, minWidth, peakCurvature: peak };
+  return { minWidth, peakCurvature: peak };
 }
 
 /**
@@ -110,8 +125,8 @@ export function framingFor(road: RoadAhead, speed: number, current: Framing): Fr
 }
 
 /**
- * Picks how close the chase camera sits: reads the track ahead of the car (width and curvature over about two
- * seconds of travel) and its speed, and eases between crisp zoom levels. It rests only on a level from
+ * Picks how close the chase camera sits: reads the track ahead of the car (width over the next 1.3 s of travel,
+ * the bends it must brake for) and its speed, and eases between crisp zoom levels. It rests only on a level from
  * `crispLevels`; a change holds for at least MIN_HOLD seconds, and a braking car never sees the view pull back.
  * Deterministic: everything comes in through `update`.
  */
