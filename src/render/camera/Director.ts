@@ -73,6 +73,8 @@ const FAR_IN = 60;
 const FAR_OUT = 45;
 const FAR_ENTER = 3;
 const FAR_STAY = 1.4;
+/** Entering the far view needs the road ahead straighter than this (radius 83 m), 1/m. */
+const FAR_STRAIGHT = 0.012;
 /** Extra seconds looked ahead before the view pulls back (see readAhead). */
 const PULL_BACK_SLACK = 2.5;
 /** Seconds a framing holds before the next change may start: no pumping between close corners. */
@@ -164,7 +166,7 @@ export function framingFor(
   const far =
     farRoad !== undefined &&
     speed > (isFar ? FAR_OUT : FAR_IN) &&
-    farRoad.peakCurvature <= (isFar ? CORNER_IN : CORNER_OUT) &&
+    farRoad.peakCurvature <= (isFar ? CORNER_IN : FAR_STRAIGHT) &&
     farRoad.minWidth >= NARROW_OUT;
   return far ? Framing.Far : Framing.Wide;
 }
