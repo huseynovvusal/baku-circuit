@@ -28,6 +28,8 @@ export interface DriverRules {
   speedCap(car: Car): number;
   mayPass(carId: number): boolean;
   followAir(carId: number): number;
+  /** the car this one passed where passing was not allowed and must let by again, or null */
+  owes(carId: number): number | null;
 }
 
 /** How one opponent drives. Fixed per driver, so a race replays the same way. */
@@ -169,14 +171,20 @@ export class RaceDriver implements Driver {
     if (yielded && Math.abs(yielded.offset - car.trackOffset) < SIDE_GAP + 1)
       lead = !lead || yielded.gap < lead.gap ? yielded : lead;
     else this.yieldTo = null;
-    // two abreast where the road narrows: the car behind gives way and drops in line
-    if (this.narrowest(d, Math.max(40, v * 2.5)) < PASS_WIDTH) {
+    // two abreast where the road narrows, or where passing is not allowed: the car behind gives way and
+    // drops in line
+    const noPass = !(this.rules?.mayPass(car.id) ?? true);
+    if (noPass || this.narrowest(d, Math.max(40, v * 2.5)) < PASS_WIDTH) {
       const abreast = around.find(
         (n) =>
           n.gap > 0 && n.gap < len + 2 && Math.abs(n.offset - car.trackOffset) < SIDE_GAP + 1.5,
       );
       if (abreast && (!lead || abreast.gap < lead.gap)) lead = abreast;
     }
+    // a place taken where passing is not allowed is given back: ease off until that car is ahead again
+    const owed = this.rules?.owes(car.id) ?? null;
+    const giveBack = owed === null ? undefined : around.find((n) => n.car.id === owed);
+    if (giveBack && giveBack.gap > -(len + 8)) lead = giveBack;
     const follow = Math.min(
       lead ? this.followLimit(car, lead, brakes, horizon) : Infinity,
       this.rules?.speedCap(car) ?? Infinity,

@@ -364,6 +364,11 @@ export class Neutralisation {
     return this.watch.get(carId)?.mayPass ?? true;
   }
 
+  /** The car a pass not yet given back was made on, for the driver to let it by again; null if none. */
+  owes(carId: number): number | null {
+    return this.pendingPasses.find((p) => p.by === carId)?.of ?? null;
+  }
+
   /** The car is in the queue behind the safety car. */
   queued(carId: number): boolean {
     return this.watch.get(carId)?.queued ?? false;
@@ -1011,7 +1016,6 @@ export class Neutralisation {
       if (tick - p.tick < grace) continue;
       this.pendingPasses.splice(k, 1);
       offences.push({ carId: p.by, seconds: p.seconds, reason: p.reason });
-      console.log('DBGPASS', tick * this.dt, p.by, p.of, a.progress.toFixed(1), b.progress.toFixed(1), (p.tick*this.dt).toFixed(1), a.car.lateral?.toFixed?.(1), JSON.stringify([a.car.forwardSpeed.toFixed(1), b.car.forwardSpeed.toFixed(1)]));
     }
   }
 }

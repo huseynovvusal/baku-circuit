@@ -51,6 +51,7 @@ export class RaceNeutral {
       speedCap: (car) => race.flags?.speedCap(car.id, car, race.progressOf(car.id)) ?? Infinity,
       mayPass: (id) => race.flags?.mayPass(id) ?? true,
       followAir: (id) => race.flags?.followAir(id) ?? 0,
+      owes: (id) => race.flags?.owes(id) ?? null,
     };
     this.place();
   }
