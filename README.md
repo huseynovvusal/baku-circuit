@@ -6,6 +6,7 @@ Pixel-art formula racing game. First track: Baku City Circuit, built from OpenSt
 npm install
 npm run dev        # map view of Baku: drag to pan, wheel to zoom
 npm test
+npm run shots      # headless screenshots into docs/screenshots (first time: npx playwright install chromium)
 ```
 
 Current state: data pipeline and a top-down debug map. Racing comes next, see `CLAUDE.md`.
