@@ -1,30 +1,59 @@
 import type { Car } from '@/sim/Car';
 import type { CarInput, SimEvent } from '@/sim/types';
-import { RaceAudio, type RaceAudioOptions } from './RaceAudio';
+import type { FrameCapture } from './capture';
+import { RaceAudio } from './RaceAudio';
+import type { SoundscapeMap } from './soundscape';
+import type { StartCue } from './StartSounds';
+import type { KerbMap } from './surfaces';
+import { encodeWav, toBase64 } from './wav';
+
+export interface GameSoundOptions {
+  /** the car the listener sits in */
+  readonly playerId: number;
+  readonly kerbs: KerbMap;
+  /** the soundscape build, one sample per step (SoundscapeMap.building); run in idle time from load */
+  readonly soundscape: Generator<void, SoundscapeMap>;
+}
+
+/** Work done per idle slice while the soundscape map is built, milliseconds. */
+const SLICE_MS = 4;
+const RECORD_RATE = 48000;
 
 /**
- * The browser side of the race sound. Browsers only allow audio after a user gesture, so nothing is built
+ * The browser side of the race sound. Browsers only allow audio after a user gesture, so nothing plays
  * until the first key press or click; until then `update` does nothing. M mutes and unmutes. The tab going
- * to the background suspends the audio clock, so the engine does not drone on while frames stop.
+ * to the background suspends the audio clock, so the engine does not drone on while frames stop. The
+ * soundscape map is built in small idle slices from load, so the first key press does not stall a frame.
+ *
+ * With a FrameCapture (recording mode) there is no gesture and no live output: the sound is scheduled on an
+ * OfflineAudioContext against the capture clock and handed out as a WAV by `recording()`.
  *
  * `update` has the same shape as Game's effects update and is called once per frame after the steps.
  */
 export class GameSound {
   private ctx: AudioContext | null = null;
+  private offline: OfflineAudioContext | null = null;
   private audio: RaceAudio | null = null;
+  private map: SoundscapeMap | null = null;
   private muted = false;
   private ms = 0;
   private frames = 0;
 
-  /** @param options built on first use (the soundscape map takes a moment) */
   constructor(
     private readonly target: Window,
-    private readonly options: () => RaceAudioOptions,
+    private readonly options: GameSoundOptions,
+    private readonly capture: FrameCapture | null = null,
   ) {
-    const wake = (): void => {
+    this.buildMap();
+    if (capture) {
+      capture.onBegin(() => {
+        this.startRecording(capture.seconds);
+      });
+      return;
+    }
+    target.addEventListener('pointerdown', () => {
       this.start();
-    };
-    target.addEventListener('pointerdown', wake);
+    });
     target.addEventListener('keydown', (e) => {
       if (e.code === 'KeyM' && !e.repeat) this.toggleMute();
       this.start();
@@ -43,15 +72,40 @@ export class GameSound {
     events: readonly SimEvent[],
     dt: number,
   ): void {
-    const ctx = this.ctx;
+    const time = this.clock();
     const audio = this.audio;
-    if (!ctx || !audio || ctx.state !== 'running') return;
+    if (time === null || !audio) return;
     const t0 = performance.now();
-    audio.update(cars, inputs, events, dt, ctx.currentTime);
+    audio.update(cars, inputs, events, dt, time);
+    const mark = this.capture?.takeMarker() ?? null;
+    if (mark !== null) audio.mix.marker(mark);
     // main-thread cost per frame, smoothed, on the page for measurements (data-audio-ms)
     this.ms += (performance.now() - t0 - this.ms) * 0.05;
     if (++this.frames % 30 === 0)
       this.target.document.documentElement.dataset.audioMs = this.ms.toFixed(3);
+  }
+
+  /** A start-light cue from the race (lights on one by one, lights out). */
+  cue(c: StartCue): void {
+    const time = this.clock();
+    if (time !== null) this.audio?.cue(c, time);
+  }
+
+  /** Recording mode: render the sound of the recording so far as a base64 WAV (stereo, 48 kHz). */
+  async recording(): Promise<string> {
+    const offline = this.offline;
+    if (!offline) throw new Error('recording has not begun');
+    const buf = await offline.startRendering();
+    const channels = [];
+    for (let c = 0; c < buf.numberOfChannels; c++) channels.push(buf.getChannelData(c));
+    return toBase64(encodeWav(channels, buf.sampleRate));
+  }
+
+  /** Audio clock time for the frame being run, or null while there is no sound. */
+  private clock(): number | null {
+    if (this.capture) return this.offline ? this.capture.time : null;
+    const ctx = this.ctx;
+    return ctx && ctx.state === 'running' ? ctx.currentTime : null;
   }
 
   private toggleMute(): void {
@@ -66,8 +120,44 @@ export class GameSound {
     }
     const ctx = new AudioContext({ latencyHint: 'interactive' });
     this.ctx = ctx;
-    this.audio = new RaceAudio(ctx, { ...this.options(), volume: 0 });
+    this.audio = this.makeAudio(ctx, 0);
     this.audio.setMuted(this.muted, ctx.currentTime);
     void ctx.resume();
+  }
+
+  private startRecording(seconds: number): void {
+    // the map must be complete for a recording; finish whatever is left now
+    while (!this.mapStep());
+    const offline = new OfflineAudioContext(2, Math.ceil((seconds + 1) * RECORD_RATE), RECORD_RATE);
+    this.offline = offline;
+    this.audio = this.makeAudio(offline, undefined);
+  }
+
+  private makeAudio(ctx: BaseAudioContext, volume: number | undefined): RaceAudio {
+    return new RaceAudio(ctx, {
+      playerId: this.options.playerId,
+      kerbs: this.options.kerbs,
+      soundscape: this.map,
+      volume,
+    });
+  }
+
+  private buildMap(): void {
+    const pump = (): void => {
+      const end = performance.now() + SLICE_MS;
+      while (performance.now() < end) if (this.mapStep()) return;
+      setTimeout(pump, 0);
+    };
+    setTimeout(pump, 0);
+  }
+
+  /** One sample of the soundscape build; true once the map is there. */
+  private mapStep(): boolean {
+    if (this.map) return true;
+    const r = this.options.soundscape.next();
+    if (!r.done) return false;
+    this.map = r.value;
+    this.audio?.setSoundscape(r.value);
+    return true;
   }
 }

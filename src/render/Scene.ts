@@ -12,6 +12,16 @@ export function boxesOverlap(a: Readonly<ScreenBox>, b: Readonly<ScreenBox>): bo
   return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 }
 
+/** Share of a box's width and height on each side that is not its core. */
+const CORE_MARGIN = 0.3;
+
+/** Does `b` reach into the middle part of `a` (a with CORE_MARGIN cut off every side)? */
+export function overlapsCore(a: Readonly<ScreenBox>, b: Readonly<ScreenBox>): boolean {
+  const mx = (a.x1 - a.x0) * CORE_MARGIN;
+  const my = (a.y1 - a.y0) * CORE_MARGIN;
+  return a.x0 + mx < b.x1 && b.x0 < a.x1 - mx && a.y0 + my < b.y1 && b.y0 < a.y1 - my;
+}
+
 /**
  * One thing standing on the ground: a building, a tree, a barrier, a car. The scene sorts all items by
  * `depth` and draws them back to front, so nearer things cover farther ones.
@@ -92,10 +102,10 @@ export class Scene {
         // things that ask are see-through themselves (cars): they never count as cover
         if (!later || later.covered !== undefined) continue;
         const other = later.box;
-        const over = !box || !other || boxesOverlap(box, other);
-        if (!over) continue;
-        if (later.fade !== undefined) later.fade = true;
-        else covered = true;
+        if (box && other && !boxesOverlap(box, other)) continue;
+        // a see-through prop fades only when it reaches over the middle of the car, not just its corner
+        if (later.fade === undefined) covered = true;
+        else if (!box || !other || overlapsCore(box, other)) later.fade = true;
       }
       it.covered = covered;
     }

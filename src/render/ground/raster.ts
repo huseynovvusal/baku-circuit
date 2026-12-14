@@ -6,8 +6,10 @@ import type { GroundShape, ShapeLayer } from '@/world/GroundPlan';
  * half means the layer covers that pixel (antialiased edges become clean pixel edges). For additive layers
  * the channel value itself is kept.
  */
+type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
 export class LayerRaster {
-  private readonly ctx: CanvasRenderingContext2D;
+  private readonly ctx: Ctx2D;
 
   /**
    * @param size raster pixels per side
@@ -18,9 +20,11 @@ export class LayerRaster {
     readonly size: number,
     readonly scale = 1,
   ) {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = size;
-    const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+    // an OffscreenCanvas works in a worker too; a page without one gets a detached canvas element
+    const ctx =
+      typeof OffscreenCanvas === 'undefined'
+        ? createCanvas(size).getContext('2d', { alpha: false, willReadFrequently: true })
+        : new OffscreenCanvas(size, size).getContext('2d', { alpha: false, willReadFrequently: true });
     if (!ctx) throw new Error('2D canvas is not available');
     this.ctx = ctx;
   }
@@ -64,7 +68,13 @@ export class LayerRaster {
   }
 }
 
-function trace(g: CanvasRenderingContext2D, s: GroundShape, minStroke: number): void {
+function createCanvas(size: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  return canvas;
+}
+
+function trace(g: Ctx2D, s: GroundShape, minStroke: number): void {
   g.beginPath();
   for (let i = 0; i < s.pts.length; i += 2) {
     const x = s.pts[i] ?? 0;
