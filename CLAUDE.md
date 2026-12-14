@@ -7,7 +7,9 @@ geographic data. Personal project of Vusal Huseynov. Not for app stores.
 - Talk to the user in Azerbaijani, short and direct. Tables and bullets over long prose.
 - No em dashes as separators, no marketing tone.
 - For any non-trivial change: first an analysis/report phase (what exists, options, plan), then implement.
-- Run `npm run typecheck && npm run lint && npm test` before saying something is done.
+- Run `npm run typecheck && npm run lint && npm test && npm run build` before saying something is done.
+- After a visible change run `npm run shots` (Playwright, `tools/shots/shots.mjs` lists the shots), look at the PNGs in
+  `docs/screenshots/`, then show them. Camera for a shot comes from the URL: `?x=&y=&zoom=` (metres, CSS px per metre).
 
 ## Decisions already made
 - Stack: Vite + TypeScript (strict, `noUncheckedIndexedAccess`), Vitest, ESLint (typescript-eslint strict) + Prettier. Canvas 2D.
@@ -28,9 +30,11 @@ src/vehicles  car physics and voxel car models (to port)
 src/race      laps, timing, pit stops, qualifying (to build)
 src/ai        opponent cars (to build)
 src/ui        screens, HUD, CSS
-assets/tracks/<id>/  track.json (racing line), world.json (buildings, trees, parks, water, roads)
+assets/tracks/<id>/  track.json (racing line), world.json (buildings, trees, parks, water, sea, roads)
 tools/geo     Python pipeline: OSM/GeoJSON -> assets
 docs/research Baku research report and raw notes
+docs/reports  one analysis report per phase
+tools/shots   headless screenshot tool
 tests         Vitest
 ```
 
@@ -50,7 +54,8 @@ OSM data is ODbL: the game must credit "© OpenStreetMap contributors".
 - Lap measures ~5945 m vs official 6003 m.
 - Detector finds 16 corners, official count is 20 (fast kinks on the Neftchilar straight are too gentle).
   Corner numbers are therefore not the official ones yet. T1-T4 (L, L, L, R) match.
-- No per-corner elevation. Known: 26.8 m total change, low ~-24 m on the seafront, high at T13, climb T8-T11.
+- No per-corner elevation in the data yet. Copernicus GLO-30 has no tile for Azerbaijan; SRTM 1" is reachable at
+  `elevation-tiles-prod.s3.amazonaws.com/skadi/N40/N40E049.hgt.gz` and matches the known shape. Known: 26.8 m total change, low ~-24 m on the seafront, high at T13, climb T8-T11.
 - Track width only known at the castle (7.6 m at T8/T9). Use ~12 m elsewhere until checked.
 - Surface: asphalt everywhere (no cobbles on track).
 
