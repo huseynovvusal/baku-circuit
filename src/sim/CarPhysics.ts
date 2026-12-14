@@ -1,5 +1,6 @@
 import { clamp, sign } from '@/core/math';
 import type { Car } from './Car';
+import { towDragFactor } from './Slipstream';
 import type { CarInput } from './types';
 
 const G = 9.81;
@@ -103,7 +104,8 @@ export class CarPhysics {
       if (vf > 0.5) vf = Math.max(0, vf - decel * dt);
       else if (car.throttle === 0) vf = Math.max(-s.reverseSpeed, vf - 4 * car.brake * dt); // reverse gear
     }
-    vf -= sign(vf) * Math.min(Math.abs(vf), (s.dragCoef * vf * vf + s.rolling) * dt);
+    const drag = s.dragCoef * towDragFactor(car.tow);
+    vf -= sign(vf) * Math.min(Math.abs(vf), (drag * vf * vf + s.rolling) * dt);
     return vf;
   }
 }

@@ -3,6 +3,7 @@ import { Car } from './Car';
 import { CarCollider } from './CarCollider';
 import { CarPhysics } from './CarPhysics';
 import type { CarSpec } from './CarSpec';
+import { updateSlipstream } from './Slipstream';
 import { NO_INPUT, type CarInput, type SimEvent } from './types';
 import type { WallCollider } from './WallCollider';
 
@@ -43,6 +44,8 @@ export class Simulation {
   /** Advance one tick. inputs[i] drives cars[i]; a missing input means hands off. */
   step(inputs: readonly CarInput[]): SimEvent[] {
     const events: SimEvent[] = [];
+    // the wake each car sits in, from where every car is before anyone moves
+    updateSlipstream(this.cars);
     for (const car of this.cars) this.physics.step(car, inputs[car.id] ?? NO_INPUT, 1, SIM_DT);
     this.contacts.resolve(this.cars, events);
     for (const car of this.cars) {

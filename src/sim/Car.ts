@@ -32,6 +32,8 @@ export class Car {
   trackIndex = 0;
   /** metres right of the centre line */
   trackOffset = 0;
+  /** wake of a car ahead this car sits in, 0..1 (see Slipstream.ts); lowers its drag */
+  tow = 0;
 
   constructor(
     readonly id: number,

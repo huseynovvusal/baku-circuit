@@ -9,8 +9,10 @@ import { SQUASH } from './projection';
 const MAX_TILES = 768;
 /** Milliseconds of tile building allowed per frame when the caller gives a normal budget. */
 const FRAME_MS = 3;
-/** Tiles asked of the worker at a time: few, so a new priority (a turn, a jump) is served soon. */
-const MAX_INFLIGHT = 4;
+/** Tiles asked of one worker at a time: few, so a new priority (a turn, a jump) is served soon. */
+const PER_WORKER = 3;
+/** Workers painting tiles, when the machine has the cores for them. */
+const WORKERS = 2;
 /** Skid marks kept for a coarse tile until its full version is built. */
 const MAX_MARKS = 1024;
 
@@ -40,7 +42,7 @@ export interface GroundStats {
   builds: number;
   totalMs: number;
   maxMs: number;
-  /** full tiles painted by the worker */
+  /** full tiles painted by the workers */
   workerBuilds: number;
   /** coarse stand-ins drawn because a full tile on screen was not ready in time */
   coarseBuilds: number;
@@ -96,7 +98,7 @@ const keyX = (key: number): number => Math.floor(key / 65536) - 32768;
 const keyY = (key: number): number => (key % 65536) - 32768;
 
 export interface GroundRendererOptions {
-  /** paint tiles in a worker as well (default: when the page can start one) */
+  /** paint tiles in workers as well (default: when the page can start them) */
   readonly worker?: boolean;
 }
 
@@ -121,8 +123,10 @@ export class GroundRenderer {
   capacity = MAX_TILES;
   private readonly tiles = new Map<number, Tile>();
   private readonly painter: TilePainter;
-  private worker: Worker | null = null;
-  private readonly inflight = new Set<number>();
+  private readonly workers: Worker[] = [];
+  /** tiles asked of a worker and not back yet, with the worker's index */
+  private readonly inflight = new Map<number, number>();
+  private readonly load: number[] = [];
   /** tiles the worker should paint, most wanted first; rebuilt every frame */
   private queue: number[] = [];
   /** tiles along the caller's route, nearest first */
@@ -134,7 +138,11 @@ export class GroundRenderer {
 
   constructor(plan: GroundPlan, options: GroundRendererOptions = {}) {
     this.painter = new TilePainter(plan);
-    if ((options.worker ?? true) && typeof Worker !== 'undefined') this.startWorker(plan);
+    if ((options.worker ?? true) && typeof Worker !== 'undefined') {
+      const cores = typeof navigator === 'undefined' ? 1 : navigator.hardwareConcurrency;
+      const n = Math.max(1, Math.min(WORKERS, cores - 2));
+      for (let i = 0; i < n; i++) this.startWorker(plan);
+    }
   }
 
   /**
@@ -248,7 +256,7 @@ export class GroundRenderer {
       this.route,
       ring.map((r) => r[1]),
     );
-    if (this.worker) this.feed();
+    if (this.workers.length > 0) this.feed();
     else
       // no worker: with time to spare, build the nearest tiles of the list on this thread
       for (const key of this.queue) {
@@ -306,16 +314,27 @@ export class GroundRenderer {
     tile.surface.ctx.fillRect(m.px - tile.x0, m.py - tile.y0, m.size, m.size);
   }
 
-  /** Send the worker the most wanted tiles it does not have yet, up to MAX_INFLIGHT at a time. */
+  /** Send the workers the most wanted tiles they do not have yet, up to PER_WORKER each at a time. */
   private feed(): void {
-    const worker = this.worker;
-    if (!worker) return;
+    const workers = this.workers;
+    if (workers.length === 0) return;
+    let i = 0;
     for (const key of this.queue) {
-      if (this.inflight.size >= MAX_INFLIGHT) return;
       if (this.full(key) || this.inflight.has(key)) continue;
-      this.inflight.add(key);
+      // the least busy worker
+      let w = -1;
+      for (let k = 0; k < workers.length; k++)
+        if (
+          (this.load[k] ?? 0) < PER_WORKER &&
+          (w < 0 || (this.load[k] ?? 0) < (this.load[w] ?? 0))
+        )
+          w = k;
+      if (w < 0) return;
+      this.inflight.set(key, w);
+      this.load[w] = (this.load[w] ?? 0) + 1;
       const request: TileRequest = { type: 'tile', cx: keyX(key), cy: keyY(key) };
-      worker.postMessage(request);
+      workers[w]?.postMessage(request);
+      if (++i > 64) return;
     }
   }
 
@@ -338,17 +357,20 @@ export class GroundRenderer {
     worker.onmessage = (e: MessageEvent<TileReply>) => {
       this.receive(e.data);
     };
-    // a worker that cannot start leaves the work to this thread
+    // workers that cannot start leave the work to this thread
     worker.onerror = () => {
-      worker.terminate();
-      this.worker = null;
+      for (const w of this.workers) w.terminate();
+      this.workers.length = 0;
       this.inflight.clear();
     };
-    this.worker = worker;
+    this.workers.push(worker);
+    this.load.push(0);
   }
 
   private receive({ cx, cy, pixels }: TileReply): void {
     const key = tileKey(cx, cy);
+    const w = this.inflight.get(key);
+    if (w !== undefined) this.load[w] = Math.max(0, (this.load[w] ?? 0) - 1);
     this.inflight.delete(key);
     if (!this.full(key)) {
       const surface = makeSurface(S, S, true);
