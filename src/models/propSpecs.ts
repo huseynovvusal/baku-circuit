@@ -310,7 +310,8 @@ const wall = (lengthM: number): PropSpec =>
     { length: lengthM, width: WALL_THICKNESS_M + 0.25, height: 9.625 },
     'track',
     () => buildCityWall(lengthM),
-    { tiles: true, grain: 0.04 },
+    // no outline: pieces laid end to end would show a dark line at every joint
+    { tiles: true, grain: 0.04, outline: 'none' },
   );
 
 const brakeBoard = (distance: BrakeDistance): PropSpec =>
