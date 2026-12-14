@@ -10,6 +10,7 @@ import {
   type TrackReading,
 } from '@/render/camera/Director';
 import { GForce, Sway } from '@/render/camera/GForce';
+import { farZoomFor } from '@/render/GameView';
 import { parseView } from '@/render/viewQuery';
 
 describe('boundsOf', () => {
@@ -83,6 +84,17 @@ const bendAt =
   (d: number): number =>
     Math.abs(d - at) < 16 ? 1 / 20 : 0;
 
+describe('farZoomFor', () => {
+  it('steps out one crisp level within the pixel budget', () => {
+    // 1920 x 1080 at DPR 1: 962 x 542 game pixels at k = 2
+    expect(farZoomFor(2, 962 * 542)).toBe(0.5);
+    // 1280 x 720 at DPR 2: half too big for 0.5, so 3/4
+    expect(farZoomFor(2, 1282 * 722)).toBe(0.75);
+    expect(farZoomFor(3, 962 * 602)).toBe(2 / 3);
+    expect(farZoomFor(1, 1282 * 722)).toBe(1);
+  });
+});
+
 describe('crispLevels', () => {
   it('offers at most one modest step, on whole device pixels', () => {
     expect(crispLevels(1)).toEqual([1]);
@@ -92,8 +104,10 @@ describe('crispLevels', () => {
     // one step out where the screen can draw it
     expect(crispLevels(2, 0.5)).toEqual([0.5, 1]);
     expect(crispLevels(3, 2 / 3)).toEqual([2 / 3, 1, 4 / 3]);
-    // a step out that is not crisp is refused
+    // 3/4 at k = 2 (1.5 device pixels a game pixel) is allowed; other steps out that are not crisp are refused
+    expect(crispLevels(2, 0.75)).toEqual([0.75, 1]);
     expect(crispLevels(2, 0.6)).toEqual([1]);
+    expect(crispLevels(1, 0.5)).toEqual([1]);
     for (const k of [3, 4, 5, 6])
       for (const z of crispLevels(k)) {
         expect(z).toBeLessThanOrEqual(1.34);
