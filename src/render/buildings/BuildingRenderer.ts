@@ -36,9 +36,9 @@ const DEFAULT_BUDGET = 160 * 1024 * 1024;
 /** Buildings this far outside the picture are painted ahead of time, a little each frame, metres. */
 const PREFETCH_M = 24;
 /** Most time one frame spends painting textures ahead of time, milliseconds. */
-const PREFETCH_MS = 1.5;
+const PREFETCH_MS = 1;
 /** Facade columns painted between two looks at the clock. */
-const PREFETCH_TEXELS = 512;
+const PREFETCH_TEXELS = 256;
 /** A building keeps its textures at least this many frames after it was last seen. */
 const KEEP_FRAMES = 240;
 

@@ -1,10 +1,11 @@
-import { angDiff, clamp } from '@/core/math';
+import { clamp } from '@/core/math';
 import type { Driver } from '@/drivers/Driver';
 import type { Car } from '@/sim/Car';
 import type { CarInput } from '@/sim/types';
 import type { Track } from '@/world/track';
-import { chooseLine, passSide, SIDE_GAP } from './linePlan';
+import { chooseLine, laneTaken, passSide, SIDE_GAP } from './linePlan';
 import type { SpeedProfile } from './SpeedProfile';
+import { steerAlong } from './steering';
 import {
   brakeModel,
   brakingDistance,
@@ -33,6 +34,8 @@ const LINE_SHIFT = 3.2;
 const LANE = 2.4;
 /** Passing needs at least this much track width all the way, metres. */
 const PASS_WIDTH = 10;
+/** A pass starts only with this much more room to the barrier than the line needs, metres. */
+const PASS_MARGIN = 0.5;
 /** A pass carries on into a braking zone only with the nose this far up the other car, share of a length. */
 const WELL_ALONGSIDE = 0.5;
 /** Off the grid, cars keep their column this far before taking their own line, metres. */
@@ -43,6 +46,8 @@ const PACE_SPREAD = 0.55;
 /** Lift a little where the barriers close in. */
 const NARROW_WIDTH = 9;
 const NARROW_PACE = 0.97;
+/** Below this room either side of the centre, the home line closes up to the middle, metres. */
+const NARROW_LIMIT = 2.3;
 /** Sampling of the plan up the road, metres. */
 const PLAN_STEP = 4;
 const MAX_HORIZON = 260;
@@ -77,6 +82,15 @@ export class RaceDriver implements Driver {
     this.pace = 1 - (1 - style.pace) * PACE_SPREAD;
   }
 
+  /** What the driver is up to, for tests and debugging. */
+  get intent(): {
+    readonly line: number;
+    readonly passing: number | null;
+    readonly yielding: number | null;
+  } {
+    return { line: this.offset, passing: this.pass?.id ?? null, yielding: this.yieldTo };
+  }
+
   control(car: Car): CarInput {
     this.odometer(car);
     this.brakes ??= brakeModel(car.spec, BRAKE_SHARE);
@@ -103,10 +117,12 @@ export class RaceDriver implements Driver {
     const follow = lead ? this.followLimit(car, lead, brakes, horizon) : Infinity;
 
     const passing = this.planPass(car, around, lead, free, follow, soon, limit);
+    // where the street narrows everyone closes up to the middle, the one line that clears both barriers
+    const narrowing = clamp((limit - NARROW_LIMIT) / 2, 0, 1);
     const home =
       this.travelled < START_HOLD && this.gridSide !== 0
         ? this.gridSide * GRID_LINE
-        : this.style.line;
+        : this.style.line * narrowing;
     const beside = around.filter(
       (n) =>
         overlapping(n, len, 1.5) ||
@@ -118,8 +134,7 @@ export class RaceDriver implements Driver {
     const shift = LINE_SHIFT * bend * this.dt;
     this.offset += clamp(wanted - this.offset, -shift, shift);
 
-    const [tx, ty] = this.track.pointBeside(d + 5 + v * 0.3, this.offset);
-    const steer = clamp(angDiff(Math.atan2(ty - car.y, tx - car.x), car.heading) * 3.5, -1, 1);
+    const steer = steerAlong(this.track, car, this.offset);
     const p = pedals({
       v,
       target: Math.min(free, follow),
@@ -196,7 +211,7 @@ export class RaceDriver implements Driver {
         this.pass = null; // done, or gone
       } else if (
         target.gap < len * WELL_ALONGSIDE ||
-        (wide && !soon && Math.abs(target.offset + this.pass.side * SIDE_GAP) <= limit + 0.2)
+        (wide && !soon && Math.abs(target.offset + this.pass.side * SIDE_GAP) <= limit)
       ) {
         return { target, side: this.pass.side };
       } else {
@@ -208,9 +223,12 @@ export class RaceDriver implements Driver {
     if (!lead || this.travelled < START_HOLD || !wide || soon) return null;
     const heldUp = follow < free - 0.3 || lead.speed < free - 2;
     if (!heldUp || lead.gap > 30 + v * 0.8) return null;
-    const side = passSide(car.trackOffset, lead.offset, limit);
+    const id = lead.car.id;
+    const taken = (at: number): boolean =>
+      laneTaken(around, id, at, LANE, -(len + 2), lead.gap + 20);
+    const side = passSide(car.trackOffset, lead.offset, limit - PASS_MARGIN, taken);
     if (side === 0) return null;
-    this.pass = { id: lead.car.id, side };
+    this.pass = { id, side };
     return { target: lead, side };
   }
 }

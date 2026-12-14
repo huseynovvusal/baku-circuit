@@ -1,7 +1,6 @@
 import { AutoDriver } from '@/ai/AutoDriver';
 import { RaceDriver, type DriverStyle } from '@/ai/RaceDriver';
 import { SpeedProfile } from '@/ai/SpeedProfile';
-import type { Driver } from '@/drivers/Driver';
 import { startGrid } from '@/race/StartGrid';
 import { FORMULA_SPEC } from '@/sim/CarSpec';
 import { SIM_DT, Simulation } from '@/sim/Simulation';
@@ -9,6 +8,7 @@ import type { CarInput } from '@/sim/types';
 import { WallCollider } from '@/sim/WallCollider';
 import type { Track } from '@/world/track';
 import { TrackWalls } from '@/world/TrackWalls';
+import { ProbeWallCollider } from './probeWalls';
 
 /** One contact worth looking at. */
 export interface Hit {
@@ -20,7 +20,7 @@ export interface Hit {
   readonly ids: readonly number[];
 }
 
-/** A position change between two cars, counted once it has held for a while. */
+/** A position change between two cars by more than a car length. */
 export interface Pass {
   readonly t: number;
   readonly d: number;
@@ -39,8 +39,14 @@ export interface RaceSetup {
   readonly minImpact?: number;
   /** stop here even if not every car has finished, seconds */
   readonly maxTime?: number;
+  /** race with the probe copy of the wall collider that does not push cars through back-to-back walls */
+  readonly fixedWalls?: boolean;
   /** called after every step, for debugging */
-  readonly onStep?: (sim: Simulation, inputs: readonly CarInput[]) => void;
+  readonly onStep?: (
+    sim: Simulation,
+    inputs: readonly CarInput[],
+    drivers: readonly RaceDriver[],
+  ) => void;
 }
 
 export interface RaceResult {
@@ -59,6 +65,8 @@ export interface RaceResult {
   readonly time: number;
 }
 
+/** Lap metres by which one car must get ahead of another to count as a pass. */
+const PASS_MARGIN = 6;
 /** The car the game gives the player sits fifth on the grid. */
 const PLAYER_GRID_PLACE = 4;
 
@@ -72,12 +80,16 @@ export function gameStyle(i: number): DriverStyle {
  * place drives at full pace on the centre line like the demo autopilot.
  */
 export function runRace(track: Track, setup: RaceSetup): RaceResult {
-  const sim = new Simulation(track, new WallCollider(new TrackWalls(track).segments));
+  const segments = new TrackWalls(track).segments;
+  const walls = setup.fixedWalls
+    ? (new ProbeWallCollider(segments) as unknown as WallCollider)
+    : new WallCollider(segments);
+  const sim = new Simulation(track, walls);
   const profile = new SpeedProfile(track, FORMULA_SPEC);
   const grid = startGrid(setup.cars);
   const place = Math.min(PLAYER_GRID_PLACE, setup.cars - 1);
   const mine = grid[place] ?? { back: 0, offset: 0 };
-  const drivers: Driver[] = [];
+  const drivers: RaceDriver[] = [];
   grid.forEach((slot, i) => {
     sim.addCar(FORMULA_SPEC, setup.startAt + mine.back - slot.back, slot.offset);
     const style = i === place ? { pace: 1, line: 0 } : gameStyle(i);
@@ -87,7 +99,12 @@ export function runRace(track: Track, setup: RaceSetup): RaceResult {
   const n = sim.cars.length;
   const minImpact = setup.minImpact ?? 3;
   const maxTime = setup.maxTime ?? setup.laps * 160;
-  const progress = sim.cars.map(() => 0);
+  // distance along the lap from the front of the grid, counted on through the laps
+  const progress = sim.cars.map((c) => {
+    const d = track.wrap(c.lapDistance - setup.startAt);
+    return d > track.length / 2 ? d - track.length : d;
+  });
+  const startProgress = [...progress];
   const last = sim.cars.map((c) => c.lapDistance);
   const lapStart = sim.cars.map(() => 0);
   const lapTimes: number[][] = sim.cars.map(() => []);
@@ -96,7 +113,7 @@ export function runRace(track: Track, setup: RaceSetup): RaceResult {
   const hits: Hit[] = [];
   const passes: Pass[] = [];
   // pair order: +1 = i ahead of j, with the time it last flipped
-  const ahead = new Map<number, { sign: number; since: number; counted: boolean }>();
+  const ahead = new Map<number, number>();
   const inputs: CarInput[] = [];
   let backwards = 0;
   const perSecond = Math.round(1 / SIM_DT);
@@ -108,7 +125,7 @@ export function runRace(track: Track, setup: RaceSetup): RaceResult {
       if (input) inputs[i] = input;
     });
     const events = sim.step(inputs);
-    setup.onStep?.(sim, inputs);
+    setup.onStep?.(sim, inputs, drivers);
     for (const e of events) {
       if (e.impact < minImpact) continue;
       const car = sim.cars[e.carId];
@@ -128,7 +145,7 @@ export function runRace(track: Track, setup: RaceSetup): RaceResult {
       const p = (progress[i] ?? 0) + step;
       progress[i] = p;
       const laps = lapTimes[i];
-      if (laps && p >= (laps.length + 1) * track.length) {
+      if (laps && p - (startProgress[i] ?? 0) >= (laps.length + 1) * track.length) {
         laps.push(sim.time - (lapStart[i] ?? 0));
         lapStart[i] = sim.time;
       }
@@ -144,27 +161,20 @@ export function runRace(track: Track, setup: RaceSetup): RaceResult {
     });
     for (let i = 0; i < n; i++)
       for (let j = i + 1; j < n; j++) {
+        // a pass: the order of two cars changes by more than a car length either way
         const diff = (progress[i] ?? 0) - (progress[j] ?? 0);
         const key = i * 64 + j;
-        const s = diff >= 0 ? 1 : -1;
         const rec = ahead.get(key);
-        if (!rec) {
-          ahead.set(key, { sign: s, since: sim.time, counted: true });
+        if (rec === undefined) {
+          ahead.set(key, diff >= 0 ? 1 : -1);
           continue;
         }
-        if (s !== rec.sign && Math.abs(diff) > 0.5) {
-          rec.sign = s;
-          rec.since = sim.time;
-          rec.counted = false;
-        } else if (!rec.counted && sim.time - rec.since > 2 && sim.time > 3) {
-          // a pass that held for two seconds; swaps back and forth inside that are not passes
-          rec.counted = true;
-          const by = s > 0 ? i : j;
-          const of = s > 0 ? j : i;
-          const car = sim.cars[by];
-          const d = car ? track.wrap(car.lapDistance - 2 * car.speed) : 0;
-          passes.push({ t: sim.time, d, by, of, straight: profile.at(d) > 75 });
-        }
+        if (Math.abs(diff) < PASS_MARGIN || diff > 0 === rec > 0) continue;
+        ahead.set(key, -rec);
+        const by = diff > 0 ? i : j;
+        const car = sim.cars[by];
+        const d = car ? track.wrap(car.lapDistance - 2 * car.speed) : 0;
+        passes.push({ t: sim.time, d, by, of: by === i ? j : i, straight: profile.at(d) > 75 });
       }
   }
   const order = sim.cars.map((_, i) => i).sort((a, b) => (progress[b] ?? 0) - (progress[a] ?? 0));
@@ -220,6 +230,8 @@ export function describeRace(r: RaceResult, solo: readonly number[]): string {
   const worstWall = Math.max(0, ...r.hits.filter((h) => h.kind === 'wall').map((h) => h.impact));
   const straight = r.passes.filter((p) => p.straight).length;
   lines.push(`order: ${r.order.join(' ')}`);
+  if (process.env.PASSES)
+    for (const p of r.passes) lines.push(`pass t=${f(p.t)} d=${f(p.d, 0)} ${p.by} > ${p.of}`);
   lines.push(
     `passes ${r.passes.length} (straights ${straight}) at d ${r.passes.map((p) => f(p.d, 0)).join(' ')}`,
   );

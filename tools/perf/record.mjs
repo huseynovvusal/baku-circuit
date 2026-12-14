@@ -1,7 +1,9 @@
 /**
  * Records the demo drive as a video (Playwright recordVideo), then makes an mp4 and a GIF with ffmpeg.
  *   node tools/perf/record.mjs --out=/some/dir/drive [--url='?demo=1&cars=10&at=0'] [--seconds=14] [--dev]
- *   options: --port=4183 --width=1280 --height=720 --fps=30 (GIF frame rate) --gifWidth=640
+ *   options: --port=4183 --width=1280 --height=720 --fps=10 (GIF frame rate) --gifWidth=426
+ * Playwright records at 25 fps at most, so the clip shows layout and pop-in, not exact frame pacing.
+ * A 14 s GIF at the defaults is about 6 MB.
  * Writes <out>.webm, <out>.mp4, <out>.gif and a few still frames <out>-f<N>.png for a close look.
  * Recording costs CPU, so frame pacing in the clip is a little worse than without it.
  */
@@ -22,8 +24,8 @@ const query = option('url') ?? '?demo=1&cars=10&at=0';
 const seconds = Number(option('seconds') ?? 14);
 const width = Number(option('width') ?? 1280);
 const height = Number(option('height') ?? 720);
-const gifFps = Number(option('fps') ?? 20);
-const gifWidth = Number(option('gifWidth') ?? 640);
+const gifFps = Number(option('fps') ?? 10);
+const gifWidth = Number(option('gifWidth') ?? 426);
 const distDir = option('dist') ?? `${root}node_modules/.perf-dist`;
 if (!out) throw new Error('--out=<path without extension> is required');
 const ffmpeg = '/usr/bin/ffmpeg';
@@ -83,15 +85,15 @@ try {
     `${out}.mp4`,
   ]);
   const pal = `${out}-palette.png`;
-  const scale = `fps=${gifFps},scale=${gifWidth}:-1:flags=neighbor`;
-  run(['-i', `${out}.mp4`, '-vf', `${scale},palettegen=max_colors=128`, pal]);
+  const scale = `fps=${gifFps},scale=${gifWidth}:-1:flags=lanczos`;
+  run(['-i', `${out}.mp4`, '-vf', `${scale},palettegen=max_colors=48:stats_mode=diff`, pal]);
   run([
     '-i',
     `${out}.mp4`,
     '-i',
     pal,
     '-lavfi',
-    `${scale}[x];[x][1:v]paletteuse=dither=none`,
+    `${scale}[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle`,
     `${out}.gif`,
   ]);
   await rm(pal);

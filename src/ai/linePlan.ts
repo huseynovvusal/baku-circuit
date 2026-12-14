@@ -5,19 +5,44 @@ import type { Neighbour } from './traffic';
 export const SIDE_GAP = 2.9;
 
 /**
- * The side to pass a car on: the one with room for a car beside it, preferring the side this car is already
- * leaning to, then the side with more room. 0 when neither side has room.
+ * The side to pass a car on: one with room for a car beside it that no third car is using, preferring the
+ * side this car is already leaning to, then the side with more room. 0 when neither side will do.
  * @param limit how far from the centre line a car may run, metres
+ * @param taken whether another car is in the way at that offset
  */
-export function passSide(myOffset: number, targetOffset: number, limit: number): -1 | 0 | 1 {
-  const right = limit - targetOffset >= SIDE_GAP;
-  const left = limit + targetOffset >= SIDE_GAP;
+export function passSide(
+  myOffset: number,
+  targetOffset: number,
+  limit: number,
+  taken: (offset: number) => boolean = () => false,
+): -1 | 0 | 1 {
+  const fits = (side: number): boolean => {
+    const at = targetOffset + side * SIDE_GAP;
+    return Math.abs(at) <= limit && !taken(at);
+  };
+  const right = fits(1);
+  const left = fits(-1);
   if (!right && !left) return 0;
   if (right && !left) return 1;
   if (left && !right) return -1;
   const lean = myOffset - targetOffset;
   if (Math.abs(lean) > 0.6) return lean > 0 ? 1 : -1;
   return targetOffset <= 0 ? 1 : -1;
+}
+
+/** Whether a car other than `except` runs within `lane` metres of `offset` between two gaps along the lap. */
+export function laneTaken(
+  around: readonly Neighbour[],
+  except: number,
+  offset: number,
+  lane: number,
+  from: number,
+  to: number,
+): boolean {
+  return around.some(
+    (n) =>
+      n.car.id !== except && n.gap >= from && n.gap <= to && Math.abs(n.offset - offset) < lane,
+  );
 }
 
 export interface LineInput {

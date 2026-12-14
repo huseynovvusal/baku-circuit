@@ -1,8 +1,11 @@
 import type { Rgb } from '@/core/color';
 import { Vox, VoxKind } from '@/voxel/Vox';
 
-/** 3 x 5 pixel glyphs, rows from the top, '#' is ink. Capitals, digits and the Azerbaijani schwa. */
-const GLYPHS: Readonly<Record<string, readonly string[]>> = {
+/** Glyph rows from the top, '#' is ink. */
+type Glyphs = Readonly<Record<string, readonly string[]>>;
+
+/** 3 x 5 glyphs for coarse models: capitals, digits and the Azerbaijani schwa. */
+const SMALL: Glyphs = {
   '0': ['###', '#.#', '#.#', '#.#', '###'],
   '1': ['.#.', '##.', '.#.', '.#.', '###'],
   '2': ['###', '..#', '###', '#..', '###'],
@@ -43,12 +46,75 @@ const GLYPHS: Readonly<Record<string, readonly string[]>> = {
   ' ': ['...', '...', '...', '...', '...'],
 };
 
+/** 5 x 7 glyphs for full-detail models (16 voxels per metre): a letter is 0.44 m tall. */
+const LARGE: Glyphs = {
+  '0': ['.###.', '#...#', '#..##', '#.#.#', '##..#', '#...#', '.###.'],
+  '1': ['..#..', '.##..', '..#..', '..#..', '..#..', '..#..', '.###.'],
+  '2': ['.###.', '#...#', '....#', '...#.', '..#..', '.#...', '#####'],
+  '3': ['####.', '....#', '....#', '.###.', '....#', '....#', '####.'],
+  '4': ['...#.', '..##.', '.#.#.', '#..#.', '#####', '...#.', '...#.'],
+  '5': ['#####', '#....', '####.', '....#', '....#', '#...#', '.###.'],
+  '6': ['..##.', '.#...', '#....', '####.', '#...#', '#...#', '.###.'],
+  '7': ['#####', '....#', '...#.', '..#..', '.#...', '.#...', '.#...'],
+  '8': ['.###.', '#...#', '#...#', '.###.', '#...#', '#...#', '.###.'],
+  '9': ['.###.', '#...#', '#...#', '.####', '....#', '...#.', '.##..'],
+  A: ['.###.', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
+  B: ['####.', '#...#', '#...#', '####.', '#...#', '#...#', '####.'],
+  C: ['.###.', '#...#', '#....', '#....', '#....', '#...#', '.###.'],
+  Ç: ['.###.', '#...#', '#....', '#....', '#...#', '.###.', '..#..'],
+  D: ['####.', '#...#', '#...#', '#...#', '#...#', '#...#', '####.'],
+  E: ['#####', '#....', '#....', '####.', '#....', '#....', '#####'],
+  Ə: ['.###.', '....#', '....#', '#####', '#...#', '#...#', '.###.'],
+  F: ['#####', '#....', '#....', '####.', '#....', '#....', '#....'],
+  G: ['.###.', '#...#', '#....', '#.###', '#...#', '#...#', '.####'],
+  Ğ: ['.###.', '.....', '.####', '#....', '#..##', '#...#', '.###.'],
+  H: ['#...#', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
+  I: ['.###.', '..#..', '..#..', '..#..', '..#..', '..#..', '.###.'],
+  J: ['..###', '...#.', '...#.', '...#.', '...#.', '#..#.', '.##..'],
+  K: ['#...#', '#..#.', '#.#..', '##...', '#.#..', '#..#.', '#...#'],
+  L: ['#....', '#....', '#....', '#....', '#....', '#....', '#####'],
+  M: ['#...#', '##.##', '#.#.#', '#.#.#', '#...#', '#...#', '#...#'],
+  N: ['#...#', '##..#', '#.#.#', '#..##', '#...#', '#...#', '#...#'],
+  O: ['.###.', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'],
+  Ö: ['#...#', '.###.', '#...#', '#...#', '#...#', '#...#', '.###.'],
+  P: ['####.', '#...#', '#...#', '####.', '#....', '#....', '#....'],
+  Q: ['.###.', '#...#', '#...#', '#...#', '#.#.#', '#..#.', '.##.#'],
+  R: ['####.', '#...#', '#...#', '####.', '#.#..', '#..#.', '#...#'],
+  S: ['.####', '#....', '#....', '.###.', '....#', '....#', '####.'],
+  Ş: ['.####', '#....', '.###.', '....#', '####.', '..#..', '.#...'],
+  T: ['#####', '..#..', '..#..', '..#..', '..#..', '..#..', '..#..'],
+  U: ['#...#', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'],
+  Ü: ['#...#', '.....', '#...#', '#...#', '#...#', '#...#', '.###.'],
+  V: ['#...#', '#...#', '#...#', '#...#', '#...#', '.#.#.', '..#..'],
+  W: ['#...#', '#...#', '#...#', '#.#.#', '#.#.#', '##.##', '#...#'],
+  X: ['#...#', '#...#', '.#.#.', '..#..', '.#.#.', '#...#', '#...#'],
+  Y: ['#...#', '#...#', '.#.#.', '..#..', '..#..', '..#..', '..#..'],
+  Z: ['#####', '....#', '...#.', '..#..', '.#...', '#....', '#####'],
+  '-': ['.....', '.....', '.....', '.###.', '.....', '.....', '.....'],
+  '.': ['.....', '.....', '.....', '.....', '.....', '.##..', '.##..'],
+  ' ': ['.....', '.....', '.....', '.....', '.....', '.....', '.....'],
+};
+
+export type FontSize = 'small' | 'large';
+
+const FONTS: Readonly<Record<FontSize, { glyphs: Glyphs; width: number; height: number }>> = {
+  small: { glyphs: SMALL, width: 3, height: 5 },
+  large: { glyphs: LARGE, width: 5, height: 7 },
+};
+
 export const GLYPH_WIDTH = 3;
 export const GLYPH_HEIGHT = 5;
+export const LARGE_GLYPH_WIDTH = 5;
+export const LARGE_GLYPH_HEIGHT = 7;
 
-/** Width in voxels of a line of text: glyphs with one empty column between them. */
-export function textWidth(text: string): number {
-  return text.length === 0 ? 0 : text.length * (GLYPH_WIDTH + 1) - 1;
+/** Height in voxels of a line of text. */
+export const textHeight = (font: FontSize = 'small', scale = 1): number =>
+  FONTS[font].height * scale;
+
+/** Width in voxels of a line of text: glyphs with one empty column (times `scale`) between them. */
+export function textWidth(text: string, font: FontSize = 'small', scale = 1): number {
+  const n = [...text].length;
+  return n === 0 ? 0 : (n * (FONTS[font].width + 1) - 1) * scale;
 }
 
 export interface TextPlacement {
@@ -61,19 +127,28 @@ export interface TextPlacement {
   /** write from high x to low x, so the text reads correctly from the far (-y) side */
   readonly mirrored?: boolean;
   readonly kind?: VoxKind;
+  readonly font?: FontSize;
+  /** every glyph pixel becomes a square of this many voxels */
+  readonly scale?: number;
 }
 
 /** Write text upright on a vertical plane of the model (x across, z up). Unknown characters are skipped. */
 export function writeText(v: Vox, text: string, ink: Rgb, at: TextPlacement): void {
+  const font = FONTS[at.font ?? 'small'];
+  const k = at.scale ?? 1;
   const dir = at.mirrored ? -1 : 1;
   [...text].forEach((ch, i) => {
-    const rows = GLYPHS[ch];
+    const rows = font.glyphs[ch];
     if (!rows) return;
     rows.forEach((row, r) => {
-      for (let c = 0; c < GLYPH_WIDTH; c++) {
+      for (let c = 0; c < font.width; c++) {
         if (row[c] !== '#') continue;
-        const x = at.x + dir * (i * (GLYPH_WIDTH + 1) + c);
-        v.set(x, at.y, at.zTop - r, ink, at.kind ?? VoxKind.Flat);
+        for (let a = 0; a < k; a++)
+          for (let b = 0; b < k; b++) {
+            const u = (i * (font.width + 1) + c) * k + a;
+            const x = at.mirrored ? at.x - u : at.x + dir * u;
+            v.set(x, at.y, at.zTop - r * k - b, ink, at.kind ?? VoxKind.Flat);
+          }
       }
     });
   });

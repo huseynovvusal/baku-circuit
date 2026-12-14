@@ -1,4 +1,4 @@
-import { M_PER_VOX } from '@/core/units';
+import { PX_PER_M } from '@/core/units';
 import type { Vox } from '@/voxel/Vox';
 import type { OutlineStyle } from '@/voxel/VoxelModel';
 import {
@@ -181,8 +181,16 @@ export interface PropInfo {
   readonly origin: { readonly x: number; readonly y: number };
 }
 
+/**
+ * Game pixels per voxel of a model: 1 for full detail (16 voxels per metre, as the cars), 2 for the coarse
+ * scenery grid (8 voxels per metre). Small props seen close to the track are full detail; big ones stay
+ * coarse because a baked sprite costs four times the memory at full detail.
+ */
+export type PropScale = 1 | 2;
+
 export interface PropSpec extends PropInfo {
   readonly build: () => Vox;
+  readonly scale: PropScale;
   /** number of pre-rendered view angles */
   readonly angles: number;
   readonly outline: OutlineStyle;
@@ -210,6 +218,7 @@ function round(
     origin: CENTRE,
     build,
     angles: 16,
+    scale: 2,
     outline: 'hard',
     shadow: true,
     grain: 0.06,
@@ -231,6 +240,7 @@ function aligned(
     origin: CENTRE,
     build,
     angles: 64,
+    scale: 2,
     outline: 'hard',
     shadow: true,
     grain: 0,
@@ -450,10 +460,10 @@ export function isPropId(value: string): value is PropId {
 }
 
 /** Size of a built volume in metres, for checking a spec against its model. */
-export function voxSizeMetres(v: Vox): { length: number; width: number; height: number } {
-  return {
-    length: v.sx * M_PER_VOX,
-    width: v.sy * M_PER_VOX,
-    height: v.filledHeight() * M_PER_VOX,
-  };
+export function voxSizeMetres(
+  v: Vox,
+  scale: PropScale = 2,
+): { length: number; width: number; height: number } {
+  const m = scale / PX_PER_M;
+  return { length: v.sx * m, width: v.sy * m, height: v.filledHeight() * m };
 }

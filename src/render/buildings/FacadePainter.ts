@@ -206,11 +206,12 @@ export class FacadeJob {
   /** Paint walls until at least `texels` columns are done, or all of them; always at least one wall. */
   step(texels: number): void {
     let painted = 0;
-    while (this.next < this.lengths.length && painted < texels) {
+    while (this.next < this.lengths.length) {
       const i = this.next++;
       const len = this.lengths[i] ?? 0;
       this.painter.paint(this.offsets[i] ?? 0, Math.max(1, Math.round(len)) / this.q, i);
       painted += len;
+      if (!(painted < texels)) return;
     }
   }
 }

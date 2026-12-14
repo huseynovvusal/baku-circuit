@@ -62,7 +62,8 @@ describe('building geometry', () => {
     const ring = boxRing(0, 0, 40, 25);
     const cells = cutRing(ring, gridOver(ringBox(ring), 12));
     const covered = new Float64Array(4);
-    for (const c of cells) for (const p of c.pieces) covered[p.edge] += p.t1 - p.t0;
+    for (const c of cells)
+      for (const p of c.pieces) covered[p.edge] = (covered[p.edge] ?? 0) + p.t1 - p.t0;
     for (const v of covered) expect(v).toBeCloseTo(1, 9);
     // a 40 x 25 box on a 12 m grid: 3 x 2 cells
     expect(cells.length).toBe(6);
