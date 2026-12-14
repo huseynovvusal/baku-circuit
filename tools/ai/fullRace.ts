@@ -210,11 +210,21 @@ export function runFullRace(track: Track, setup: FullRaceSetup): FullRaceLog {
     const simEvents = sim.step(inputs);
     const trace = Number(process.env.TRACE_CAR ?? -1);
     const tc = sim.cars[trace];
-    if (tc && sim.tick % 30 === 0 && sim.time >= Number(process.env.TRACE_FROM ?? 0) && sim.time <= Number(process.env.TRACE_TO ?? 1e9))
+    if (
+      tc &&
+      sim.tick % 30 === 0 &&
+      sim.time >= Number(process.env.TRACE_FROM ?? 0) &&
+      sim.time <= Number(process.env.TRACE_TO ?? 1e9)
+    )
       log.push(
         `${t()} car ${String(trace)} d ${tc.lapDistance.toFixed(1)} off ${tc.trackOffset.toFixed(2)} v ${tc.speed.toFixed(1)} prof ${profile.at(tc.lapDistance).toFixed(1)} grip ${tc.tyres.grip.toFixed(3)} in ${JSON.stringify(inputs[trace])}`,
       );
-    if (process.env.TRACE_PIT && sim.tick % 30 === 0 && sim.time >= Number(process.env.TRACE_FROM ?? 0) && sim.time <= Number(process.env.TRACE_TO ?? 1e9))
+    if (
+      process.env.TRACE_PIT &&
+      sim.tick % 30 === 0 &&
+      sim.time >= Number(process.env.TRACE_FROM ?? 0) &&
+      sim.time <= Number(process.env.TRACE_TO ?? 1e9)
+    )
       log.push(
         `${t()} pit ` +
           process.env.TRACE_PIT.split(',')
@@ -238,7 +248,8 @@ export function runFullRace(track: Track, setup: FullRaceSetup): FullRaceLog {
     const events: RaceEvent[] = race.step(sim.cars, sim.tick, simEvents);
     neutral.afterStep(events);
     for (const c of neutral.contacts)
-      if (c.impact >= minImpact) hits.push(`${t()} safety car touched by car ${String(c.carId)} ${c.impact.toFixed(1)} m/s`);
+      if (c.impact >= minImpact)
+        hits.push(`${t()} safety car touched by car ${String(c.carId)} ${c.impact.toFixed(1)} m/s`);
     if (race.liningUp !== liningUp) {
       liningUp = race.liningUp;
       log.push(
@@ -251,7 +262,10 @@ export function runFullRace(track: Track, setup: FullRaceSetup): FullRaceLog {
       log.push(
         `${t()} line ` +
           sim.cars
-            .map((c) => `${String(c.id)}:${c.lapDistance.toFixed(0)}/${c.trackOffset.toFixed(1)}/${c.speed.toFixed(0)}/${(race.formationRemaining(c.id) ?? NaN).toFixed(0)}${pitStops.control.positionOf(c.id) ? 'P' : ''}`)
+            .map(
+              (c) =>
+                `${String(c.id)}:${c.lapDistance.toFixed(0)}/${c.trackOffset.toFixed(1)}/${c.speed.toFixed(0)}/${(race.formationRemaining(c.id) ?? NaN).toFixed(0)}${pitStops.control.positionOf(c.id) ? 'P' : ''}`,
+            )
             .join(' '),
       );
     if (liningUp) sim.cars.forEach((c, i) => (lineErr[i] = race.formationRemaining(c.id) ?? NaN));
@@ -261,12 +275,20 @@ export function runFullRace(track: Track, setup: FullRaceSetup): FullRaceLog {
       log.push(`${t()} safety car ${scPlace}`);
     }
     const leadId = race.provisional()[0]?.carId;
-    if (process.env.TRACE_SC && scNow && (scNow.place === 'track' || process.env.TRACE_SC === '2') && sim.tick % 600 === 0) {
+    if (
+      process.env.TRACE_SC &&
+      scNow &&
+      (scNow.place === 'track' || process.env.TRACE_SC === '2') &&
+      sim.tick % 600 === 0
+    ) {
       const f = race.flags;
       log.push(
         `${t()} sc d ${scNow.d.toFixed(0)} v ${scNow.speed.toFixed(1)} lead ${String(leadId)} | ` +
           sim.cars
-            .map((c) => `${String(c.id)}:${c.lapDistance.toFixed(0)}${f?.queued(c.id) ? 'q' : ''}${f?.unlapping(c.id) ? 'u' : ''}`)
+            .map(
+              (c) =>
+                `${String(c.id)}:${c.lapDistance.toFixed(0)}${f?.queued(c.id) ? 'q' : ''}${f?.unlapping(c.id) ? 'u' : ''}`,
+            )
             .join(' '),
       );
     }
@@ -287,7 +309,9 @@ export function runFullRace(track: Track, setup: FullRaceSetup): FullRaceLog {
     }
     for (const e of events) {
       if (e.type === 'trackState') {
-        log.push(`${t()} ${e.state}${e.resumption ? ' (resumption)' : ''} leader lap ${String(race.leaderLap)}`);
+        log.push(
+          `${t()} ${e.state}${e.resumption ? ' (resumption)' : ''} leader lap ${String(race.leaderLap)}`,
+        );
         if (e.state !== 'green' && (orders.at(-1)?.restart.length ?? 1) > 0)
           orders.push({ neutral: order(), restart: [] });
         const last = orders.at(-1);

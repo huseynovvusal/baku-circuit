@@ -47,7 +47,8 @@ it('full race probe', { timeout: 900_000 }, () => {
       `Penalties: ${String(out.penalties.length)}`,
       ...out.penalties.map((l) => `  ${l}`),
       ...out.order.map(
-        (o, i) => `Neutral ${String(i + 1)}: order ${o.neutral.join(' ')} -> restart ${o.restart.join(' ')}`,
+        (o, i) =>
+          `Neutral ${String(i + 1)}: order ${o.neutral.join(' ')} -> restart ${o.restart.join(' ')}`,
       ),
       `Result: ${out.result}`,
       '',

@@ -809,10 +809,14 @@ export class Neutralisation {
     else if (s === 'vscEnding' && age >= VSC_ENDING) this.enter('green', tick, events);
     else if (s === 'sc') this.runSafetyCar(runners, tick, ctx, serious, events);
     else if (s === 'scIn') {
-      // the safety car is in the lane: the cars race again from the line on (after a red flag: the grid)
-      if (!this.scLeads()) {
-        if (this.resumption) this.gridCalled = true;
-        else if (!this.releaseSet) {
+      // after a red flag the field lines up on the grid once the safety car turns into the pit lane (in the
+      // order it has behind it)
+      const sc = this.safetyCar;
+      if (this.resumption) {
+        if (!sc || sc.place === 'in' || sc.place === 'garage') this.gridCalled = true;
+      } else if (!this.scLeads()) {
+        // the safety car is in the lane: the cars race again from the line on
+        if (!this.releaseSet) {
           this.releaseSet = true;
           this.setRelease(runners);
         }
@@ -990,8 +994,7 @@ export class Neutralisation {
       // and slow while cars further back (out of the pits, say) are still on their way to the queue
       else if (
         runners.some(
-          (r) =>
-            r.running && !this.inPit(r.car.id) && !(this.watch.get(r.car.id)?.queued ?? false),
+          (r) => r.running && !this.inPit(r.car.id) && !(this.watch.get(r.car.id)?.queued ?? false),
         )
       )
         share = SC_WAIT;

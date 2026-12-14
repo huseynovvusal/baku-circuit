@@ -68,12 +68,18 @@ it('formation probe', () => {
     if (process.env.GAPS && sim.tick % 1200 === 0) {
       const rem = sim.cars.map((c) => race.formationRemaining(c.id) ?? 0);
       process.stdout.write(
-        `t=${sim.time.toFixed(0)} gaps ${rem.slice(1).map((r, i) => (r - (rem[i] ?? 0)).toFixed(0)).join(' ')} v ${sim.cars.map((c) => c.speed.toFixed(0)).join(' ')}\n`,
+        `t=${sim.time.toFixed(0)} gaps ${rem
+          .slice(1)
+          .map((r, i) => (r - (rem[i] ?? 0)).toFixed(0))
+          .join(' ')} v ${sim.cars.map((c) => c.speed.toFixed(0)).join(' ')}\n`,
       );
     }
     if (process.env.RATIO && sim.tick % 120 === 0) {
       const c = sim.cars[0];
-      if (c) process.stdout.write(`r ${sim.time.toFixed(0)} ${c.lapDistance.toFixed(0)} ${c.speed.toFixed(1)} ${profile.at(c.lapDistance).toFixed(1)} ${JSON.stringify(inputs[0])}\n`);
+      if (c)
+        process.stdout.write(
+          `r ${sim.time.toFixed(0)} ${c.lapDistance.toFixed(0)} ${c.speed.toFixed(1)} ${profile.at(c.lapDistance).toFixed(1)} ${JSON.stringify(inputs[0])}\n`,
+        );
     }
     if (process.env.DEBUG && sim.tick % 600 === 0) {
       const c = sim.cars[Number(process.env.DEBUG)];

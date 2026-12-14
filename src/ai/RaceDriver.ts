@@ -17,13 +17,7 @@ import {
   PEDAL_LEAD,
   type BrakeModel,
 } from './speedPlan';
-import {
-  lineTable,
-  NARROW_WIDTH,
-  WIDTH_NARROW,
-  WIDTH_WIDE,
-  type LineTable,
-} from './lineTable';
+import { lineTable, NARROW_WIDTH, WIDTH_NARROW, WIDTH_WIDE, type LineTable } from './lineTable';
 import { carToFollow, neighbours, overlapping, type Neighbour } from './traffic';
 
 /**

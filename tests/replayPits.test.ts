@@ -36,7 +36,8 @@ class PlanningWall implements PitStrategy {
 
 describe('tyre codes in the input', () => {
   it('round-trip every compound; no wish and unknown codes are null', () => {
-    for (const c of ['soft', 'medium', 'hard'] as const) expect(compoundOfCode(tyreCode(c))).toBe(c);
+    for (const c of ['soft', 'medium', 'hard'] as const)
+      expect(compoundOfCode(tyreCode(c))).toBe(c);
     expect(compoundOfCode(undefined)).toBeNull();
     expect(compoundOfCode(0)).toBeNull();
     expect(compoundOfCode(4)).toBeNull();
@@ -50,7 +51,10 @@ describe('replay with pit stops', () => {
     const TICKS = Math.round(175 / SIM_DT);
     const lane = new PitLane(bakuTrack);
     const run = (tap: InputTap): { hash: string; sets: Compound[]; stops: number } => {
-      const sim = new Simulation(bakuTrack, new WallCollider(new TrackWalls(bakuTrack, lane).segments));
+      const sim = new Simulation(
+        bakuTrack,
+        new WallCollider(new TrackWalls(bakuTrack, lane).segments),
+      );
       const profile = new SpeedProfile(bakuTrack, FORMULA_SPEC);
       for (const slot of startGrid(CARS))
         sim.addCar(FORMULA_SPEC, slotCentre(slot, FORMULA_SPEC.length), slot.offset);

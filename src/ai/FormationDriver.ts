@@ -159,15 +159,15 @@ export class FormationDriver implements Driver {
   }
 
   /** Pedals to hold a target speed; never the brake near a standstill, where it would select reverse. */
-  private pedals(
-    v: number,
-    target: number,
-    launch: boolean,
-  ): { throttle: number; brake: number } {
+  private pedals(v: number, target: number, launch: boolean): { throttle: number; brake: number } {
     const err = target - v;
     if (err > 0)
       return {
-        throttle: clamp(err * THROTTLE_GAIN, 0.05, launch && v < LAUNCH_SPEED ? LAUNCH_THROTTLE : 1),
+        throttle: clamp(
+          err * THROTTLE_GAIN,
+          0.05,
+          launch && v < LAUNCH_SPEED ? LAUNCH_THROTTLE : 1,
+        ),
         brake: 0,
       };
     if (v < COAST_SPEED) return { throttle: 0, brake: 0 };

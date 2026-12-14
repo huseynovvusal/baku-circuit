@@ -379,6 +379,8 @@ export class Game {
         strategy: options.boxLaps ? null : this.strategy,
         dt: SIM_DT,
         aids: () => this.sim.aids,
+        human: options.demo ? null : this.player.id,
+        profile,
       });
       this.neutral = neutral;
       for (const d of racers) d.rules = neutral.rules;

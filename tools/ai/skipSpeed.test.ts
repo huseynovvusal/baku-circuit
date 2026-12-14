@@ -33,7 +33,14 @@ it('skip speed probe', async () => {
   );
   for (let i = 0; i < n; i++) sim.addCar(FORMULA_SPEC, i * 30, 0);
   const drivers = sim.cars.map(
-    (_, i) => new RaceDriver(bakuTrack, profile, sim.cars, { pace: 0.92 + (i % 10) * 0.009, line: 0 }, SIM_DT),
+    (_, i) =>
+      new RaceDriver(
+        bakuTrack,
+        profile,
+        sim.cars,
+        { pace: 0.92 + (i % 10) * 0.009, line: 0 },
+        SIM_DT,
+      ),
   );
   const rules = new SessionRules({
     kind: 'qualifying',
@@ -77,7 +84,10 @@ it('skip speed probe', async () => {
     `\n== skip speed, ${String(n)} cars, ${String(steps)} steps (${(steps * SIM_DT).toFixed(0)} s sim) ==\n` +
       `wall ${all.toFixed(0)} ms: ${((steps / all) * 1000).toFixed(0)} steps/s; drivers ${t.drive.toFixed(0)}, sim ${t.sim.toFixed(0)}, rules ${t.rules.toFixed(0)} ms\n` +
       `segment ends at tick ${String(segTicks)} (${(segTicks * SIM_DT).toFixed(0)} s)\n` +
-      `state ${sim.cars.map((c) => `${String(c.x)},${String(c.y)},${String(c.vx)}`).join(';').length.toString()} ${fingerprint(sim.cars.map((c) => `${String(c.x)},${String(c.y)},${String(c.vx)}`).join(';'))}\n`,
+      `state ${sim.cars
+        .map((c) => `${String(c.x)},${String(c.y)},${String(c.vx)}`)
+        .join(';')
+        .length.toString()} ${fingerprint(sim.cars.map((c) => `${String(c.x)},${String(c.y)},${String(c.vx)}`).join(';'))}\n`,
   );
 }, 600_000);
 

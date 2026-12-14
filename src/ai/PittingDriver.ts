@@ -15,6 +15,10 @@ export const DECIDE_BEFORE = 700;
  * over to the left of the road before braking for the lane.
  */
 const TAKE_OVER = -220;
+/** Past the lane's start a car this close to its centre line is in the entry, metres. */
+const ENTRY_REACH = 6;
+/** Moved further than this between two calls: the driver was not asked meanwhile, metres. */
+const STALE_MOVE = 30;
 /** After its stop the car is driven out by the pit driver until this far past its box, then to the lane end. */
 const DRIVE_OUT = 20;
 /**
@@ -42,6 +46,8 @@ export interface LapSource {
  */
 export class PittingDriver implements Driver {
   private request = false;
+  /** the car's tyre sets when it asked to box: a new set fitted meanwhile (the red flag) answers it */
+  private requestSets = 0;
   /** lap distance of the decision point, and the last lap distance seen (to spot passing it) */
   private readonly decideAt: number;
   private last: number | null = null;
@@ -94,11 +100,12 @@ export class PittingDriver implements Driver {
       this.wasInLane = false;
       this.holdUntil = this.track.wrap(car.lapDistance + EXIT_HOLD);
     }
+    if (this.request && car.tyres.sets !== this.requestSets) this.request = false;
     const throughLane = this.request || pits.pendingPenalties(id).length > 0;
     if (throughLane) {
       const at = this.lane.locate(car.x, car.y, this.hint);
       this.hint = at.index;
-      if (at.s >= TAKE_OVER && at.s < this.lane.length && Math.abs(at.lateral) < 12) {
+      if (at.s >= TAKE_OVER && reachable(this.lane, at.s, at.lateral)) {
         const input = { ...this.pitDriver.control(car, this.run(car)), pit: this.request };
         if (at.s >= 0) return input;
         // before the lane starts: the pit driver's pedals, steered over to the left of the road at a steady rate
@@ -146,6 +153,12 @@ export class PittingDriver implements Driver {
     const last = this.last;
     this.last = d;
     if (last === null || !this.strategy || this.request) return;
+    // not asked for a while (another driver had the car: the line-up for a restart): no decision now
+    if (
+      Math.abs(this.track.wrap(d - last + this.track.length / 2) - this.track.length / 2) >
+      STALE_MOVE
+    )
+      return;
     if (!passedPoint(last, d, this.decideAt, this.track.length)) return;
     const done = this.laps.lapsDone(car.id);
     this.request = this.strategy.wantsPit(car.id, done, {
@@ -153,7 +166,18 @@ export class PittingDriver implements Driver {
       raceLaps: this.laps.raceLaps,
       stops: this.pits.stopsOf(car.id),
     });
+    this.requestSets = car.tyres.sets;
   }
+}
+
+/**
+ * Can a car at lane metre `s`, `lateral` metres right of the lane centre, still drive into the lane? Before
+ * the lane starts, from up to 12 m to the side; past its start only from its entry, before the speed limit
+ * (a car beside the lane on the track, on the grid or at the exit say, has the wall between: it goes round).
+ */
+export function reachable(lane: PitLane, s: number, lateral: number): boolean {
+  if (s >= lane.limitFrom) return false;
+  return Math.abs(lateral) < (s < 0 ? 12 : ENTRY_REACH);
 }
 
 /** Did a car that moved from lap metre `last` to `now` (forwards, less than half a lap) pass `at`? */

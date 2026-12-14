@@ -5,6 +5,7 @@ import type { CarInput } from '@/sim/types';
 import type { PitLane } from '@/world/PitLane';
 import type { Track } from '@/world/track';
 import type { PitDriver, PitRun } from './PitDriver';
+import { reachable } from './PittingDriver';
 import { steerAlong } from './steering';
 
 /** Under a red flag the pit driver takes over this far before the lane starts, metres along it. */
@@ -52,7 +53,7 @@ export class NeutralDriver implements Driver {
     const inLane = this.pits.positionOf(car.id) !== null;
     const at = this.lane.locate(car.x, car.y, this.hint);
     this.hint = at.index;
-    const near = at.s >= TAKE_OVER && at.s < this.lane.length && Math.abs(at.lateral) < 12;
+    const near = at.s >= TAKE_OVER && (inLane || reachable(this.lane, at.s, at.lateral));
     if (!inLane && !near) {
       this.entryLine = null;
       // on the way round at the red-flag delta; no box request: the tyres are changed in the queue

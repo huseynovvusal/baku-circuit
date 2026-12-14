@@ -167,10 +167,14 @@ export class RaceNeutral {
     );
   }
 
-  /** The safety car is solid: a car that runs into it is pushed out and bounces off (the car takes it all). */
+  /**
+   * The safety car is solid where the drivers see it (on the lap and the lane's ends): a car that runs into
+   * it is pushed out and bounces off (the car takes it all). In the pit lane the pit drivers do not look
+   * for it, so there it is not solid.
+   */
   private collide(): void {
     this.contacts.length = 0;
-    if (!this.o.race.flags?.safetyCar?.visible) return;
+    if (!this.o.aware.includes(this.safetyCar)) return;
     for (const car of this.o.cars) {
       const impact = pushOutOf(car, this.safetyCar);
       if (impact > 0) this.contacts.push({ carId: car.id, impact });
