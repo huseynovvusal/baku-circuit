@@ -1,5 +1,7 @@
+import { CarEffects } from '@/fx/CarEffects';
 import { Game, type GameOptions } from '@/game/Game';
 import { Scenery } from '@/game/Scenery';
+import { LIVERIES } from '@/models/formulaCar';
 import { bakuTrack, bakuWorld } from '@/world/baku';
 
 /** Where the Maiden Tower stands, metres. The default drive starts a little before it. */
@@ -30,6 +32,16 @@ export function runGame(
     viewHeight: num('h'),
   });
   for (const layer of new Scenery(bakuTrack, game.walls, bakuWorld).layers) game.addLayer(layer);
+  const effects = new CarEffects({
+    seed: 1,
+    stamp: (x, y, size, colour) => {
+      game.ground.stamp(x, y, size, colour);
+    },
+    track: bakuTrack,
+  });
+  const livery = LIVERIES[0];
+  if (livery) effects.setLivery(0, livery.body, livery.accent);
+  game.setEffects(effects);
   game.start(onFrame);
   return game;
 }

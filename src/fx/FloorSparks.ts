@@ -51,11 +51,11 @@ export class FloorSparks {
     const ca = Math.cos(car.heading);
     const sa = Math.sin(car.heading);
     for (let k = 0; k < n; k++) {
-      // the plank runs under the middle of the car; sparks leave it slower than the car and fan out behind
-      const along = this.emit.range(-1.9, -0.2);
-      const side = this.emit.range(-0.3, 0.3);
+      // what is ground off the plank comes out from under the tail, a little slower than the car
+      const along = this.emit.range(-3.1, -2.4);
+      const side = this.emit.range(-0.6, 0.6);
       const f = this.emit.range(0, 1);
-      const keep = this.emit.range(0.45, 0.88);
+      const keep = this.emit.range(0.7, 0.97);
       const fan = this.emit.range(-3.5, 3.5);
       this.emit.spark(
         car.x + ca * along - sa * side - st.moveX * f,

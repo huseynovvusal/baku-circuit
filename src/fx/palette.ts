@@ -10,8 +10,10 @@ export const CRASH_SMOKE: readonly Rgb[] = [0xc9c6bd, 0x9d9a94, 0x6e6c6c];
 export const SPARK_HEAT: readonly Rgb[] = [0xfff8d6, 0xffdc4a, 0xff9a1f, 0xd9481c];
 /** Bare carbon fibre, for the chips that are not painted. */
 export const CARBON: readonly Rgb[] = [0x26262e, 0x34343e, 0x17171c];
-/** Rubber crumbs and grit swept off the racing line. */
-export const MARBLES: readonly Rgb[] = [0x1d1d22, 0x2a2a30, 0x6a655c];
+/** Bits of rubber thrown off a tyre. Lighter than real rubber, or they would not show on the asphalt. */
+export const CRUMBS: readonly Rgb[] = [0x6e6e78, 0x8a8a94, 0x55555e];
+/** The pale dust and grit that collects off the racing line, along the barriers. */
+export const GRIT: readonly Rgb[] = [0xa39c8c, 0x8c8679, 0xc2b9a4];
 
 /** Tyre marks, light to heavy. Stamps overlap, so each alpha is low. */
 export const RUBBER_MARK: readonly string[] = [

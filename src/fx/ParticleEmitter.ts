@@ -2,7 +2,7 @@ import type { Rgb } from '@/core/color';
 import { TAU } from '@/core/math';
 import type { Rng } from '@/core/rng';
 import { M_PER_PX } from '@/core/units';
-import { CRASH_SMOKE, MARBLES, SMOKE } from './palette';
+import { CRASH_SMOKE, SMOKE } from './palette';
 import { ParticleKind } from './ParticleKind';
 import type { ParticleSystem } from './ParticleSystem';
 
@@ -114,8 +114,8 @@ export class ParticleEmitter {
     );
   }
 
-  /** Rubber crumbs or grit thrown up by a tyre. */
-  dust(x: number, y: number, vx: number, vy: number): void {
+  /** A speck thrown up by a tyre: rubber crumbs or grit, in one of the given colours. Low and short-lived. */
+  dust(x: number, y: number, vx: number, vy: number, colours: readonly Rgb[]): void {
     this.particles.spawn(
       ParticleKind.Dust,
       x,
@@ -123,11 +123,11 @@ export class ParticleEmitter {
       0.05,
       vx + this.range(-1.5, 1.5),
       vy + this.range(-1.5, 1.5),
-      this.range(0.8, 2.6),
-      this.range(0.25, 0.5),
+      this.range(1, 3.2),
+      this.range(0.3, 0.6),
       M_PER_PX,
       0,
-      this.pick(MARBLES, 0x2a2a30),
+      this.pick(colours, 0x8c8679),
       0,
     );
   }

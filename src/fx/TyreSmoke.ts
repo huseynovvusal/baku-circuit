@@ -1,6 +1,7 @@
 import { clamp } from '@/core/math';
 import type { Car } from '@/sim/Car';
 import type { CarFxState } from './CarFxState';
+import { CRUMBS, GRIT } from './palette';
 import type { ParticleEmitter } from './ParticleEmitter';
 import { carry, owed } from './rate';
 import { Wheel, type WheelLayout } from './WheelLayout';
@@ -119,8 +120,9 @@ export class TyreSmoke {
       this.emit.dust(
         this.layout.worldX(wheel, car.x, car.heading) - st.moveX * f,
         this.layout.worldY(wheel, car.y, car.heading) - st.moveY * f,
-        car.vx * 0.3 - ca * back,
-        car.vy * 0.3 - sa * back,
+        car.vx * 0.5 - ca * back,
+        car.vy * 0.5 - sa * back,
+        CRUMBS,
       );
     }
   }
@@ -135,19 +137,20 @@ export class TyreSmoke {
       st.edgeDustDue = 0;
       return;
     }
-    const rate = 22 * clamp(speed / 60, 0.3, 1);
+    const rate = 45 * clamp(speed / 60, 0.3, 1);
     const n = owed(st.edgeDustDue, rate, dt);
     st.edgeDustDue = carry(st.edgeDustDue, rate, dt);
     const right = car.trackOffset > 0;
     for (let k = 0; k < n; k++) {
       const wheel = TyreSmoke.wheel(this.emit.chance(0.4), right);
       const f = this.emit.range(0, 1);
-      const drift = this.emit.range(0.15, 0.4);
+      const drift = this.emit.range(0.5, 0.92);
       this.emit.dust(
         this.layout.worldX(wheel, car.x, car.heading) - st.moveX * f,
         this.layout.worldY(wheel, car.y, car.heading) - st.moveY * f,
         car.vx * drift,
         car.vy * drift,
+        GRIT,
       );
     }
   }
