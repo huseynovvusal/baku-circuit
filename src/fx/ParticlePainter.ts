@@ -10,16 +10,14 @@ import type { ParticleSystem } from './ParticleSystem';
 export type ParticleLayer = 'ground' | 'air' | 'all';
 
 const MAX_PUFF_RADIUS = 22;
-/** How much of a puff is left at each stage of its fade: opacity, and the share of pixels kept. */
-const PUFF_STAGES: readonly (readonly [fromLife: number, alpha: number, keep: number])[] = [
-  [0.62, 0.58, 4],
-  [0.42, 0.46, 4],
-  [0.27, 0.46, 3],
-  [0.13, 0.34, 2],
-  [0, 0.34, 1],
-];
-/** Ordered dither, 4 x 4: a pixel is kept when its threshold is below 4 * keep. */
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5] as const;
+/** Opacity of a puff at its thickest, just after it is born. */
+const PUFF_ALPHA = 0.7;
+/** Share of its life over which a new puff fades in, so it does not pop up. */
+const PUFF_FADE_IN = 0.08;
+/** Puff opacity is drawn in steps this fine: smooth to the eye, and few enough to keep the canvas state calm. */
+const PUFF_ALPHA_STEPS = 24;
+/** Density rings of a puff, centre to rim: the edge fades out over these instead of ending in an outline. */
+const PUFF_RINGS = [1, 0.88, 0.7, 0.48, 0.24] as const;
 const SPARK_CSS = SPARK_HEAT.map((c) => css(c));
 const SHADOW_CSS = 'rgb(0,0,0)';
 /** a chip blinks out over its last seconds */
@@ -27,8 +25,8 @@ const CHIP_FADE = 1.2;
 const CULL = 28;
 
 /**
- * Draws the pool with whole pixels only: squares for sparks and chips, dithered discs for smoke.
- * Fading is done in a few opacity steps and by thinning the pixels out, never by blurring.
+ * Draws the pool with whole pixels only: squares for sparks and chips, soft-edged pixel discs for smoke.
+ * Smoke fades in fine opacity steps and its discs thin out towards the rim, never by blurring.
  */
 export class ParticlePainter {
   private readonly puffs = new Map<number, HTMLCanvasElement>();
@@ -116,16 +114,10 @@ export class ParticlePainter {
       const sy = Math.floor(cam.screenY(wx, wy) - (p.z[i] ?? 0) * PX_PER_M);
       if (sx < -r || sx > W + r || sy < -r || sy > H + r) continue;
       const t = (p.life[i] ?? 0) / (p.maxLife[i] ?? 1);
-      let alpha = 0.34;
-      let keep = 1;
-      for (const [from, a, k] of PUFF_STAGES)
-        if (t >= from) {
-          alpha = a;
-          keep = k;
-          break;
-        }
+      const alpha = puffAlpha(t);
+      if (alpha <= 0) continue;
       ctx.globalAlpha = alpha;
-      ctx.drawImage(this.puff(p.colour[i] ?? 0, r, keep, (p.variant[i] ?? 0) & 3), sx - r, sy - r);
+      ctx.drawImage(this.puff(p.colour[i] ?? 0, r, (p.variant[i] ?? 0) & 3), sx - r, sy - r);
     }
   }
 
@@ -211,9 +203,12 @@ export class ParticlePainter {
     return s;
   }
 
-  /** A pixel disc of one colour, thinned to keep/4 of its pixels. Built once per look and kept. */
-  private puff(colour: Rgb, r: number, keep: number, phase: number): HTMLCanvasElement {
-    const key = ((colour * 16 + r) * 8 + keep) * 4 + phase;
+  /**
+   * A soft pixel disc of one colour: dense in the middle, fading out through a few rings to nothing at the
+   * rim, with a slightly lumpy edge picked by `phase`. Built once per look and kept.
+   */
+  private puff(colour: Rgb, r: number, phase: number): HTMLCanvasElement {
+    const key = (colour * 32 + r) * 4 + phase;
     let sprite = this.puffs.get(key);
     if (sprite) return sprite;
     const d = 2 * r + 1;
@@ -221,21 +216,33 @@ export class ParticlePainter {
     const g = surface.ctx;
     const lit = css(colour);
     const shaded = css(shade(colour, 0.84));
-    const edge = (r - 1) * (r - 1);
+    const rings = PUFF_RINGS.length;
     for (let y = 0; y < d; y++)
       for (let x = 0; x < d; x++) {
-        const d2 = (x - r) * (x - r) + (y - r) * (y - r);
-        if (d2 > r * r + r * 0.8) continue;
-        // the rim is always one step thinner than the body, so a puff never has a hard outline
-        const k = d2 > edge && r > 2 ? keep - 1 : keep;
-        const threshold = BAYER[((y + phase) & 3) * 4 + ((x + (phase >> 1)) & 3)] ?? 0;
-        if (threshold >= k * 4) continue;
+        const dx = x - r;
+        const dy = y - r;
+        // a little wobble on the distance so the rings are not perfect circles
+        const lump = 0.08 * Math.sin(Math.atan2(dy, dx) * 3 + phase * 1.7);
+        const q = Math.sqrt(dx * dx + dy * dy) / (r + 0.5) + lump;
+        if (q >= 1) continue;
+        const ring = Math.min(rings - 1, Math.floor(q * q * rings));
+        g.globalAlpha = PUFF_RINGS[ring] ?? 0;
         // lit from the upper left like everything else: the lower right of a puff is in its own shade
-        g.fillStyle = (x - r) * 0.5 + (y - r) > r * 0.4 ? shaded : lit;
+        g.fillStyle = dx * 0.5 + dy > r * 0.4 ? shaded : lit;
         g.fillRect(x, y, 1, 1);
       }
     sprite = surface.canvas;
     this.puffs.set(key, sprite);
     return sprite;
   }
+}
+
+/**
+ * Opacity of a puff with `t` of its life left (1 new .. 0 gone): a quick fade in, then a smooth fade out to
+ * nothing, in fine steps. Pure.
+ */
+export function puffAlpha(t: number): number {
+  const age = 1 - t;
+  const a = PUFF_ALPHA * Math.min(1, age / PUFF_FADE_IN) * Math.pow(Math.max(0, t), 0.75);
+  return Math.round(a * PUFF_ALPHA_STEPS) / PUFF_ALPHA_STEPS;
 }

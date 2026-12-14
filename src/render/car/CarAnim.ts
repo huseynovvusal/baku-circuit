@@ -83,7 +83,7 @@ export class CarAnim {
     this.frontHeat = clamp(this.frontHeat * keep + heat, 0, 1);
     this.rearHeat = clamp(this.rearHeat * keep + heat * REAR_SHARE, 0, 1);
     // the light follows the pedal at once and fades out over a tenth of a second
-    this.brakeLight = pedal > this.brakeLight ? pedal : Math.max(0, this.brakeLight - dt * 10);
+    this.brakeLight = pedal >= this.brakeLight ? pedal : Math.max(0, this.brakeLight - dt * 10);
 
     const hot = car.throttle > 0.9 && v > HAZE_SPEED ? 1 : 0;
     this.haze = clamp(this.haze + (hot - this.haze) * Math.min(1, 6 * dt), 0, 1);

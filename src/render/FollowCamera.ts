@@ -48,9 +48,11 @@ export class FollowCamera {
   shake = 0;
   /** 0..1, set every frame from how much of the car is on a kerb; does not decay */
   rumble = 0;
-  /** magnification of the canvas, 1 = widest view; picked by the director, always a crisp level at rest */
-  zoom = 1;
   readonly director = new Director();
+  /** the followed point (the car), world metres; the look point is this plus the lead */
+  private baseX = 0;
+  private baseY = 0;
+  /** lead from the car to the look point, metres at the widest view */
   private lookX = 0;
   private lookY = 0;
   // world metres -> pixels: sx = a*x + c*y + e, sy = b*x + d*y + f
@@ -104,7 +106,7 @@ export class FollowCamera {
             travel + sign(off) * (MAX_OFF + (Math.abs(off) - MAX_OFF) * Math.max(0, 1 - dt * 5));
       }
     }
-    this.zoom = this.director.update(track, car, dt, snap);
+    this.director.update(track, car, dt, snap);
     const k = snap ? 1 : Math.min(1, dt * LOOK_RATE);
     const lead = v * LEAD_SECONDS > LEAD_MAX ? LEAD_MAX / v : LEAD_SECONDS;
     let tx = car.vx * lead;
@@ -122,10 +124,19 @@ export class FollowCamera {
     }
     this.lookX += (tx - this.lookX) * k;
     this.lookY += (ty - this.lookY) * k;
-    // lead measured at the widest view: scaled down as the view closes in, so the car does not move on screen
-    this.x = car.x + this.lookX / this.zoom;
-    this.y = car.y + this.lookY / this.zoom;
+    this.baseX = car.x;
+    this.baseY = car.y;
+    this.place();
     this.shake = Math.max(0, this.shake - dt * 3.2);
+  }
+
+  /**
+   * The look point: the lead is measured at the widest view and scaled down as the view closes in, so the car
+   * stays where it is on screen while the zoom changes.
+   */
+  private place(): void {
+    this.x = this.baseX + this.lookX / this.zoom;
+    this.y = this.baseY + this.lookY / this.zoom;
   }
 
   /** Kerb rumble from how much of the car rides a kerb (0..1) and its speed, m/s. */
@@ -140,12 +151,16 @@ export class FollowCamera {
 
   /** Free placement, for photo views. */
   lookAt(x: number, y: number, angle: number): void {
-    this.x = x;
-    this.y = y;
+    this.x = this.baseX = x;
+    this.y = this.baseY = y;
     this.angle = angle;
     this.lookX = this.lookY = 0;
     this.director.reset();
-    this.zoom = 1;
+  }
+
+  /** Magnification of the canvas, 1 = widest view; picked by the director, a crisp level at rest. */
+  get zoom(): number {
+    return this.director.zoom;
   }
 
   /**
@@ -153,6 +168,7 @@ export class FollowCamera {
    * Everything is drawn on whole pixels; the leftover fraction is kept in subX/subY so the canvas can slide.
    */
   update(anchorX: number, anchorY: number, jitterX = 0, jitterY = 0): void {
+    this.place();
     this.phi = -Math.PI / 2 - this.angle;
     const cs = Math.cos(this.phi);
     const sn = Math.sin(this.phi);

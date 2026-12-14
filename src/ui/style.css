@@ -501,28 +501,31 @@ html:not([data-scene='map']) #hud {
 }
 #race-hud .banner {
   display: none;
+  grid-template-columns: 0.24em 1fr auto;
   align-items: center;
-  gap: 0.5em;
-  padding: 0.4em 0.6em;
+  column-gap: 0.45em;
+  row-gap: 0.15em;
+  padding: 0.35em 0.6em 0.4em;
   background: linear-gradient(90deg, #5b1d99, #8b3fe0);
   border-radius: 0.3em;
   box-shadow: 0 0.2em 0.6em rgba(0, 0, 0, 0.35);
 }
 #race-hud .banner.on {
-  display: flex;
+  display: grid;
 }
 #race-hud .bn-title {
+  grid-column: 1 / -1;
   font-size: 0.68em;
-  letter-spacing: 0.12em;
-  line-height: 1.1;
-  width: 5.5em;
+  letter-spacing: 0.14em;
+  color: #e6d4ff;
 }
 #race-hud .banner .bar {
   align-self: stretch;
-  width: 0.24em;
 }
-#race-hud .bn-time {
-  margin-left: auto;
+#race-hud .bn-code {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #race-hud .note {
@@ -568,7 +571,17 @@ html:not([data-scene='map']) #hud {
 }
 @media (max-width: 420px) {
   #race-hud .telemetry {
-    width: 12.5em;
+    width: auto;
+  }
+  #race-hud .pedals,
+  #race-hud .sess-lap {
+    display: none;
+  }
+  #race-hud .kmh {
+    font-size: 2em;
+  }
+  #race-hud .gearbox {
+    font-size: 1.5em;
   }
   #race-hud .left-col {
     width: 11em;
