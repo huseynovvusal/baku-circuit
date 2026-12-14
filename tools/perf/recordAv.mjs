@@ -40,7 +40,11 @@ const MARK_AT = 1;
 
 async function serve() {
   if (dev) {
-    const server = await createServer({ root, logLevel: 'error', server: { port, strictPort: true } });
+    const server = await createServer({
+      root,
+      logLevel: 'error',
+      server: { port, strictPort: true },
+    });
     await server.listen();
     return { url: server.resolvedUrls?.local[0], close: () => server.close() };
   }
@@ -93,12 +97,17 @@ async function record(base) {
       if (check && k === Math.round(MARK_AT * fps)) await page.evaluate(() => window.__av.marker());
       await step(1000 / fps);
       const shot = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 94 });
-      await writeFile(join(frames, `${String(k).padStart(5, '0')}.jpg`), Buffer.from(shot.data, 'base64'));
+      await writeFile(
+        join(frames, `${String(k).padStart(5, '0')}.jpg`),
+        Buffer.from(shot.data, 'base64'),
+      );
       if (k % (fps * 2) === 0) process.stdout.write(`frame ${String(k)}/${String(count)}\r`);
     }
     const wav = await page.evaluate(() => window.__av.recording());
     await writeFile(`${out}.wav`, Buffer.from(wav, 'base64'));
-    console.log(`${String(count)} frames in ${((Date.now() - started) / 1000).toFixed(0)} s of recording`);
+    console.log(
+      `${String(count)} frames in ${((Date.now() - started) / 1000).toFixed(0)} s of recording`,
+    );
   } finally {
     await browser.close();
   }
@@ -141,9 +150,12 @@ function mux(frames, quality) {
 function measureSync() {
   const w = 32;
   const h = 18;
-  const gray = run(['-i', `${out}.mp4`, '-vf', `scale=${w}:${h},format=gray`, '-f', 'rawvideo', '-'], {
-    maxBuffer: 1 << 28,
-  });
+  const gray = run(
+    ['-i', `${out}.mp4`, '-vf', `scale=${w}:${h},format=gray`, '-f', 'rawvideo', '-'],
+    {
+      maxBuffer: 1 << 28,
+    },
+  );
   let flash = -1;
   for (let k = 0; k * w * h < gray.length; k++) {
     let sum = 0;
