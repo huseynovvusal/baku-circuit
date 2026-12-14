@@ -247,6 +247,13 @@ export function runFullRace(track: Track, setup: FullRaceSetup): FullRaceLog {
           : `${t()} restart grid stands, box errors ${lineErr.map((e) => e.toFixed(2)).join(' ')}`,
       );
     }
+    if (liningUp && process.env.TRACE_LINE && sim.tick % 60 === 0)
+      log.push(
+        `${t()} line ` +
+          sim.cars
+            .map((c) => `${String(c.id)}:${c.lapDistance.toFixed(0)}/${c.trackOffset.toFixed(1)}/${c.speed.toFixed(0)}/${(race.formationRemaining(c.id) ?? NaN).toFixed(0)}${pitStops.control.positionOf(c.id) ? 'P' : ''}`)
+            .join(' '),
+      );
     if (liningUp) sim.cars.forEach((c, i) => (lineErr[i] = race.formationRemaining(c.id) ?? NaN));
     const scNow = race.flags?.safetyCar ?? null;
     if (scNow && scNow.place !== scPlace) {
