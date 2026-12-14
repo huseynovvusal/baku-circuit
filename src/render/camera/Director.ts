@@ -61,6 +61,8 @@ const CORNER_OUT = 0.018;
 /** Speed bands, m/s: below the first the car is slow whatever the road; above the second it is fast. */
 const SLOW_BELOW = 26;
 const FAST_ABOVE = 34;
+/** Extra seconds looked ahead before the view pulls back (see readAhead). */
+const PULL_BACK_SLACK = 2.5;
 /** Seconds a framing holds before the next change may start: no pumping between close corners. */
 const MIN_HOLD = 1.2;
 /** Seconds to move one crisp level (e.g. 1 to 3/2); bigger steps take a little longer. */
@@ -89,11 +91,14 @@ export function crispLevels(k: number): number[] {
   return levels;
 }
 
-/** Look along the lap from `d` for a car going at `speed`. */
-export function readAhead(track: TrackReading, d: number, speed: number): RoadAhead {
+/**
+ * Look along the lap from `d` for a car going at `speed`. `slack` adds seconds of travel to both looks: used
+ * before pulling back, so the view does not widen for a moment between two tight parts.
+ */
+export function readAhead(track: TrackReading, d: number, speed: number, slack = 0): RoadAhead {
   const v = Math.max(0, speed);
-  const narrowWindow = clamp(v * NARROW_SECONDS, WINDOW_MIN, WINDOW_MAX);
-  const turnIn = Math.max(WINDOW_MIN, v * TURN_IN_SECONDS);
+  const narrowWindow = clamp(v * (NARROW_SECONDS + slack), WINDOW_MIN, WINDOW_MAX);
+  const turnIn = Math.max(WINDOW_MIN, v * (TURN_IN_SECONDS + slack));
   let minWidth = Infinity;
   let peak = 0;
   let k1 = 0;
@@ -192,7 +197,12 @@ export class Director {
     }
     this.lastSpeed = car.speed;
     this.held += dt;
-    const want = framingFor(readAhead(track, car.lapDistance, car.speed), car.speed, this.framing);
+    let want = framingFor(readAhead(track, car.lapDistance, car.speed), car.speed, this.framing);
+    if (want < this.framing && !snap) {
+      const later = readAhead(track, car.lapDistance, car.speed, PULL_BACK_SLACK);
+      // something as tight as now is coming soon: stay as we are rather than widen for a moment
+      want = Math.min(this.framing, Math.max(want, framingFor(later, car.speed, this.framing)));
+    }
     if (snap) {
       this.framing = want;
       this.zoom = this.from = this.to = this.levelOf(want);

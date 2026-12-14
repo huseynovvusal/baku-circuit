@@ -34,6 +34,8 @@ export interface LoadReport {
   readonly props: number;
   readonly buildingsMs: number;
   readonly groundTiles: number;
+  /** buildings painted during loading; painting one later, in view, is a stall (`lateBuildings`) */
+  readonly buildings: number;
 }
 
 /**
@@ -93,7 +95,7 @@ export function startWhenLoaded(
       if (++frames % 30 === 0)
         document.documentElement.dataset.mapStats = JSON.stringify({
           ...game.ground.stats,
-          lateBuildings: scenery.buildings.lateBakes,
+          lateBuildings: scenery.buildings.lateBakes - report.buildings,
           propsWaiting: scenery.catalog.waiting,
         });
       onFrame();
@@ -155,6 +157,7 @@ async function preload(
     ms: Math.round(performance.now() - t0),
     props,
     buildingsMs: Math.round(buildingsMs),
+    buildings: scenery.buildings.lateBakes,
     groundTiles: total,
   };
 }

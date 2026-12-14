@@ -45,7 +45,11 @@ export type SectorColour = 'purple' | 'green' | 'yellow';
  * Colour of a time set just now: purple for the best of the session, green for the driver's own best,
  * yellow otherwise. `ownBest` and `fieldBest` include the time itself where it is the best.
  */
-export function sectorColour(time: number, ownBest: number | null, fieldBest: number | null): SectorColour {
+export function sectorColour(
+  time: number,
+  ownBest: number | null,
+  fieldBest: number | null,
+): SectorColour {
   const eps = 1e-6;
   if (fieldBest === null || time <= fieldBest + eps) return 'purple';
   if (ownBest === null || time <= ownBest + eps) return 'green';

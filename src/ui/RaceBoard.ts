@@ -174,7 +174,8 @@ export class RaceBoard {
   fieldBestLap(exceptId: number): number | null {
     let best: number | null = null;
     for (const [id, t] of this.cars)
-      if (id !== exceptId && t.bestLap !== null && (best === null || t.bestLap < best)) best = t.bestLap;
+      if (id !== exceptId && t.bestLap !== null && (best === null || t.bestLap < best))
+        best = t.bestLap;
     return best;
   }
 }

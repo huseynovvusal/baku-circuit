@@ -24,7 +24,16 @@ export class Telemetry {
   private readonly brake = document.createElement('div');
   private readonly drs = document.createElement('div');
   private readonly lights: HTMLSpanElement[] = [];
-  private shown = { place: '', speed: '', gear: '', lit: -1, rev: -1, thr: -1, brk: -1, drs: false };
+  private shown = {
+    place: '',
+    speed: '',
+    gear: '',
+    lit: -1,
+    rev: -1,
+    thr: -1,
+    brk: -1,
+    drs: false,
+  };
   private drsWait = 0;
   private drsOpen = false;
   private placeFlashUntil = 0;
@@ -80,7 +89,10 @@ export class Telemetry {
   /** Follow the car between frames (simulation seconds), so the DRS lamp keeps time in frozen screenshots. */
   observe(car: Car, dt: number): void {
     const flatOut =
-      car.forwardSpeed > DRS_SPEED && car.throttle > 0.95 && car.brake === 0 && Math.abs(car.steer) < 0.12;
+      car.forwardSpeed > DRS_SPEED &&
+      car.throttle > 0.95 &&
+      car.brake === 0 &&
+      Math.abs(car.steer) < 0.12;
     this.drsWait = flatOut ? this.drsWait + dt : 0;
     this.drsOpen = this.drsWait > DRS_DELAY;
   }

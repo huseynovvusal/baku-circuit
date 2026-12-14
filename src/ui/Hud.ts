@@ -103,7 +103,8 @@ export class Hud {
     if (player) this.telemetry.observe(player, time - (this.lastObserved ?? time));
     this.lastObserved = time;
     for (const e of events)
-      if (e.type === 'wallHit' && e.impact >= YELLOW_IMPACT) this.yellowUntil = time + YELLOW_SECONDS;
+      if (e.type === 'wallHit' && e.impact >= YELLOW_IMPACT)
+        this.yellowUntil = time + YELLOW_SECONDS;
   }
 
   /** Draw the graphics for this frame. `time` and `tick` are the simulation's. */

@@ -110,7 +110,12 @@ export class TimingTower {
   }
 
   /** Called at most ten times a second. `time` is simulation seconds, for the place-change flash. */
-  update(standings: readonly Standing[], lap: number, fastestId: number | null, time: number): void {
+  update(
+    standings: readonly Standing[],
+    lap: number,
+    fastestId: number | null,
+    time: number,
+  ): void {
     // slide only once the first order is on screen: a still screenshot shows rows in place
     if (++this.updates === 2) this.root.classList.add('live');
     const lapText = `${String(Math.min(lap, this.totalLaps))}/${String(this.totalLaps)}`;

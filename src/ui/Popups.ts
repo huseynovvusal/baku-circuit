@@ -118,7 +118,11 @@ export class Popups {
       const done = this.splits.reduce((a, b) => a + b, 0);
       if (this.splits.length === SECTORS - 1) this.colour(SECTORS - 1, last - done, t, board);
       const fieldLap = board.fieldBestLap(this.playerId);
-      const lapColour = sectorColour(last, t.best, fieldLap === null ? last : Math.min(fieldLap, t.best ?? last));
+      const lapColour = sectorColour(
+        last,
+        t.best,
+        fieldLap === null ? last : Math.min(fieldLap, t.best ?? last),
+      );
       this.colours[SECTORS] = lapColour;
       this.finishedText = formatLapTime(last);
       this.finishedUntil = time + HOLD;
