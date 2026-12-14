@@ -4,7 +4,7 @@ import { FreeSpace } from './dressing/FreeSpace';
 import { dressLamps, dressTrees } from './dressing/greenery';
 import { lapCorners, pitFacts, SponsorPlan } from './dressing/lap';
 import { dressOfficials, dressSigns } from './dressing/officials';
-import { dressPit } from './dressing/pit';
+import { dressPit, mappedPitBuildings } from './dressing/pit';
 import { dressCrowd, dressStands, spectatorZones, type SpectatorZone } from './dressing/stands';
 import type { DressingKind, Placement } from './dressing/types';
 import type { Track } from './track';
@@ -33,11 +33,15 @@ export interface DressingOptions {
 export class TrackDressing {
   readonly placements: Placement[];
   readonly zones: readonly SpectatorZone[];
+  /** ids of map buildings that dressing models stand in place of; the building layer should skip them */
+  readonly replacedBuildings: readonly string[];
 
   constructor(track: Track, walls: TrackWalls, world: WorldFile, options: DressingOptions = {}) {
     const seed = options.seed ?? 1;
     const corners = lapCorners(track, options.corners);
-    const space = new FreeSpace(track, world);
+    const replaced = mappedPitBuildings(track, world);
+    this.replacedBuildings = replaced.map((b) => b.id).filter((id): id is string => id !== null);
+    const space = new FreeSpace(track, world, new Set(replaced));
     const ctx = new DressingContext(
       track,
       space,

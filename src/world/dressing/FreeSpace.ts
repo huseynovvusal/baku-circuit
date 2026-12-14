@@ -1,7 +1,7 @@
 import { PolygonIndex } from '../PolygonIndex';
 import type { Track } from '../track';
 import { BARRIER_SETBACK } from '../TrackWalls';
-import type { Pt, WorldFile } from '../types';
+import type { Building, Pt, WorldFile } from '../types';
 
 /** A straight strip of ground: a segment and how far either side of it the strip reaches. */
 interface Strip {
@@ -156,11 +156,16 @@ export class FreeSpace {
   private readonly pitStrip = new StripIndex();
   private readonly roadStrip = new StripIndex();
 
+  /**
+   * @param replaced map buildings that a dressing model stands in place of (the mapped pit building): they
+   *   are not obstacles
+   */
   constructor(
     readonly track: Track,
     readonly world: WorldFile,
+    replaced: ReadonlySet<Building> = new Set(),
   ) {
-    this.buildings = new PolygonIndex(world.buildings.map((b) => b.poly));
+    this.buildings = new PolygonIndex(world.buildings.filter((b) => !replaced.has(b)).map((b) => b.poly));
     this.water = new PolygonIndex([...world.sea, ...world.water]);
     this.parks = new PolygonIndex(world.parks);
     // the asphalt, the barrier blocks and a little room for the fence that leans over

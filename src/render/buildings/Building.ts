@@ -1,6 +1,6 @@
 import { PX_PER_M } from '@/core/units';
 import type { Building as RawBuilding } from '@/world/types';
-import type { SceneItem } from '../Scene';
+import type { SceneItem, ScreenBox } from '../Scene';
 import { planBuilding, type BuildingPlan } from './BuildingPlan';
 import {
   cellDepth,
@@ -35,6 +35,26 @@ const REVEAL_MARGIN = 1.6;
 /** Below this the building is drawn as one see-through piece. */
 const SOLID_ALPHA = 0.995;
 
+/** Screen pixels added around a box for the outlines. */
+const BOX_PAD = 3;
+
+/** Grow `box` to hold a prism as projected this frame: its foot and its top. */
+function addPrismBox(box: ScreenBox, p: Prism): void {
+  for (let i = 0; i < p.n; i++) {
+    const x = p.sx[i] ?? 0;
+    const y = p.sy[i] ?? 0;
+    box.x0 = Math.min(box.x0, x - BOX_PAD);
+    box.x1 = Math.max(box.x1, x + BOX_PAD);
+    box.y0 = Math.min(box.y0, y - p.topPx - BOX_PAD);
+    box.y1 = Math.max(box.y1, y - p.basePx + BOX_PAD);
+  }
+}
+
+function clearBox(box: ScreenBox): void {
+  box.x0 = box.y0 = Infinity;
+  box.x1 = box.y1 = -Infinity;
+}
+
 /**
  * One piece of a building's main block: the walls that run through one grid cell of its footprint and the
  * part of the roof over that cell. Pieces are sorted on their own, so a long building can stand both behind
@@ -42,6 +62,8 @@ const SOLID_ALPHA = 0.995;
  */
 class CellItem implements SceneItem {
   depth = 0;
+  /** screen area of the walls and roof of this cell: its grid square at foot and top level */
+  readonly box: ScreenBox = { x0: 0, y0: 0, x1: 0, y1: 0 };
   /** screen position of the anchor at ground level, this frame */
   ax = 0;
   ay = 0;
@@ -63,6 +85,19 @@ class CellItem implements SceneItem {
     this.ax = m.m11 * cut.anchorX + m.m21 * cut.anchorY + m.tx;
     this.ay = m.m12 * cut.anchorX + m.m22 * cut.anchorY + m.ty;
     this.depth = cellDepth(cut.pieces, p.facing, p.sy, this.ay);
+    const g = this.owner.grid;
+    const box = this.box;
+    clearBox(box);
+    for (let k = 0; k < 4; k++) {
+      const lx = g.x0 + (cut.ix + (k & 1)) * g.cellX;
+      const ly = g.y0 + (cut.iy + (k >> 1)) * g.cellY;
+      const x = m.m11 * lx + m.m21 * ly + m.tx;
+      const y = m.m12 * lx + m.m22 * ly + m.ty;
+      box.x0 = Math.min(box.x0, x - BOX_PAD);
+      box.x1 = Math.max(box.x1, x + BOX_PAD);
+      box.y0 = Math.min(box.y0, y - p.topPx - BOX_PAD);
+      box.y1 = Math.max(box.y1, y - p.basePx + BOX_PAD);
+    }
     const pieces = cut.pieces;
     for (let i = 0; i < pieces.length; i++) {
       let k = i;
@@ -128,6 +163,7 @@ class CellItem implements SceneItem {
 /** A block that stands on the main block: a dome tier, a turret, a plant floor, an upper part of a tower. */
 class CrownItem implements SceneItem {
   depth = 0;
+  readonly box: ScreenBox = { x0: 0, y0: 0, x1: 0, y1: 0 };
 
   constructor(
     private readonly owner: Building,
@@ -143,6 +179,8 @@ class CrownItem implements SceneItem {
     for (const cell of this.under) depth = Math.max(depth, cell.depth);
     if (depth === -Infinity) depth = this.prism.sy[0] ?? 0;
     this.depth = depth + 0.01 * (1 + this.rank);
+    clearBox(this.box);
+    addPrismBox(this.box, this.prism);
   }
 
   draw(ctx: CanvasRenderingContext2D): void {
@@ -155,6 +193,8 @@ class CrownItem implements SceneItem {
 /** The whole building in one faint piece, for when it stands between a car and the viewer. */
 class GhostItem implements SceneItem {
   depth = 0;
+  /** the whole building */
+  readonly box: ScreenBox = { x0: 0, y0: 0, x1: 0, y1: 0 };
 
   constructor(private readonly owner: Building) {}
 
@@ -362,6 +402,8 @@ export class Building implements LocalMatrix {
       let depth = -Infinity;
       for (const cell of this.cells) depth = Math.max(depth, cell.depth);
       this.ghost.depth = depth + 1;
+      clearBox(this.ghost.box);
+      for (const p of this.prisms) addPrismBox(this.ghost.box, p);
       out.push(this.ghost);
       return;
     }

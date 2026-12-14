@@ -67,6 +67,9 @@ export class GroundRenderer {
     paintEdge: false,
   };
   private frame = 0;
+  /** screen centre on the ground last frame, ground pixels, to prefetch in the direction of travel */
+  private lastX = NaN;
+  private lastY = NaN;
 
   constructor(private readonly plan: GroundPlan) {}
 
@@ -96,6 +99,11 @@ export class GroundRenderer {
     const reach = CS * 0.75;
     const ahead = CS * 2;
     const prefetch: [number, number, number][] = [];
+    const mvx = Number.isFinite(this.lastX) ? wcx - this.lastX : 0;
+    const mvy = Number.isFinite(this.lastY) ? wcy - this.lastY : 0;
+    this.lastX = wcx;
+    this.lastY = wcy;
+    const moving = Math.hypot(mvx, mvy) > 0.5;
     cam.applyGroundTransform(ctx, GROUND_PX_PER_M);
     // the tiles are drawn rotated at 1:1; nearest-neighbour sampling would make every straight line ragged
     const smooth = ctx.imageSmoothingEnabled;
@@ -111,8 +119,9 @@ export class GroundRenderer {
         const key = GroundRenderer.key(cx, cy);
         let tile = this.tiles.get(key);
         if (out > reach) {
-          if (!tile) prefetch.push([out, cx, cy]);
-          else tile.lastUsed = this.frame;
+          const behind = moving && ((cx + 0.5) * CS - wcx) * mvx + ((cy + 0.5) * CS - wcy) * mvy < 0;
+          if (tile) tile.lastUsed = this.frame;
+          else if (!behind) prefetch.push([out, cx, cy]);
           continue;
         }
         if (!tile) {

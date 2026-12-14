@@ -82,7 +82,8 @@ const BAKU_LANDMARKS: readonly Landmark[] = [
 /**
  * Map buildings that a voxel model stands on instead. The Maiden Tower is skipped by name; the two thin
  * fortress-wall ways (way/1502989778, way/1502989779) stay with the building layer, which draws them as a
- * crenellated wall, as long as no voxel wall model exists.
+ * crenellated wall, as long as no voxel wall model exists. The mapped pit building is skipped too: the
+ * dressing finds it (TrackDressing.replacedBuildings) and puts the pit garages there.
  */
 const BAKU_SKIP_NAMES: readonly string[] = [...DEFAULT_SKIP_NAMES];
 const BAKU_SKIP_IDS: readonly string[] = [];
@@ -120,7 +121,7 @@ export class Scenery {
     this.dressing = new TrackDressing(track, walls, world, options);
     this.buildings = new BuildingRenderer(world.buildings, {
       skipNames: BAKU_SKIP_NAMES,
-      skipIds: BAKU_SKIP_IDS,
+      skipIds: [...BAKU_SKIP_IDS, ...this.dressing.replacedBuildings],
     });
     this.buildings.setReveal(cars);
     catalog.preload([...PRELOAD, ...BAKU_LANDMARKS.map((l) => l.prop)]);

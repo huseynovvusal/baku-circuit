@@ -1,4 +1,7 @@
 import { hashf } from '@/core/rng';
+import { distanceToPolyline } from '../PolygonIndex';
+import type { Track } from '../track';
+import type { Building, WorldFile } from '../types';
 import type { DressingContext } from './context';
 import { PIT_LANE_HALF_WIDTH, type Rect } from './FreeSpace';
 import { inLapRange, walkPieces } from './lap';
@@ -79,4 +82,26 @@ export function claimGantryLegs(ctx: DressingContext, d: number): boolean {
 
 function dims(s: { length: number; depth: number }): { length: number; depth: number } {
   return { length: s.length, depth: s.depth };
+}
+
+/** Light structures the map may hold for the pit building itself. */
+const PIT_STRUCTURE_KINDS = new Set(['carport', 'roof', 'garages', 'garage']);
+
+/**
+ * Map buildings that are the pit building: a long light structure (carport, roof, garages) right beside the
+ * pit lane. The dressing puts its own pit garages there, so the building layer should not draw them.
+ */
+export function mappedPitBuildings(track: Track, world: WorldFile): Building[] {
+  const lane = track.pitLane;
+  if (lane.length < 2) return [];
+  return world.buildings.filter((b) => {
+    if (!PIT_STRUCTURE_KINDS.has(b.kind)) return false;
+    let near = 0;
+    let span = 0;
+    for (const [x, y] of b.poly) {
+      if (distanceToPolyline(x, y, lane) < PIT_LANE_HALF_WIDTH + SIZE.pitBuilding.depth + 6) near++;
+      for (const [u, v] of b.poly) span = Math.max(span, Math.hypot(u - x, v - y));
+    }
+    return span > 60 && near >= b.poly.length * 0.7;
+  });
 }
