@@ -132,6 +132,11 @@ export interface TextPlacement {
   readonly scale?: number;
   /** and this many times taller again: 2 gives tall, narrow figures for number boards */
   readonly stretch?: number;
+  /**
+   * Also ink the layer next to `y` on this side (towards the inside of the sign). A single layer of ink can
+   * drop out of the squashed view; text on full-detail signs needs two.
+   */
+  readonly inward?: 1 | -1;
 }
 
 /** Write text upright on a vertical plane of the model (x across, z up). Unknown characters are skipped. */
@@ -149,7 +154,10 @@ export function writeText(v: Vox, text: string, ink: Rgb, at: TextPlacement): vo
         for (let a = 0; a < k; a++)
           for (let b = 0; b < kz; b++) {
             const u = (i * (font.width + 1) + c) * k + a;
-            v.set(at.x + dir * u, at.y, at.zTop - r * kz - b, ink, at.kind ?? VoxKind.Flat);
+            const x = at.x + dir * u;
+            const z = at.zTop - r * kz - b;
+            v.set(x, at.y, z, ink, at.kind ?? VoxKind.Flat);
+            if (at.inward) v.set(x, at.y + at.inward, z, ink, at.kind ?? VoxKind.Flat);
           }
       }
     });

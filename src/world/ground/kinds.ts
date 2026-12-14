@@ -66,4 +66,3 @@ export interface GroundSink {
   /** a stroke of rubber laid down by tyres; weights add up, 255 = darkest */
   rubber(pts: readonly Pt[], widthMetres: number, weight: number): void;
 }
-

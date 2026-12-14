@@ -209,7 +209,7 @@ function shelves(exhibits: readonly Exhibit[], width: number, k: number): Exhibi
 function layout(exhibits: readonly Exhibit[], width: number, k: number): Sheet {
   const top = TOP;
   const placed: Placed[] = [];
-  const tall = exhibits.length > 8 ? exhibits.filter((e) => reachOf(e).up > 200) : [];
+  const tall = exhibits.length > 8 ? exhibits.filter((e) => reachOf(e).up > 360) : [];
   let left = GAP;
   let bottom = top;
   for (const e of tall) {

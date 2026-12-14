@@ -107,13 +107,14 @@ function banner(v: Vox, brand: Brand, L: number, yFace: number, H: number): void
   for (let y = face - 6; y < face; y++)
     for (let x = 0; x < L; x++) {
       const z = v.kindAt(x, y, H - 1) ? H - 1 : H - 2;
-      if (v.kindAt(x, y, z)) v.set(x, y, z, y === face - 6 ? brand.stripe : brand.field, VoxKind.Flat);
+      if (v.kindAt(x, y, z))
+        v.set(x, y, z, y === face - 6 ? brand.stripe : brand.field, VoxKind.Flat);
     }
   const w = textWidth(brand.text, 'large');
   const pad = Math.floor((unit - w) / 2);
   const zTop = Math.floor((H + LARGE_GLYPH_HEIGHT) / 2);
   for (let x0 = 0; x0 + unit <= L; x0 += unit)
-    writeText(v, brand.text, brand.ink, { x: x0 + pad, y: face, zTop, font: 'large' });
+    writeText(v, brand.text, brand.ink, { x: x0 + pad, y: face, zTop, font: 'large', inward: -1 });
 }
 
 /**

@@ -287,7 +287,7 @@ export const MAIDEN_TOWER_PARTS = {
     /** model x of the buttress prop runs along the buttress, east-south-east */
     angle: BUTTRESS_ANGLE,
   },
-  bodySize: { across: (2 * CX) * M_PER_VOX },
+  bodySize: { across: 2 * CX * M_PER_VOX },
   buttressSize: {
     length: (FRAME.u1 - FRAME.u0) * M_PER_VOX,
     width: (FRAME.w1 - FRAME.w0) * M_PER_VOX,

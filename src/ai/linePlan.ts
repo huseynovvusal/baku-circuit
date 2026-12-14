@@ -4,21 +4,29 @@ import type { Neighbour } from './traffic';
 /** Centre-to-centre distance across the track that two cars keep when side by side, metres. */
 export const SIDE_GAP = 2.9;
 
+/** How far from the centre line a car may run on each side, metres (both positive). */
+export interface Room {
+  readonly left: number;
+  readonly right: number;
+}
+
+export const within = (offset: number, room: Room): boolean =>
+  offset >= -room.left && offset <= room.right;
+
 /**
  * The side to pass a car on: one with room for a car beside it that no third car is using, preferring the
  * side this car is already leaning to, then the side with more room. 0 when neither side will do.
- * @param limit how far from the centre line a car may run, metres
  * @param taken whether another car is in the way at that offset
  */
 export function passSide(
   myOffset: number,
   targetOffset: number,
-  limit: number,
+  room: Room,
   taken: (offset: number) => boolean = () => false,
 ): -1 | 0 | 1 {
   const fits = (side: number): boolean => {
     const at = targetOffset + side * SIDE_GAP;
-    return Math.abs(at) <= limit && !taken(at);
+    return within(at, room) && !taken(at);
   };
   const right = fits(1);
   const left = fits(-1);
@@ -50,7 +58,7 @@ export interface LineInput {
   readonly current: number;
   /** the line it wants when nobody is in the way */
   readonly home: number;
-  readonly limit: number;
+  readonly room: Room;
   /** cars alongside or just behind, which this car must not move into */
   readonly beside: readonly Neighbour[];
   /** the car being passed and the side to pass it on */
@@ -63,7 +71,7 @@ export interface LineInput {
  * two, it takes the middle.
  */
 export function chooseLine(input: LineInput): number {
-  const { current, limit } = input;
+  const { current, room } = input;
   let wanted = input.home;
   const pass = input.pass;
   if (pass) {
@@ -74,13 +82,12 @@ export function chooseLine(input: LineInput): number {
         ? clamp(input.home, beside, Math.max(current, beside))
         : clamp(input.home, Math.min(current, beside), beside);
   }
-  let lo = -limit;
-  let hi = limit;
+  let lo = -room.left;
+  let hi = room.right;
   for (const n of input.beside) {
     if (n.offset >= current) hi = Math.min(hi, n.offset - SIDE_GAP);
     else lo = Math.max(lo, n.offset + SIDE_GAP);
   }
-  if (lo > hi) return clamp((lo + hi) / 2, -limit, limit);
-  wanted = clamp(wanted, lo, hi);
-  return wanted;
+  if (lo > hi) return clamp((lo + hi) / 2, -room.left, room.right);
+  return clamp(wanted, lo, hi);
 }

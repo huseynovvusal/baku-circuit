@@ -171,7 +171,11 @@ function addRunoff(
     if (ins < 1.6) continue;
     const mid = k * (f.width(d) / 2 + BARRIER_SETBACK / 2 - ins / 2);
     const half = (ins + BARRIER_SETBACK) / 2 - 0.5;
-    sink.line(Paint.Line, [f.beside(d - 0.9, mid - half), f.beside(d, mid), f.beside(d - 0.9, mid + half)], 0.22);
+    sink.line(
+      Paint.Line,
+      [f.beside(d - 0.9, mid - half), f.beside(d, mid), f.beside(d - 0.9, mid + half)],
+      0.22,
+    );
   }
   pieces(c.at, z.to, 12, (a, b) => {
     sink.fill(Paint.RunWhite, f.band(a, b, inner, outer, 0.5));
@@ -189,7 +193,16 @@ function addRunoff(
 /** White start line, a chequered finish band and twenty numbered grid boxes behind it. */
 function addStartAndGrid(sink: GroundSink, f: TrackFrame): void {
   const half = f.width(0) / 2 - EDGE_IN;
-  sink.fill(Paint.Line, f.band(-0.6, 1.0, () => -half, () => half, 0.2));
+  sink.fill(
+    Paint.Line,
+    f.band(
+      -0.6,
+      1.0,
+      () => -half,
+      () => half,
+      0.2,
+    ),
+  );
   const sq = 0.5;
   for (let row = 0; row < 2; row++)
     for (let col = 0; col * sq < half * 2 - 1e-6; col++) {
@@ -197,14 +210,37 @@ function addStartAndGrid(sink: GroundSink, f: TrackFrame): void {
       const o0 = -half + col * sq;
       const o1 = Math.min(half, o0 + sq);
       const d0 = row * sq;
-      sink.fill(Paint.Chequer, [f.beside(d0, o0), f.beside(d0 + sq, o0), f.beside(d0 + sq, o1), f.beside(d0, o1)]);
+      sink.fill(Paint.Chequer, [
+        f.beside(d0, o0),
+        f.beside(d0 + sq, o0),
+        f.beside(d0 + sq, o1),
+        f.beside(d0, o1),
+      ]);
     }
   startGrid(GRID_SLOTS).forEach((slot, i) => {
     const front = GRID_FIRST_LINE - slot.back;
     const o = slot.offset;
-    sink.fill(Paint.Line, f.band(front - 0.2, front, () => o - 1.25, () => o + 1.25, 0.5));
+    sink.fill(
+      Paint.Line,
+      f.band(
+        front - 0.2,
+        front,
+        () => o - 1.25,
+        () => o + 1.25,
+        0.5,
+      ),
+    );
     for (const e of [o - 1.25, o + 1.1])
-      sink.fill(Paint.Line, f.band(front - 1.3, front - 0.2, () => e, () => e + 0.15, 0.5));
+      sink.fill(
+        Paint.Line,
+        f.band(
+          front - 1.3,
+          front - 0.2,
+          () => e,
+          () => e + 0.15,
+          0.5,
+        ),
+      );
     // the place number, read by a driver sitting in the car: top of the digits towards the start line
     const cell = 0.25;
     const centre = o + Math.sign(o) * 2.3;
@@ -214,7 +250,12 @@ function addStartAndGrid(sink: GroundSink, f: TrackFrame): void {
       const d0 = d1 - cell;
       const o0 = left + g.col * cell;
       const o1 = o0 + cell;
-      sink.fill(Paint.Line, [f.beside(d0, o0), f.beside(d1, o0), f.beside(d1, o1), f.beside(d0, o1)]);
+      sink.fill(Paint.Line, [
+        f.beside(d0, o0),
+        f.beside(d1, o0),
+        f.beside(d1, o1),
+        f.beside(d0, o1),
+      ]);
     }
   });
 }
@@ -262,7 +303,16 @@ function addRepairs(sink: GroundSink, f: TrackFrame): void {
     if (room <= 0) continue;
     const off = (r[3] * 2 - 1) * room;
     const d = s + r[4] * 30;
-    sink.fill(Paint.Patch, f.band(d, d + len, () => off - wid / 2, () => off + wid / 2, 1));
+    sink.fill(
+      Paint.Patch,
+      f.band(
+        d,
+        d + len,
+        () => off - wid / 2,
+        () => off + wid / 2,
+        1,
+      ),
+    );
   }
   for (let s = 35; s < t.length - 10; s += 70) {
     const r0 = rng();
@@ -308,7 +358,11 @@ function addRubber(sink: GroundSink, f: TrackFrame, spans: readonly CornerSpan[]
       const b = start + ((c.at - start) * (k + 1)) / steps;
       const weight = 18 + 12 * k;
       for (const side of [-0.8, 0.8])
-        sink.rubber(f.polyline(a, b, (d) => at(d) + side, 2), 0.45, weight);
+        sink.rubber(
+          f.polyline(a, b, (d) => at(d) + side, 2),
+          0.45,
+          weight,
+        );
     }
   }
 }

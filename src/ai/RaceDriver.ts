@@ -3,7 +3,8 @@ import type { Driver } from '@/drivers/Driver';
 import type { Car } from '@/sim/Car';
 import type { CarInput } from '@/sim/types';
 import type { Track } from '@/world/track';
-import { chooseLine, laneTaken, passSide, SIDE_GAP } from './linePlan';
+import { backToBack, type BackToBack } from './barriers';
+import { chooseLine, laneTaken, passSide, SIDE_GAP, within, type Room } from './linePlan';
 import type { SpeedProfile } from './SpeedProfile';
 import { steerAlong } from './steering';
 import {
@@ -28,6 +29,8 @@ export interface DriverStyle {
 
 /** Room kept between the car's centre and the barrier, metres. */
 const WALL_MARGIN = 1.7;
+/** Extra room kept from a barrier that backs onto another stretch of the lap, metres. */
+const BACK_TO_BACK_MARGIN = 0.9;
 /** How fast the wanted line moves across the track, m/s. */
 const LINE_SHIFT = 3.2;
 /** Cars closer than this across the track share a lane, metres. */
@@ -83,6 +86,7 @@ export class RaceDriver implements Driver {
   /** speed and deceleration of the cars around, from the previous call */
   private readonly seen = new Map<number, { speed: number; decel: number; call: number }>();
   private calls = 0;
+  private readonly barriers: BackToBack;
 
   constructor(
     private readonly track: Track,
@@ -93,6 +97,7 @@ export class RaceDriver implements Driver {
     private readonly dt: number,
   ) {
     this.offset = style.line;
+    this.barriers = backToBack(track);
     this.pace = 1 - (1 - style.pace) * PACE_SPREAD;
     this.topSpeed = style.pace >= 1 ? Infinity : (1 - (1 - style.pace) * TOP_SPREAD) * TOP_SPEED;
     this.power = style.pace;
@@ -115,7 +120,7 @@ export class RaceDriver implements Driver {
     const d = car.lapDistance;
     const len = car.spec.length;
     const around = neighbours(this.track, car, this.cars, len + 4, 60 + v * 1.6);
-    const limit = this.roomAcross(d - 3, 20 + v * 1.2);
+    const room = this.roomAcross(d - 3, 20 + v * 1.2);
     this.watch(around);
 
     // speed: the corners ahead, then the car ahead
@@ -133,9 +138,9 @@ export class RaceDriver implements Driver {
     else this.yieldTo = null;
     const follow = lead ? this.followLimit(car, lead, brakes, horizon) : Infinity;
 
-    const passing = this.planPass(car, around, lead, free, follow, soon, limit);
+    const passing = this.planPass(car, around, lead, free, follow, soon, room);
     // where the street narrows everyone closes up to the middle, the one line that clears both barriers
-    const narrowing = clamp((limit - NARROW_LIMIT) / 2, 0, 1);
+    const narrowing = clamp((Math.min(room.left, room.right) - NARROW_LIMIT) / 2, 0, 1);
     const home =
       this.travelled < START_HOLD && this.gridSide !== 0
         ? this.gridSide * GRID_LINE
@@ -145,7 +150,7 @@ export class RaceDriver implements Driver {
         overlapping(n, len, 1.5) ||
         (n.gap < 0 && n.gap > -(len + 4) && Math.abs(n.offset - car.trackOffset) > 1.2),
     );
-    const wanted = chooseLine({ current: car.trackOffset, home, limit, beside, pass: passing });
+    const wanted = chooseLine({ current: car.trackOffset, home, room, beside, pass: passing });
     // change lines on the straights; in a bend only slowly, so the car does not swerve while turning
     const bend = clamp(1 - Math.abs(this.track.curvatureAt(d + v * 0.5)) * 30, 0.3, 1);
     const shift = LINE_SHIFT * bend * this.dt;
@@ -194,10 +199,25 @@ export class RaceDriver implements Driver {
   }
 
   /** How far from the centre line the car may run over a stretch ahead, metres. */
-  private roomAcross(from: number, length: number): number {
+  private roomAcross(from: number, length: number): Room {
+    let left = Infinity;
+    let right = Infinity;
+    const n = this.track.points.length;
+    for (let s = 0; s <= length; s += 5) {
+      const at = from + s;
+      const half = this.track.widthAt(at) / 2 - WALL_MARGIN;
+      const i = Math.round(this.track.wrap(at) / this.track.step) % n;
+      left = Math.min(left, half - (this.barriers.left[i] ? BACK_TO_BACK_MARGIN : 0));
+      right = Math.min(right, half - (this.barriers.right[i] ? BACK_TO_BACK_MARGIN : 0));
+    }
+    return { left: Math.max(0, left), right: Math.max(0, right) };
+  }
+
+  /** The narrowest the track gets over a stretch ahead, metres. */
+  private narrowest(from: number, length: number): number {
     let w = Infinity;
     for (let s = 0; s <= length; s += 5) w = Math.min(w, this.track.widthAt(from + s));
-    return Math.max(0, w / 2 - WALL_MARGIN);
+    return w;
   }
 
   /** The speed this driver wants at a lap distance on its current line, alone on the track. */
@@ -241,12 +261,11 @@ export class RaceDriver implements Driver {
     free: number,
     follow: number,
     soon: boolean,
-    limit: number,
+    room: Room,
   ): { target: Neighbour; side: -1 | 1 } | null {
     const len = car.spec.length;
     const v = car.speed;
-    const wide =
-      this.roomAcross(car.lapDistance, Math.max(60, v * 2.5)) * 2 + 2 * WALL_MARGIN >= PASS_WIDTH;
+    const wide = this.narrowest(car.lapDistance, Math.max(60, v * 2.5)) >= PASS_WIDTH;
     if (this.pass) {
       const id = this.pass.id;
       const target = around.find((n) => n.car.id === id);
@@ -254,7 +273,7 @@ export class RaceDriver implements Driver {
         this.pass = null; // done, or gone
       } else if (
         target.gap < len * WELL_ALONGSIDE ||
-        (wide && !soon && Math.abs(target.offset + this.pass.side * SIDE_GAP) <= limit)
+        (wide && !soon && within(target.offset + this.pass.side * SIDE_GAP, room))
       ) {
         return { target, side: this.pass.side };
       } else {
@@ -269,7 +288,12 @@ export class RaceDriver implements Driver {
     const id = lead.car.id;
     const taken = (at: number): boolean =>
       laneTaken(around, id, at, LANE, -(len + 2), lead.gap + 20);
-    const side = passSide(car.trackOffset, lead.offset, limit - PASS_MARGIN, taken);
+    const side = passSide(
+      car.trackOffset,
+      lead.offset,
+      { left: room.left - PASS_MARGIN, right: room.right - PASS_MARGIN },
+      taken,
+    );
     if (side === 0) return null;
     this.pass = { id, side };
     return { target: lead, side };

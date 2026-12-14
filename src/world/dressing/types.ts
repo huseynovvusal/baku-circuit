@@ -63,7 +63,7 @@ export type Sponsor = (typeof SPONSORS)[number];
 /** Footprints of the models the dressing places, metres (length along the long axis, depth across). */
 export const SIZE = {
   block: { length: 4, depth: 0.625 },
-  tecpro: { length: 3, depth: 0.625 },
+  tecpro: { length: 3, depth: 0.75 },
   grandstand: { length: 20, depth: 10 },
   crowdStand: { length: 8, depth: 12 },
   crowd: { length: 2.9, depth: 1.125 },

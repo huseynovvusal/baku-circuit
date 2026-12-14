@@ -74,7 +74,12 @@ export function addPitLane(sink: GroundSink, track: Track): void {
   );
   for (const q of [lane[0], lane[lane.length - 1]])
     if (q)
-      sink.fill(Paint.Line, [beside(q, -h, -0.25), beside(q, h, -0.25), beside(q, h, 0.25), beside(q, -h, 0.25)]);
+      sink.fill(Paint.Line, [
+        beside(q, -h, -0.25),
+        beside(q, h, -0.25),
+        beside(q, h, 0.25),
+        beside(q, -h, 0.25),
+      ]);
   const first = lane[2] ?? lane[0];
   if (!first) return;
   const cell = 0.3;
@@ -85,7 +90,12 @@ export function addPitLane(sink: GroundSink, track: Track): void {
     const a0 = a1 - cell;
     const o0 = left + g.col * cell;
     const o1 = o0 + cell;
-    sink.fill(Paint.Line, [beside(first, o0, a0), beside(first, o0, a1), beside(first, o1, a1), beside(first, o1, a0)]);
+    sink.fill(Paint.Line, [
+      beside(first, o0, a0),
+      beside(first, o0, a1),
+      beside(first, o1, a1),
+      beside(first, o1, a0),
+    ]);
   }
 }
 

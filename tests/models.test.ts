@@ -172,18 +172,23 @@ describe('barriers tile', () => {
 
   it('has one fence post per 2 m and a mesh that leaves the fence open', () => {
     const v = buildConcreteBarrier({ fence: true });
-    const fenceVoxels = (x: number): number => {
+    const fenceVoxels = (x: number, kind?: VoxKind): number => {
       let n = 0;
       for (let z = fx(1) + 1; z < v.sz; z++)
-        for (let y = 0; y < v.sy; y++) if (v.kindAt(x, y, z)) n++;
+        for (let y = 0; y < v.sy; y++)
+          if (kind === undefined ? v.kindAt(x, y, z) : v.kindAt(x, y, z) === kind) n++;
       return n;
     };
-    const columns = Array.from({ length: v.sx }, (_, x) => fenceVoxels(x));
     const height = v.sz - fx(1) - 1;
-    // a post fills its column, two voxels deep
-    expect(columns.filter((n) => n >= 2 * height)).toHaveLength(2 * 2);
-    const between = columns.filter((n) => n < 2 * height);
-    const open = between.reduce((sum, n) => sum + n, 0) / (between.length * height);
+    // a post is solid steel up its whole column, two voxels deep; the mesh is flat wire
+    const posts = Array.from({ length: v.sx }, (_, x) => x).filter(
+      (x) => fenceVoxels(x, VoxKind.Solid) >= 2 * height,
+    );
+    expect(posts).toEqual([0, 1, 32, 33]);
+    const between = Array.from({ length: v.sx }, (_, x) => x)
+      .filter((x) => !posts.includes(x))
+      .map((x) => fenceVoxels(x));
+    const open = between.reduce((sum, n) => sum + n, 0) / (between.length * 2 * height);
     expect(open).toBeLessThan(0.6);
   });
 

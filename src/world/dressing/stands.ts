@@ -1,5 +1,6 @@
 import { hashf } from '@/core/rng';
 import type { DressingContext } from './context';
+import type { Avoid } from './FreeSpace';
 import { inLapRange } from './lap';
 import { SIZE } from './types';
 
@@ -63,8 +64,17 @@ export function spectatorZones(ctx: DressingContext): SpectatorZone[] {
  * crowd stands of 8 m in the gaps, a big screen on the other side of the track opposite every group of stands.
  */
 export function dressStands(ctx: DressingContext, zones: readonly SpectatorZone[]): void {
-  const { track } = ctx;
   for (const z of zones) {
+    // a corner with only closed side streets behind it gets its stand on the street (as the Azneft stand on
+    // its square): the corners are where the spectators are
+    if (standRun(ctx, z, {}) === 0 && z.name.startsWith('T')) standRun(ctx, z, { roads: false });
+  }
+}
+
+/** Stands along one zone; returns the number of modules placed. */
+function standRun(ctx: DressingContext, z: SpectatorZone, avoid: Avoid): number {
+  const { track } = ctx;
+  {
     const len = track.wrap(z.to - z.from);
     let groupFrom = -1;
     let groupTo = -1;
@@ -75,7 +85,7 @@ export function dressStands(ctx: DressingContext, zones: readonly SpectatorZone[
     };
     for (let s = 0; s <= len; ) {
       const d = track.wrap(z.from + s);
-      const placed = tryStand(ctx, d, z.side, z.roofed, modules);
+      const placed = tryStand(ctx, d, z.side, z.roofed, modules, avoid);
       if (placed > 0) {
         if (groupFrom < 0) groupFrom = z.from + s;
         groupTo = z.from + s + placed;
@@ -87,11 +97,19 @@ export function dressStands(ctx: DressingContext, zones: readonly SpectatorZone[
       }
     }
     closeGroup();
+    return modules;
   }
 }
 
 /** Try a stand whose near end is at lap distance d; returns the length it takes along the lap, or 0. */
-function tryStand(ctx: DressingContext, d: number, side: 1 | -1, roofed: boolean, k: number): number {
+function tryStand(
+  ctx: DressingContext,
+  d: number,
+  side: 1 | -1,
+  roofed: boolean,
+  k: number,
+  avoid: Avoid,
+): number {
   for (const [kind, size] of [
     [roofed && k % 3 !== 2 ? 'grandstandRoof' : 'grandstand', SIZE.grandstand],
     ['crowdStand', SIZE.crowdStand],
@@ -102,7 +120,7 @@ function tryStand(ctx: DressingContext, d: number, side: 1 | -1, roofed: boolean
     const probe = ctx.beside(mid, side, STAND_FRONT + depth / 2);
     const angle = ctx.angleFor(mid, side, 'track');
     const rect = { x: probe[0], y: probe[1], angle, length: size.length, depth };
-    if (!ctx.space.rectFree(rect)) continue;
+    if (!ctx.space.rectFree(rect, avoid)) continue;
     // a curve makes the far corners of a straight stand cut into the barrier: check the ends again
     const centre = ctx.beside(mid, side, STAND_FRONT + size.depth / 2);
     const footprint = { x: centre[0], y: centre[1], angle, length: size.length, depth: size.depth };

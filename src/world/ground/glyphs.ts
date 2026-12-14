@@ -25,7 +25,8 @@ export function numberCells(value: number): GlyphCell[] {
   for (let k = 0; k < text.length; k++) {
     const rows = (DIGITS[Number(text[k])] ?? '').split('|');
     rows.forEach((row, r) => {
-      for (let c = 0; c < row.length; c++) if (row[c] === '#') cells.push({ col: k * 4 + c, row: r });
+      for (let c = 0; c < row.length; c++)
+        if (row[c] === '#') cells.push({ col: k * 4 + c, row: r });
     });
   }
   return cells;

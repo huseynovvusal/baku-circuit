@@ -51,9 +51,10 @@ export class TrackDressing {
       seed,
     );
     dressPit(ctx);
+    // marshal posts before the stands: on a straight lined with stands the posts stand between them
+    const openings = dressOfficials(ctx);
     this.zones = spectatorZones(ctx);
     dressStands(ctx, this.zones);
-    const openings = dressOfficials(ctx);
     dressSigns(ctx);
     dressBarriers(ctx, walls, openings, impactZones(ctx));
     dressCrowd(ctx, this.zones);

@@ -173,16 +173,26 @@ function heritageIndex(buildings: readonly Building[]): Heritage {
       else grid.set(k, [line]);
     }
   }
+  // answers are kept per 4 m cell: parks ask for thousands of points
+  const memo = new Map<number, boolean>();
+  const test = (x: number, y: number): boolean => {
+    const cx = Math.floor(x / cell);
+    const cy = Math.floor(y / cell);
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++) {
+        const list = grid.get((cx + i) * 4096 + cy + j);
+        if (list?.some((line) => distanceToPolyline(x, y, line) < HERITAGE_REACH)) return true;
+      }
+    return false;
+  };
   return {
     near(x, y) {
-      const cx = Math.floor(x / cell);
-      const cy = Math.floor(y / cell);
-      for (let i = -1; i <= 1; i++)
-        for (let j = -1; j <= 1; j++) {
-          const list = grid.get((cx + i) * 4096 + cy + j);
-          if (list?.some((line) => distanceToPolyline(x, y, line) < HERITAGE_REACH)) return true;
-        }
-      return false;
+      const mx = Math.floor(x / 4);
+      const my = Math.floor(y / 4);
+      const key = mx * 65536 + my;
+      let v = memo.get(key);
+      if (v === undefined) memo.set(key, (v = test((mx + 0.5) * 4, (my + 0.5) * 4)));
+      return v;
     },
   };
 }

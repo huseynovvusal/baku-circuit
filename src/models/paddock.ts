@@ -120,8 +120,8 @@ export function buildPitBuilding(brand: Brand): Vox {
     y === front - 1 || x === 3 || x === L - 4
       ? brand.field
       : (x + y) % 16 === 0
-        ? 0x7d828b
-        : 0x9da2aa,
+        ? 0x4a4f58
+        : 0x5c616b,
   );
   for (let x = 8; x < 22; x += 5) v.box(x, front - 40, 1, x + 4, front - 36, 6, BLACK);
   // fascia and balcony slab stick out over the pit lane
@@ -135,9 +135,9 @@ export function buildPitBuilding(brand: Brand): Vox {
     (_x, _y, z) => (z === floor - 1 || z === floor + 7 ? brand.stripe : brand.field),
     VoxKind.Flat,
   );
-  const pad = Math.floor((L - textWidth(brand.text)) / 2);
+  const pad = Math.floor((L - textWidth(brand.text, 'large')) / 2);
   for (const y of [D - 2, D - 1])
-    writeText(v, brand.text, brand.ink, { x: pad, y, zTop: floor + 5 });
+    writeText(v, brand.text, brand.ink, { x: pad, y, zTop: floor + 6, font: 'large' });
   v.box(0, front, floor + 7, L, D, floor + 8, 0xb9bcc2);
   // balcony rail
   v.box(0, D - 2, floor + 13, L, D, floor + 14, STEEL, VoxKind.Flat);

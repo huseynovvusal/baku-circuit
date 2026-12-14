@@ -1,9 +1,9 @@
-import { mix } from '@/core/color';
+import { mix, type Rgb } from '@/core/color';
 import { TAU } from '@/core/math';
 import { hashf, mulberry32, type Rng } from '@/core/rng';
 import { vx } from '@/core/units';
 import { Vox } from '@/voxel/Vox';
-import { leaves, speck, sunlit, type VoxelPaint } from './paint';
+import { leaves, LIGHT, speck, sunlit, type VoxelPaint } from './paint';
 
 /**
  * Street and park trees of Baku at real size. Every builder takes a variant number: the same number always
@@ -199,8 +199,8 @@ export function buildCypress(variant: number): Vox {
 }
 
 /**
- * Eldar (stone) pine, the common park and roadside pine of Baku: a bare reddish trunk that often leans, limbs
- * that fan out at the top and a dark, flat-bottomed umbrella crown.
+ * Stone (umbrella) pine of the older parks: a bare reddish trunk that often leans, limbs that fan out at the
+ * top and a dark, flat-bottomed umbrella crown of separate cushions.
  */
 export function buildStonePine(variant: number): Vox {
   const rnd = mulberry32(5501 + variant * 113);
@@ -357,5 +357,202 @@ export function buildHedge(lengthM = 2): Vox {
   v.box(0, 1, H - 1, L, W - 1, H, topPaint);
   // bare stems show at the foot
   v.repaint((x, y, z) => (z === 0 && hashf(x, y, 5) < 0.3 ? 0x4a3a26 : null));
+  return v;
+}
+
+/**
+ * Eldar pine (Pinus eldarica), the commonest conifer of Baku's parks and avenues: a straight trunk bare for
+ * the first few metres, then an open, irregular, roughly conical crown made of tufts of dark grey-green
+ * needles on whorled branches, with sky showing between them.
+ */
+export function buildEldarPine(variant: number): Vox {
+  const rnd = mulberry32(8803 + variant * 167);
+  const h = vx(between(rnd, 9.5, 12.5));
+  const r = vx(between(rnd, 2.7, 3.3));
+  const S = 2 * r + 8;
+  const c = S / 2;
+  const v = new Vox(S, S, h + 2);
+  const clear = vx(between(rnd, 3, 3.8));
+  const foliage = sunlit(
+    leaves(0x1d3a2c, 0x2b5038, 0x48704f, 211 + variant),
+    { x: c, y: c, z: h * 0.62, radius: r * 1.1 },
+    0.42,
+  );
+  const bark = speck(
+    [
+      [0x7a5a44, 4],
+      [0x5e4535, 3],
+      [0x94735a, 2],
+    ],
+    29 + variant,
+  );
+  const lean = between(rnd, -1.5, 1.5);
+  const trunkAt = (z: number): number => c + lean * (z / h);
+  v.cylinder(c, c, 0, 2, 2.6, bark);
+  for (let z = 0; z < h - 4; z++) v.cylinder(trunkAt(z), c, z, z + 1, 1.9 - (z / h) * 1.1, bark);
+  // whorls of branches, each ending in a flattened tuft; wide low down, short near the top
+  const whorls = 6 + Math.floor(rnd() * 2);
+  for (let k = 0; k < whorls; k++) {
+    const t = k / (whorls - 1);
+    const z = clear + (h - 3 - clear) * t;
+    const reach = r * (1 - 0.72 * t) * between(rnd, 0.85, 1.1);
+    const arms = t > 0.8 ? 2 : 2 + Math.floor(rnd() * 3);
+    const turn = rnd() * TAU;
+    for (let a = 0; a < arms; a++) {
+      const ang = turn + (a / arms) * TAU + between(rnd, -0.35, 0.35);
+      const d = reach * between(rnd, 0.6, 1);
+      const bx = trunkAt(z) + Math.cos(ang) * d;
+      const by = c + Math.sin(ang) * d;
+      const bz = z + between(rnd, 0, 3);
+      v.line(trunkAt(z), c, z - 1, bx, by, bz - 1, 0x5e4535);
+      const tuft = vx(between(rnd, 0.75, 1.05)) * (1 - 0.3 * t);
+      v.ellipsoid(bx, by, bz, tuft * 1.3, tuft * 1.3, tuft * 0.7, foliage);
+      // now and then a smaller tuft half way out, so the inner crown is not empty
+      if (rnd() < 0.4)
+        v.ellipsoid((bx + trunkAt(z)) / 2, (by + c) / 2, bz, tuft * 0.8, tuft * 0.8, tuft * 0.5, foliage);
+    }
+  }
+  // leader at the top
+  v.ellipsoid(trunkAt(h - 3), c, h - 3, 3, 3, 4.5, foliage);
+  // undersides of the tufts in shade
+  v.repaint((x, y, z, col, top) => {
+    if (top) return null;
+    return v.kindAt(x, y, z - 1) ? null : mix(col, 0x0f2416, 0.35);
+  });
+  return v;
+}
+
+/** Mulberry: a short trunk that forks low and a dense, rounded, bright green crown, wider than tall. */
+export function buildMulberry(variant: number): Vox {
+  const rnd = mulberry32(9907 + variant * 89);
+  const h = vx(between(rnd, 6, 7.5));
+  const r = vx(between(rnd, 2.9, 3.5));
+  const S = 2 * r + 8;
+  const c = S / 2;
+  const v = new Vox(S, S, h + 2);
+  const fork = vx(between(rnd, 1.6, 2.1));
+  const bark = speck(
+    [
+      [0x6a5644, 4],
+      [0x857060, 3],
+      [0x4e3f33, 2],
+    ],
+    37 + variant,
+  );
+  v.cylinder(c, c, 0, fork + 2, (t) => 2.8 - t * 0.6, bark);
+  const crown = h - fork;
+  const foliage = sunlit(
+    leaves(0x355f26, 0x4c8031, 0x76a843, 131 + variant),
+    { x: c, y: c, z: fork + crown * 0.6, radius: r },
+    0.34,
+  );
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * TAU + between(rnd, -0.4, 0.4);
+    const d = r * between(rnd, 0.4, 0.55);
+    const bx = c + Math.cos(a) * d;
+    const by = c + Math.sin(a) * d;
+    const bz = fork + crown * between(rnd, 0.4, 0.55);
+    for (const o of [0, 1]) v.line(c + o, c, fork, bx + o, by, bz - 2, 0x5e4c3c);
+    const rr = r * between(rnd, 0.55, 0.65);
+    v.ellipsoid(bx, by, bz, rr, rr, crown * 0.38, toned(foliage, rnd));
+  }
+  v.ellipsoid(c, c, fork + crown * 0.62, r * 0.75, r * 0.75, crown * 0.4, foliage);
+  return v;
+}
+
+const OLEANDER_FLOWERS: readonly Rgb[] = [0xe86fa0, 0xf2f0e6, 0xd8343f];
+
+/**
+ * Oleander, the flowering shrub of the boulevard and the avenue verges: a dense clump of narrow dark leaves
+ * 2 to 3 m high, dotted with pink, white or red flowers on top and on the sunny side.
+ */
+export function buildOleander(variant: number): Vox {
+  const rnd = mulberry32(1709 + variant * 53);
+  const h = vx(between(rnd, 2, 2.6));
+  const r = vx(between(rnd, 1.1, 1.4));
+  const S = 2 * r + 6;
+  const c = S / 2;
+  const v = new Vox(S, S, h + 2);
+  const foliage = sunlit(
+    leaves(0x24472a, 0x335f35, 0x4f7c45, 151 + variant),
+    { x: c, y: c, z: h * 0.6, radius: r },
+    0.36,
+  );
+  // several upright stems, each with its own crown
+  for (let i = 0; i < 5; i++) {
+    const a = rnd() * TAU;
+    const d = i === 0 ? 0 : r * between(rnd, 0.35, 0.6);
+    const x = c + Math.cos(a) * d;
+    const y = c + Math.sin(a) * d;
+    const top = h * between(rnd, 0.75, 1);
+    v.box(
+      Math.floor(x),
+      Math.floor(y),
+      0,
+      Math.floor(x) + 1,
+      Math.floor(y) + 1,
+      top * 0.4,
+      0x5a4a36,
+    );
+    v.ellipsoid(x, y, top - r * 0.6, r * 0.62, r * 0.62, r * 0.75, foliage);
+  }
+  const flower = OLEANDER_FLOWERS[variant % OLEANDER_FLOWERS.length] ?? 0xe86fa0;
+  v.repaint((x, y, z, _c, top) => {
+    const sunny = (x - c) * LIGHT.x + (y - c) * LIGHT.y > 0;
+    const chance = top ? 0.22 : sunny && z > h * 0.4 ? 0.1 : 0;
+    return hashf(x * 3 + z, y, 17 + variant) < chance ? flower : null;
+  });
+  return v;
+}
+
+/**
+ * Fan palm (Washingtonia) of the seaside boulevard: a tall, slim grey trunk, a skirt of dead brown leaves
+ * under the head and a ball of stiff green fan leaves.
+ */
+export function buildFanPalm(variant: number): Vox {
+  const rnd = mulberry32(2711 + variant * 61);
+  const h = vx(between(rnd, 9, 11));
+  const reach = vx(2.2);
+  const S = 2 * reach + 8;
+  const c = S / 2;
+  const v = new Vox(S, S, h + vx(1.6));
+  for (let z = 0; z < h; z++) {
+    const bark = z % 4 === 0 ? 0x6d655a : hashf(z, variant, 5) < 0.5 ? 0x8f8676 : 0x847b6c;
+    v.cylinder(c, c, z, z + 1, z < 3 ? 2.4 : 1.7, bark);
+  }
+  // the skirt of dead leaves hangs under the head
+  v.cylinder(
+    c,
+    c,
+    h - vx(1.8),
+    h - 1,
+    (t) => 2.2 + t * 1.2,
+    (x, y, z) => (hashf(x, y + z * 3, 4) < 0.5 ? 0x8a6a40 : 0x6f5434),
+  );
+  const leaf = sunlit(
+    leaves(0x2f5a2c, 0x467a3a, 0x6c9a4c, 171 + variant),
+    { x: c, y: c, z: h + 4, radius: reach },
+    0.4,
+  );
+  const n = 26;
+  for (let i = 0; i < n; i++) {
+    const a = (i * 2.4) % TAU;
+    const up = between(rnd, -0.3, 0.9);
+    const len = reach * between(rnd, 0.8, 1);
+    // stalk, then a fan: a short wedge of leaf at the end
+    for (let d = 0; d <= len; d += 0.5) {
+      const t = d / len;
+      const x = c + Math.cos(a) * d;
+      const y = c + Math.sin(a) * d;
+      const z = h + 2 + Math.sin(up) * d - t * t * 3;
+      if (t < 0.45) v.set(x, y, z, 0x6a7a3a);
+      else {
+        const half = Math.round((t - 0.45) * 8);
+        for (let w = -half; w <= half; w++)
+          v.set(x - Math.sin(a) * w, y + Math.cos(a) * w, z - Math.abs(w) * 0.3, leaf);
+      }
+    }
+  }
+  v.ellipsoid(c, c, h + 2, 4, 4, 3.5, leaf);
   return v;
 }

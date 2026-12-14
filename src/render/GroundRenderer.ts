@@ -19,10 +19,6 @@ const EDGE_CAP = M;
 const MAX_TILES = 256;
 /** Milliseconds of tile building allowed per frame when the caller gives a normal budget. */
 const FRAME_MS = 3;
-let SMOOTH = true;
-export const setGroundSmoothing = (on: boolean): void => {
-  SMOOTH = on;
-};
 
 interface Tile {
   readonly surface: Canvas;
@@ -107,7 +103,7 @@ export class GroundRenderer {
     cam.applyGroundTransform(ctx, GROUND_PX_PER_M);
     // the tiles are drawn rotated at 1:1; nearest-neighbour sampling would make every straight line ragged
     const smooth = ctx.imageSmoothingEnabled;
-    ctx.imageSmoothingEnabled = SMOOTH;
+    ctx.imageSmoothingEnabled = true;
     for (let cy = Math.floor((wcy - vr) / CS); cy <= Math.floor((wcy + vr) / CS); cy++)
       for (let cx = Math.floor((wcx - vr) / CS); cx <= Math.floor((wcx + vr) / CS); cx++) {
         const mx = ((cx + 0.5) * CS) / GROUND_PX_PER_M;
@@ -119,7 +115,8 @@ export class GroundRenderer {
         const key = GroundRenderer.key(cx, cy);
         let tile = this.tiles.get(key);
         if (out > reach) {
-          const behind = moving && ((cx + 0.5) * CS - wcx) * mvx + ((cy + 0.5) * CS - wcy) * mvy < 0;
+          const behind =
+            moving && ((cx + 0.5) * CS - wcx) * mvx + ((cy + 0.5) * CS - wcy) * mvy < 0;
           if (tile) tile.lastUsed = this.frame;
           else if (!behind) prefetch.push([out, cx, cy]);
           continue;

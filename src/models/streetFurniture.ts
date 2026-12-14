@@ -39,10 +39,22 @@ export function buildStreetLamp(): Vox {
   const cy = D / 2;
   // base: a plinth, a fat drum and a gilded collar, then the tapering shaft
   v.cylinder(c, cy, 0, 3, 4.4, POLE);
-  v.cylinder(c, cy, 3, 20, (t) => 3.6 - t * 0.9, (_x, _y, z) => (z === 10 ? GOLD : POLE));
+  v.cylinder(
+    c,
+    cy,
+    3,
+    20,
+    (t) => 3.6 - t * 0.9,
+    (_x, _y, z) => (z === 10 ? GOLD : POLE),
+  );
   v.cylinder(c, cy, 20, 24, 2.6, (_x, _y, z) => (z === 21 ? GOLD : POLE));
-  v.cylinder(c, cy, 24, H - 10, (t) => 1.9 - t * 0.6, (x, _y, z) =>
-    z === 40 || z === H - 12 ? GOLD : x === Math.floor(c) ? shade(POLE, 1.3) : POLE,
+  v.cylinder(
+    c,
+    cy,
+    24,
+    H - 10,
+    (t) => 1.9 - t * 0.6,
+    (x, _y, z) => (z === 40 || z === H - 12 ? GOLD : x === Math.floor(c) ? shade(POLE, 1.3) : POLE),
   );
   // finial on the top
   v.cylinder(c, cy, H - 10, H - 4, 1.4, POLE);
@@ -110,8 +122,8 @@ export function buildBrakeBoard(distance: BrakeDistance): Vox {
   const w = textWidth(text, 'large');
   const pad = Math.floor((W - w) / 2);
   const opts = { font: 'large', stretch: 2, zTop: top - 3 } as const;
-  writeText(v, text, BLACK, { ...opts, x: pad, y: 3 });
-  writeText(v, text, BLACK, { ...opts, x: W - 1 - pad, y: 0, mirrored: true });
+  writeText(v, text, BLACK, { ...opts, x: pad, y: 3, inward: -1 });
+  writeText(v, text, BLACK, { ...opts, x: W - 1 - pad, y: 0, mirrored: true, inward: 1 });
   return v;
 }
 
@@ -161,6 +173,7 @@ export function buildMarshalPost(signal: MarshalSignal = 'off', number = 7): Vox
     y: D - 1,
     zTop: deck - 4,
     font: 'large',
+    inward: -1,
   });
   // orange hand rail on three sides, open at the back where the ladder is
   for (const z of [rail - 1, deck + 8]) {
@@ -180,7 +193,8 @@ export function buildMarshalPost(signal: MarshalSignal = 'off', number = 7): Vox
     W - 1,
     D - 2,
     H - 1,
-    (x, _y, z) => (signal === 'off' ? ((x + z) % 2 === 0 ? 0x3a3e47 : 0x2c2f36) : SIGNAL_COLOUR[signal]),
+    (x, _y, z) =>
+      signal === 'off' ? ((x + z) % 2 === 0 ? 0x3a3e47 : 0x2c2f36) : SIGNAL_COLOUR[signal],
     signal === 'off' ? VoxKind.Flat : VoxKind.Emissive,
   );
   return v;
@@ -263,8 +277,15 @@ export function buildBannerGantry(brand: Brand, spanM: number = GANTRY_SPAN_M): 
   const zTop = Math.round((z0 + H + LARGE_GLYPH_HEIGHT) / 2) - 1;
   for (let i = 0; i < copies; i++) {
     const x0 = Math.round(leg + i * slot + (slot - w) / 2);
-    writeText(v, brand.text, brand.ink, { x: x0, y: D - 1, zTop, font: 'large' });
-    writeText(v, brand.text, brand.ink, { x: x0 + w - 1, y: 0, zTop, font: 'large', mirrored: true });
+    writeText(v, brand.text, brand.ink, { x: x0, y: D - 1, zTop, font: 'large', inward: -1 });
+    writeText(v, brand.text, brand.ink, {
+      x: x0 + w - 1,
+      y: 0,
+      zTop,
+      font: 'large',
+      mirrored: true,
+      inward: 1,
+    });
   }
   return v;
 }
@@ -324,6 +345,12 @@ export function buildAdBoard(brand: AdBrand): Vox {
   const w = textWidth(brand.text, 'large');
   const zTop = Math.round((H + LARGE_GLYPH_HEIGHT) / 2);
   for (const mid of [L / 4, (3 * L) / 4])
-    writeText(v, brand.text, brand.ink, { x: Math.round(mid - w / 2), y: 5, zTop, font: 'large' });
+    writeText(v, brand.text, brand.ink, {
+      x: Math.round(mid - w / 2),
+      y: 5,
+      zTop,
+      font: 'large',
+      inward: -1,
+    });
   return v;
 }

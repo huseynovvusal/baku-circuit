@@ -63,6 +63,11 @@ export class TrackFrame {
 }
 
 /** Calls fn for consecutive pieces [a, b] of at most `piece` metres covering d0..d1. */
-export function pieces(d0: number, d1: number, piece: number, fn: (a: number, b: number) => void): void {
+export function pieces(
+  d0: number,
+  d1: number,
+  piece: number,
+  fn: (a: number, b: number) => void,
+): void {
   for (let a = d0; a < d1 - 1e-6; a += piece) fn(a, Math.min(d1, a + piece));
 }

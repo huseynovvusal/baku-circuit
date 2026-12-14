@@ -90,7 +90,11 @@ export class PropCatalog {
    * Bake queued props for about `budgetMs`, then return; true once the queue is empty. Work is cut between
    * the stages of a bake (build, shade, bake), so one stage of a very big model can overrun the budget.
    */
-  warm(ids: Iterable<PropId> = [], budgetMs = 4, now: () => number = () => performance.now()): boolean {
+  warm(
+    ids: Iterable<PropId> = [],
+    budgetMs = 4,
+    now: () => number = () => performance.now(),
+  ): boolean {
     this.enqueue(ids);
     const t0 = now();
     while (this.queue.length > 0 && now() - t0 < budgetMs) {
@@ -116,7 +120,8 @@ export class PropCatalog {
   }
 
   private enqueue(ids: Iterable<PropId>): void {
-    for (const id of ids) if (!this.sprites.has(id) && !this.queue.includes(id)) this.queue.push(id);
+    for (const id of ids)
+      if (!this.sprites.has(id) && !this.queue.includes(id)) this.queue.push(id);
   }
 
   private schedule(budgetMs: number): void {
@@ -125,7 +130,9 @@ export class PropCatalog {
     const host = window as unknown as IdleHost;
     const run = (deadline?: { timeRemaining(): number }): void => {
       this.scheduled = false;
-      const budget = deadline ? Math.max(1, Math.min(budgetMs, deadline.timeRemaining())) : budgetMs;
+      const budget = deadline
+        ? Math.max(1, Math.min(budgetMs, deadline.timeRemaining()))
+        : budgetMs;
       if (!this.warm([], budget)) this.schedule(budgetMs);
     };
     if (host.requestIdleCallback) host.requestIdleCallback(run, { timeout: 250 });

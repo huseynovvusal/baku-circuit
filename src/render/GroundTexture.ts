@@ -19,7 +19,7 @@ export interface GroundPixel {
 // three tones of asphalt: race track, city street, pit lane
 const TRACK = 0x5c5d65;
 const STREET = 0x6f6e6d;
-const PIT = 0x50535d;
+const PIT = 0x4b4f5c;
 const WHITE = 0xeeede6;
 const KERB_RED = 0xc8352c;
 const KERB_WHITE = 0xf0efe9;
@@ -170,7 +170,7 @@ function paint(px: GroundPixel, wx: number, wy: number, h: number): Rgb {
     case Paint.RunWhite:
       return lift(0xe6e5de, (v < 30 ? -6 : 0) + dirt);
     case Paint.Line:
-      return lift(WHITE, (v < 18 ? -14 : v < 40 ? -5 : 0) + dirt);
+      return lift(WHITE, (v < 10 ? -8 : v < 30 ? -4 : 0) + dirt);
     case Paint.Chequer:
       return lift(0x232327, v < 30 ? 6 : 0);
     case Paint.KerbRed:
