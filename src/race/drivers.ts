@@ -1,6 +1,7 @@
 /**
- * The drivers of the field. Every name is invented (Azerbaijani-style first names and surnames, no real
- * person meant); the code is the three-letter tag the timing screens show.
+ * The drivers of the field. Every name is invented: Azerbaijani first names and surnames that echo the sound
+ * of a modern grid as a friendly nod (never a real name, never a real surname with a letter or two changed).
+ * The code is the three-letter tag the timing screens show.
  */
 export interface DriverInfo {
   readonly first: string;
@@ -16,28 +17,34 @@ export function driverCode(surname: string): string {
   return surname.slice(0, 3).toLocaleUpperCase('az');
 }
 
-/** [first name, surname, race number], in the order of the liveries: each team's first car, then its second. */
+/**
+ * [first name, surname, race number], in the order of the liveries: each team's first car, then its second.
+ * Team pairings follow a modern grid mapped onto our ten teams by colour family; the numbers nod to the real
+ * ones (mirrored digits and the like) without copying the pair.
+ */
 const ROSTER: readonly (readonly [string, string, number])[] = [
-  ['Tural', 'Qasımlı', 5],
-  ['Elvin', 'Nəbizadə', 11],
-  ['Rauf', 'Həsənli', 3],
-  ['Orxan', 'Səfərov', 9],
-  ['Kamran', 'Bağırlı', 2],
-  ['Nihad', 'Talıbov', 7],
-  ['Ruslan', 'Qurbanlı', 4],
-  ['Fərid', 'Zeynalov', 6],
-  ['Emin', 'Abbaslı', 10],
-  ['Murad', 'Vəliyev', 13],
-  ['Aysel', 'Kərimova', 8],
-  ['Vüqar', 'Mirzəyev', 27],
-  ['Elnur', 'Cəfərli', 33],
-  ['Samir', 'Rüstəmov', 19],
-  ['Anar', 'Novruzlu', 12],
-  ['Toğrul', 'Babayev', 70],
-  ['Ceyhun', 'İsmayılov', 40],
-  ['Nicat', 'Hacıyev', 60],
-  ['Fuad', 'Xəlilov', 21],
-  ['Elşən', 'Quliyev', 31],
+  // first cars: Alov, Qobustan, Naftalan, Şirvan, Xəzər, Abşeron, Qəbələ, Lənkəran, Gəncə, Şuşa
+  ['Şərif', 'Ləkərli', 61],
+  ['Laçın', 'Nuriyev', 40],
+  ['Cərcis', 'Rüstəmli', 36],
+  ['Fərhad', 'Alovsətli', 41],
+  ['Mahir', 'Vəzirzadə', 33],
+  ['Eldəniz', 'Ocaqlı', 13],
+  ['Pərviz', 'Qasımlı', 11],
+  ['İsgəndər', 'Albəyli', 32],
+  ['Nicat', 'Hüseynbəyli', 72],
+  ['İlham', 'Laləzarlı', 3],
+  // second cars, same team order
+  ['Lətif', 'Həmidov', 7],
+  ['Oqtay', 'Piriyev', 18],
+  ['Kamil', 'Əndəlibli', 21],
+  ['Ləvənd', 'Sərdarlı', 81],
+  ['İsmət', 'Hacıyev', 60],
+  ['Oruc', 'Bəhrəmli', 78],
+  ['Fərrux', 'Kələntərli', 34],
+  ['Kamran', 'Şahinli', 5],
+  ['Cəbrayıl', 'Borçalı', 50],
+  ['Arif', 'Lənbəranlı', 14],
 ];
 
 export const DRIVERS: readonly DriverInfo[] = ROSTER.map(([first, last, number]) => ({
@@ -48,14 +55,11 @@ export const DRIVERS: readonly DriverInfo[] = ROSTER.map(([first, last, number])
 }));
 
 /**
- * The driver of a car: the one who races its number, or else the driver at the same place in the roster
- * (so a renumbered livery still gets a name).
+ * The driver of the car in livery `index` (its place in the livery list); indexes past the roster wrap round.
  */
-export function driverFor(number: number, index: number): DriverInfo {
-  const byNumber = DRIVERS.find((d) => d.number === number);
-  if (byNumber) return byNumber;
+export function driverFor(index: number): DriverInfo {
   const n = DRIVERS.length;
-  const fallback = DRIVERS[((index % n) + n) % n];
-  if (!fallback) throw new Error('The driver roster is empty');
-  return fallback;
+  const driver = DRIVERS[((index % n) + n) % n];
+  if (!driver) throw new Error('The driver roster is empty');
+  return driver;
 }

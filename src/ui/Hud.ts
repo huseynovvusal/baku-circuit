@@ -1,3 +1,4 @@
+import { LIVERIES } from '@/models/car/liveries';
 import { COMPOUNDS } from '@/models/car/palette';
 import { DRIVERS, driverFor, type DriverInfo } from '@/race/drivers';
 import type { LapTimes } from '@/race/LapTimer';
@@ -80,8 +81,10 @@ export class Hud {
     const used = new Set<DriverInfo>();
     let plate: Plate | null = null;
     entries.forEach(({ car, livery }, i) => {
+      // the roster follows the livery list, so the paint decides the driver
+      const seat = LIVERIES.findIndex((l) => l.team === livery.team && l.number === livery.number);
+      let driver = driverFor(seat >= 0 ? seat : i);
       // two cars in the same paint still get two drivers
-      let driver = driverFor(livery.number, i);
       if (used.has(driver)) driver = DRIVERS.find((d) => !used.has(d)) ?? driver;
       used.add(driver);
       const tyre = compoundLetter(livery.number % COMPOUNDS.length);
@@ -97,7 +100,7 @@ export class Hud {
       });
       colours.set(car.id, hex(team));
       if (car.id === playerId)
-        plate = { first: driver.first, last: driver.last, number: livery.number, team };
+        plate = { first: driver.first, last: driver.last, number: driver.number, team };
     });
     this.board = new RaceBoard(track.length);
     this.tower = new TimingTower(root, towerEntries, playerId, this.totalLaps);

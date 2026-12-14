@@ -28,10 +28,20 @@ describe('driver roster', () => {
     expect(driverCode('Nəbizadə')).toBe('NƏB');
   });
 
-  it('finds a driver by race number, else by place', () => {
-    expect(driverFor(5, 7).code).toBe('QAS');
-    expect(driverFor(99, 1)).toBe(DRIVERS[1]);
-    expect(driverFor(99, 21)).toBe(DRIVERS[1]);
+  it('finds the driver by livery place, wrapping past the roster', () => {
+    expect(driverFor(0).code).toBe('LƏK');
+    expect(driverFor(10).code).toBe('HƏM');
+    expect(driverFor(21)).toBe(DRIVERS[1]);
+    expect(driverFor(-1)).toBe(DRIVERS[19]);
+  });
+
+  it('gives every name Azerbaijani letters only', () => {
+    // the Azerbaijani Latin alphabet (no W)
+    const letters = /^[ABCÇDEƏFGĞHXIİJKQLMNOÖPRSŞTUÜVYZ][abcçdeəfgğhxıijkqlmnoöprsştuüvyz]+$/u;
+    for (const d of DRIVERS) {
+      expect(d.first).toMatch(letters);
+      expect(d.last).toMatch(letters);
+    }
   });
 });
 
