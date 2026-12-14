@@ -137,6 +137,22 @@ export class FacadePainter {
     seed: number,
     q: number,
   ): FacadeStrip {
+    const job = this.begin(lengths, wallUnits, spec, seed, q);
+    job.step(Infinity);
+    return job.strip;
+  }
+
+  /**
+   * Start painting a strip: the image is made and filled with the plain wall, the walls themselves are
+   * painted by `step`, a few at a time, so a big building can be painted over several frames.
+   */
+  begin(
+    lengths: ArrayLike<number>,
+    wallUnits: number,
+    spec: FacadeSpec,
+    seed: number,
+    q: number,
+  ): FacadeJob {
     const fit = storeyLayout(wallUnits, spec.storeyPx, spec.cornicePx, spec.minGroundPx);
     const baked = wallUnits <= FULL_BAKE ? fit.upper : Math.min(fit.upper, BLOCK_STOREYS);
     const height = (spec.cornicePx + baked * spec.storeyPx + fit.groundPx) * q;
@@ -157,9 +173,7 @@ export class FacadePainter {
       ctx.fillRect(0, 1, width, height);
     }
     const wall = new WallPainter(new Brush(ctx, q), spec, seed, baked, fit.groundPx);
-    for (let i = 0; i < lengths.length; i++)
-      wall.paint(offsets[i] ?? 0, Math.max(1, Math.round(lengths[i] ?? 0)) / q, i);
-    return new FacadeStrip(
+    const strip = new FacadeStrip(
       surface.canvas,
       offsets,
       wallUnits * q,
@@ -169,6 +183,35 @@ export class FacadePainter {
       baked,
       fit.groundPx * q,
     );
+    return new FacadeJob(wall, lengths, offsets, q, strip);
+  }
+}
+
+/** A strip that is being painted, wall after wall. */
+export class FacadeJob {
+  private next = 0;
+
+  constructor(
+    private readonly painter: WallPainter,
+    private readonly lengths: ArrayLike<number>,
+    private readonly offsets: Float32Array,
+    private readonly q: number,
+    readonly strip: FacadeStrip,
+  ) {}
+
+  get done(): boolean {
+    return this.next >= this.lengths.length;
+  }
+
+  /** Paint walls until at least `texels` columns are done, or all of them; always at least one wall. */
+  step(texels: number): void {
+    let painted = 0;
+    while (this.next < this.lengths.length && painted < texels) {
+      const i = this.next++;
+      const len = this.lengths[i] ?? 0;
+      this.painter.paint(this.offsets[i] ?? 0, Math.max(1, Math.round(len)) / this.q, i);
+      painted += len;
+    }
   }
 }
 

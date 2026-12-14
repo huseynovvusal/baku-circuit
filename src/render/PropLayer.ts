@@ -26,23 +26,28 @@ class Prop<T extends PropPlacement> implements SceneItem {
   }
 
   draw(ctx: CanvasRenderingContext2D, cam: FollowCamera): void {
-    const { x, y, angle } = this.at;
+    const { x, y } = this.at;
     this.look.draw(
       ctx,
       Math.round(cam.screenX(x, y)),
       Math.round(cam.screenY(x, y)),
-      angle + cam.phi,
+      this.screenAngle(cam),
     );
   }
 
   drawShadow(ctx: CanvasRenderingContext2D, cam: FollowCamera): void {
-    const { x, y, angle } = this.at;
+    const { x, y } = this.at;
     this.look.drawShadow(
       ctx,
       Math.round(cam.screenX(x, y)),
       Math.round(cam.screenY(x, y)),
-      angle + cam.phi,
+      this.screenAngle(cam),
     );
+  }
+
+  /** Round things that do not follow the view keep the side they show, whatever way the camera turns. */
+  private screenAngle(cam: FollowCamera): number {
+    return this.look.followsView ? this.at.angle + cam.phi : this.at.angle;
   }
 }
 

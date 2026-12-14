@@ -14,6 +14,34 @@ interface Atlas {
 }
 
 const MAX_ATLAS_WIDTH = 2048;
+/**
+ * Turning the view by one baked angle moves the rim of a sprite by its radius times the step. Big scenery
+ * gets more angles, so that jump stays near this many game pixels (Dustline Rally's small props jump
+ * about 3 to 4)...
+ */
+const TARGET_STEP_PX = 4;
+/** ...as long as the atlas stays under this many pixels (4 bytes each); 128 angles at most. */
+const MAX_ATLAS_PIXELS = 1_200_000;
+const MAX_ANGLES = 128;
+
+export interface BakeOptions {
+  /**
+   * false for round things (trees, bushes): they are drawn from the same side whatever way the camera
+   * faces, so they never jump between baked angles while the view turns. Default true.
+   */
+  readonly followsView?: boolean;
+}
+
+/**
+ * How many view angles to bake: at least `asked`, more for a big sprite while memory allows. Pure.
+ * @param radiusPx the sprite's radius in game pixels
+ * @param cellPixels pixels of one baked angle
+ */
+export function angleCount(asked: number, radiusPx: number, cellPixels: number): number {
+  const smooth = Math.ceil((TAU * radiusPx) / TARGET_STEP_PX);
+  const affordable = Math.floor(MAX_ATLAS_PIXELS / Math.max(1, cellPixels));
+  return Math.max(asked, Math.min(MAX_ANGLES, smooth, affordable));
+}
 
 /**
  * A model stacked once for a fixed number of view angles. Drawing it later is a single drawImage.
@@ -22,13 +50,26 @@ const MAX_ATLAS_WIDTH = 2048;
 export class BakedSprite {
   private readonly body: Atlas;
   private readonly shadow: Atlas | null;
+  /** the number of angles actually baked: `angles` or more, see angleCount */
+  readonly baked: number;
+  readonly followsView: boolean;
 
-  /** @param scale game pixels per voxel: 1 for a full-detail model, 2 for one on the coarse grid */
+  /**
+   * @param angles the fewest view angles to bake; big sprites get more
+   * @param scale game pixels per voxel: 1 for a full-detail model, 2 for one on the coarse grid
+   */
   constructor(
     readonly model: VoxelModel,
     readonly angles: number,
     private readonly scale = 1,
+    options: BakeOptions = {},
   ) {
+    this.followsView = options.followsView ?? true;
+    const R = model.radius;
+    // a sprite that does not follow the view only needs angles for variety between copies
+    this.baked = this.followsView
+      ? angleCount(angles, R * scale, (2 * R + 2) * (Math.ceil(2 * R * SQUASH) + model.n + 3))
+      : angles;
     this.body = this.bakeBody();
     this.shadow = model.castsShadow ? this.bakeShadow() : null;
   }
@@ -56,8 +97,9 @@ export class BakedSprite {
     sy: number,
     angle: number,
   ): void {
-    let i = Math.round((angle / TAU) * this.angles) % this.angles;
-    if (i < 0) i += this.angles;
+    const N = this.baked;
+    let i = Math.round((angle / TAU) * N) % N;
+    if (i < 0) i += N;
     ctx.drawImage(
       a.canvas,
       (i % a.cols) * a.cw,
@@ -78,10 +120,11 @@ export class BakedSprite {
     const ch = Math.ceil(2 * R * SQUASH) + n + 3;
     const ax = R + 1;
     const ay = ch - 2 - Math.ceil(R * SQUASH);
-    const cols = Math.max(1, Math.min(this.angles, Math.floor(MAX_ATLAS_WIDTH / cw)));
-    const { canvas, ctx } = makeSurface(cols * cw, Math.ceil(this.angles / cols) * ch);
-    for (let i = 0; i < this.angles; i++) {
-      const a = (i / this.angles) * TAU;
+    const N = this.baked;
+    const cols = Math.max(1, Math.min(N, Math.floor(MAX_ATLAS_WIDTH / cw)));
+    const { canvas, ctx } = makeSurface(cols * cw, Math.ceil(N / cols) * ch);
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * TAU;
       const c = Math.cos(a);
       const s = Math.sin(a);
       const ox = (i % cols) * cw + ax;
@@ -131,11 +174,12 @@ export class BakedSprite {
     const ch = Math.ceil(2 * R * SQUASH) + 2 + Math.ceil(n * SHADOW_DY) + 1;
     const ax = R + 1;
     const ay = Math.ceil(R * SQUASH) + 1;
-    const cols = Math.max(1, Math.min(this.angles, Math.floor(MAX_ATLAS_WIDTH / cw)));
-    const { canvas, ctx } = makeSurface(cols * cw, Math.ceil(this.angles / cols) * ch);
+    const N = this.baked;
+    const cols = Math.max(1, Math.min(N, Math.floor(MAX_ATLAS_WIDTH / cw)));
+    const { canvas, ctx } = makeSurface(cols * cw, Math.ceil(N / cols) * ch);
     const step = n > 14 ? 2 : 1;
-    for (let i = 0; i < this.angles; i++) {
-      const a = (i / this.angles) * TAU;
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * TAU;
       const c = Math.cos(a);
       const s = Math.sin(a);
       const ox = (i % cols) * cw + ax;

@@ -33,6 +33,17 @@ const GRID_MAX_HEIGHT = 40;
 /** A grid building just off screen can still reach in with its roof or its shadow: look this far, metres. */
 const GRID_MARGIN = GRID_MAX_HEIGHT / 0.72 + 2;
 const DEFAULT_BUDGET = 160 * 1024 * 1024;
+/** Buildings this far outside the picture are painted ahead of time, a little each frame, metres. */
+const PREFETCH_M = 24;
+/** Most time one frame spends painting textures ahead of time, milliseconds. */
+const PREFETCH_MS = 1.5;
+/** Facade columns painted between two looks at the clock. */
+const PREFETCH_TEXELS = 512;
+/** A building keeps its textures at least this many frames after it was last seen. */
+const KEEP_FRAMES = 240;
+
+/** A clock for the paint-ahead budget; render code only, never the simulation. */
+const now = (): number => performance.now();
 
 /**
  * The buildings of the city as extruded footprints. Each building is drawn from textures painted once
@@ -51,8 +62,11 @@ export class BuildingRenderer implements SceneLayer {
   private reveal: readonly RevealPoint[] = [];
   private bytes = 0;
   private frame = 0;
+  private readonly ahead: Building[] = [];
   /** how many buildings were handed to the scene in the last frame */
   visible = 0;
+  /** buildings that had to be painted in full because they came into view unpainted (since the start) */
+  lateBakes = 0;
   readonly count: number;
 
   constructor(buildings: readonly RawBuilding[], options: BuildingRendererOptions = {}) {
@@ -117,26 +131,84 @@ export class BuildingRenderer implements SceneLayer {
         }
       }
     for (const b of this.tall) this.consider(b, out);
+    this.paintAhead(x0, y0, x1, y1);
     if ((frame & 63) === 0 && this.bytes > this.budget) this.trim();
   }
 
-  private consider(b: Building, out: SceneItem[]): void {
+  /**
+   * Paint the textures of buildings just outside the picture, nearest first, for a bounded time each
+   * frame, so a block that drives into view is ready and no frame has to paint a whole street at once.
+   */
+  private paintAhead(x0: number, y0: number, x1: number, y1: number): void {
+    const frame = this.frame;
+    const ahead = this.ahead;
+    ahead.length = 0;
+    const cx0 = Math.floor((x0 - GRID_MARGIN) / GRID_M);
+    const cx1 = Math.floor((x1 + GRID_MARGIN) / GRID_M);
+    const cy0 = Math.floor((y0 - GRID_MARGIN) / GRID_M);
+    const cy1 = Math.floor((y1 + GRID_MARGIN) / GRID_M);
+    for (let cy = cy0; cy <= cy1; cy++)
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const list = this.cells.get(BuildingRenderer.key(cx, cy));
+        if (!list) continue;
+        for (const b of list) {
+          if (b.aheadFrame === frame) continue;
+          b.aheadFrame = frame;
+          if (!b.baked) ahead.push(b);
+        }
+      }
+    for (const b of this.tall) if (b.usedFrame !== frame && !b.baked) ahead.push(b);
+    if (ahead.length === 0) return;
+    // keep only what would be on a screen grown by PREFETCH_M on every side, nearest to the picture first
+    const pad = PREFETCH_M * PX_PER_M;
+    let kept = 0;
+    for (const b of ahead) {
+      const gap = this.screenGap(b);
+      if (gap > pad) continue;
+      b.aheadGap = gap;
+      ahead[kept++] = b;
+    }
+    ahead.length = kept;
+    if (kept === 0) return;
+    ahead.sort((p, q) => p.aheadGap - q.aheadGap);
+    const start = now();
+    for (const b of ahead) {
+      if (b.textureBytes === 0) this.baked.push(b);
+      // counts as seen, so the next trim does not throw away what was just painted
+      b.usedFrame = Math.max(b.usedFrame, frame - 1);
+      while (!b.baked) {
+        this.bytes += b.bakeStep(PREFETCH_TEXELS);
+        if (now() - start > PREFETCH_MS) return;
+      }
+    }
+  }
+
+  /**
+   * How far the building (with its roof and shadow) stays outside the picture, screen pixels; 0 or less
+   * when some of it can be seen.
+   */
+  private screenGap(b: Building): number {
     const view = this.view;
     const sx = view.screenX(b.cx, b.cy);
     const sy = view.screenY(b.cx, b.cy);
     const r = b.radius * PX_PER_M;
     const lift = b.maxZ * PX_PER_M;
-    if (
-      sx + r + lift * SHADOW_DX < 0 ||
-      sx - r > view.width ||
-      sy + r + lift * SHADOW_DY < 0 ||
-      sy - r - lift > view.height
-    )
-      return;
+    return Math.max(
+      -(sx + r + lift * SHADOW_DX),
+      sx - r - view.width,
+      -(sy + r + lift * SHADOW_DY),
+      sy - r - lift - view.height,
+    );
+  }
+
+  private consider(b: Building, out: SceneItem[]): void {
+    if (this.screenGap(b) > 0) return;
+    const view = this.view;
     b.place(view);
-    if (b.textureBytes === 0) {
+    if (!b.baked) {
+      if (b.textureBytes === 0) this.baked.push(b);
       this.bytes += b.bake();
-      this.baked.push(b);
+      this.lateBakes++;
     }
     this.fade(b);
     b.usedFrame = this.frame;
@@ -163,7 +235,7 @@ export class BuildingRenderer implements SceneLayer {
     baked.sort((p, q) => q.usedFrame - p.usedFrame);
     while (this.bytes > this.budget * 0.75) {
       const b = baked[baked.length - 1];
-      if (!b || b.usedFrame === this.frame) break;
+      if (!b || b.usedFrame > this.frame - KEEP_FRAMES) break;
       this.bytes -= b.release();
       baked.pop();
     }

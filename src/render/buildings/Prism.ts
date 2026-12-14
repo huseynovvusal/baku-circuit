@@ -1,6 +1,6 @@
 import { PX_PER_M, VOX_PER_M } from '@/core/units';
 import { SQUASH } from '../projection';
-import { FacadePainter, type FacadeStrip } from './FacadePainter';
+import { FacadePainter, type FacadeJob, type FacadeStrip } from './FacadePainter';
 import { edgeLength, ringPerimeter, wallShadeLevel, type Ring } from './geometry';
 import type { RoofTexture } from './RoofPainter';
 import type { Skin } from './skins';
@@ -50,6 +50,8 @@ export class Prism {
   readonly topPx: number;
   readonly wallPx: number;
   strip: FacadeStrip | null = null;
+  /** the strip while it is being painted over several frames */
+  stripJob: FacadeJob | null = null;
   roof: RoofTexture | null = null;
 
   constructor(

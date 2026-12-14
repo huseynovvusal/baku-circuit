@@ -202,6 +202,9 @@ export class Building implements LocalMatrix {
   alpha = 1;
   /** frame bookkeeping of the renderer */
   seenFrame = -1;
+  aheadFrame = -1;
+  /** screen pixels between the building and the picture, while it waits to be painted ahead of time */
+  aheadGap = 0;
   usedFrame = -1;
   textureBytes = 0;
   private readonly frame: Frame;
@@ -288,6 +291,12 @@ export class Building implements LocalMatrix {
     for (const crown of this.crowns) crown.place();
   }
 
+  /** Does every block have its textures? */
+  get baked(): boolean {
+    for (const p of this.prisms) if (!p.strip || !p.roof) return false;
+    return true;
+  }
+
   /** Paint missing textures. Returns the bytes added. */
   bake(): number {
     let bytes = 0;
@@ -296,10 +305,27 @@ export class Building implements LocalMatrix {
     return bytes;
   }
 
+  /**
+   * Paint a part of the textures that are missing (about `texels` facade columns, or one roof), so a big
+   * building can be painted over several frames before it comes into view. Returns the bytes added.
+   */
+  bakeStep(texels: number): number {
+    for (const p of this.prisms) {
+      if (p.strip && p.roof) continue;
+      const bytes = this.painter.bakeStep(p, texels);
+      this.textureBytes += bytes;
+      return bytes;
+    }
+    return 0;
+  }
+
   /** Drop the textures; they are painted again when the building next comes into view. */
   release(): number {
     const bytes = this.textureBytes;
-    for (const p of this.prisms) p.strip = p.roof = null;
+    for (const p of this.prisms) {
+      p.strip = p.roof = null;
+      p.stripJob = null;
+    }
     this.textureBytes = 0;
     return bytes;
   }

@@ -35,6 +35,8 @@ export class GameView {
    */
   closeFactor = 1;
   private zoom = 1;
+  /** device pixels per CSS pixel */
+  private dpr = 1;
   /** scratch layer for shadows, same size as the screen */
   shadows: Surface = makeSurface(1, 1);
 
@@ -63,8 +65,11 @@ export class GameView {
     }
     if (hasSize(this.canvas, this.width, this.height) && this.cssScale === k / dpr) return;
     this.cssScale = k / dpr;
-    // never closer than one and a half times: on a low-density screen k is 1 and doubling would be too much
-    this.closeFactor = Math.min(1.5, (k + 1) / k);
+    this.dpr = dpr;
+    // the near view makes a game pixel k + 1 screen pixels instead of k, so it stays sharp. Never closer
+    // than one and a half times: on a low-density screen k is 1, doubling would be too much, and anything
+    // between 1 and 2 would draw uneven pixels, so such a screen keeps the widest view.
+    this.closeFactor = (k + 1) / k <= 1.5 ? (k + 1) / k : 1;
     this.anchorX = Math.round(this.width / 2);
     this.anchorY = Math.round(this.height * 0.7);
     const cv = this.canvas;
@@ -93,7 +98,10 @@ export class GameView {
   present(fx: number, fy: number, zoom = 1): void {
     this.zoom = Math.min(this.closeFactor, Math.max(1, zoom));
     const scale = this.cssScale * this.zoom;
-    this.canvas.style.transform = `translate3d(${(fx * scale).toFixed(3)}px,${(fy * scale).toFixed(3)}px,0) scale(${this.zoom.toFixed(4)})`;
+    // slide by whole device pixels: a fraction of one would resample the picture and make some game pixels
+    // a screen pixel wider than others
+    const px = (v: number): string => (Math.round(v * scale * this.dpr) / this.dpr).toFixed(3);
+    this.canvas.style.transform = `translate3d(${px(fx)}px,${px(fy)}px,0) scale(${this.zoom.toFixed(4)})`;
   }
 
   /** Slide only, at the widest view. */

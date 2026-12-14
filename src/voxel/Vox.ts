@@ -21,6 +21,13 @@ export const enum VoxKind {
 export class Vox {
   readonly colour: Uint32Array;
   readonly kind: Uint8Array;
+  /**
+   * Shading hint read by shadeVox. When false, gentle slopes built as one-voxel stairs shade as one smooth
+   * panel: a top face next to a neighbour only one voxel higher gets no contact shadow (steps of two or more
+   * keep it), and a buried voxel, which a sprite stack shows only as the riser under a step, takes the light
+   * of the surface above it. Default true: the classic look.
+   */
+  stepShadow = true;
 
   constructor(
     readonly sx: number,

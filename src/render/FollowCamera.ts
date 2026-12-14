@@ -1,6 +1,5 @@
 import { angDiff, clamp, sign } from '@/core/math';
 import { PX_PER_M } from '@/core/units';
-import type { Car } from '@/sim/Car';
 import type { Track } from '@/world/track';
 import { SQUASH } from './projection';
 
@@ -10,6 +9,18 @@ const MAX_OFF = 1.4;
 const LEAD_SECONDS = 0.24;
 /** The lead stops growing here, metres, so a fast car does not slide off the bottom of the screen. */
 const LEAD_MAX = 6.5;
+
+/** What the camera follows: a car, or the blended pose a car is drawn at. */
+export interface CameraSubject {
+  readonly x: number;
+  readonly y: number;
+  readonly vx: number;
+  readonly vy: number;
+  readonly heading: number;
+  readonly speed: number;
+  readonly forwardSpeed: number;
+  readonly lapDistance: number;
+}
 
 /**
  * Chase camera. It turns with the run of the road ahead, not with the steering wheel: small bends leave it
@@ -43,7 +54,7 @@ export class FollowCamera {
    * mean direction of the road over the next screen or so, ignores bends under 0.24 rad, turns at 1.25 rad/s
    * at most, never looks more than 1.4 rad away from the direction of travel, and leads the car by 0.24 s.
    */
-  follow(car: Car, track: Track, dt: number, snap = false): void {
+  follow(car: CameraSubject, track: Track, dt: number, snap = false): void {
     const v = car.speed;
     const moving = v > 4 && car.forwardSpeed > 0;
     const travel = moving ? Math.atan2(car.vy, car.vx) : car.heading;

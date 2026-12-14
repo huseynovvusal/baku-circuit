@@ -39,8 +39,42 @@ export class PrismPainter {
   bake(p: Prism): number {
     let bytes = 0;
     if (!p.strip) {
-      p.strip = this.facades.paint(p.lengthsTx, p.wallUnits, p.skin.facade, p.seed, p.q);
-      bytes += p.strip.bytes;
+      const job = p.stripJob;
+      if (job) {
+        job.step(Infinity);
+        p.strip = job.strip;
+        p.stripJob = null;
+      } else {
+        p.strip = this.facades.paint(p.lengthsTx, p.wallUnits, p.skin.facade, p.seed, p.q);
+        bytes += p.strip.bytes;
+      }
+    }
+    if (!p.roof) {
+      p.roof = this.roofs.paint(p.ring, p.skin.roof, p.seed);
+      bytes += p.roof.bytes;
+    }
+    return bytes;
+  }
+
+  /**
+   * Paint a part of the missing textures of a prism: about `texels` columns of facade, or the roof once
+   * the facade is done. Returns the bytes of the images it made (counted when an image is made).
+   */
+  bakeStep(p: Prism, texels: number): number {
+    let bytes = 0;
+    if (!p.strip) {
+      let job = p.stripJob;
+      if (!job) {
+        job = this.facades.begin(p.lengthsTx, p.wallUnits, p.skin.facade, p.seed, p.q);
+        p.stripJob = job;
+        bytes += job.strip.bytes;
+      }
+      job.step(texels);
+      if (job.done) {
+        p.strip = job.strip;
+        p.stripJob = null;
+      }
+      return bytes;
     }
     if (!p.roof) {
       p.roof = this.roofs.paint(p.ring, p.skin.roof, p.seed);

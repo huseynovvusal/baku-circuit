@@ -3,34 +3,67 @@ import type { Driver } from '@/drivers/Driver';
 import type { Car } from '@/sim/Car';
 import type { CarInput } from '@/sim/types';
 import type { Track } from '@/world/track';
+import { chooseLine, passSide, SIDE_GAP } from './linePlan';
 import type { SpeedProfile } from './SpeedProfile';
+import {
+  brakeModel,
+  brakingDistance,
+  BRAKE_SHARE,
+  envelope,
+  followSpeed,
+  pedals,
+  type BrakeModel,
+} from './speedPlan';
+import { carToFollow, neighbours, overlapping, type Neighbour } from './traffic';
 
 /** How one opponent drives. Fixed per driver, so a race replays the same way. */
 export interface DriverStyle {
-  /** share of the speed profile this driver dares to use, about 0.9 .. 1 */
+  /** how hard the driver pushes, about 0.9 .. 1 (1 = the full speed profile) */
   readonly pace: number;
   /** metres right of the centre line the driver likes to run on when alone */
   readonly line: number;
 }
 
-/** Cars closer than this across the track are in each other's way, metres. */
-const SIDE_CLEARANCE = 2.6;
-/** Room kept between the car and the barrier when moving over, metres. */
+/** Room kept between the car's centre and the barrier, metres. */
 const WALL_MARGIN = 1.7;
 /** How fast the wanted line moves across the track, m/s. */
 const LINE_SHIFT = 3.2;
-/** How far ahead other cars matter, metres plus seconds of travel. */
-const LOOK_BASE = 14;
-const LOOK_TIME = 0.55;
+/** Cars closer than this across the track share a lane, metres. */
+const LANE = 2.4;
+/** Passing needs at least this much track width all the way, metres. */
+const PASS_WIDTH = 10;
+/** A pass carries on into a braking zone only with the nose this far up the other car, share of a length. */
+const WELL_ALONGSIDE = 0.5;
+/** Off the grid, cars keep their column this far before taking their own line, metres. */
+const START_HOLD = 700;
+const GRID_LINE = 2.6;
+/** How much of the gap between `pace` and 1 a driver really gives away. */
+const PACE_SPREAD = 0.55;
+/** Lift a little where the barriers close in. */
+const NARROW_WIDTH = 9;
+const NARROW_PACE = 0.97;
+/** Sampling of the plan up the road, metres. */
+const PLAN_STEP = 4;
+const MAX_HORIZON = 260;
 
 /**
- * An opponent: follows the lap like the autopilot, and deals with traffic. A slower car ahead is passed on
- * the side with more room; if there is none the driver lifts and waits. It reads the other cars' state and
- * nothing else, keeps no clock and rolls no dice.
+ * An opponent: follows the lap like the autopilot, and races the cars around it. It plans its speed from the
+ * corners ahead and from what the car in front will do there, passes on straights where the track is wide,
+ * holds its line beside another car and keeps its grid column into the first corners. It reads the other
+ * cars' state and nothing else, keeps no clock and rolls no dice: the same race replays the same way.
  */
 export class RaceDriver implements Driver {
   /** the line being driven right now, metres right of the centre */
   private offset: number;
+  private readonly pace: number;
+  private brakes: BrakeModel | null = null;
+  private braking = false;
+  private pass: { id: number; side: -1 | 1 } | null = null;
+  /** the car this one gave up passing and drops in behind */
+  private yieldTo: number | null = null;
+  private travelled = 0;
+  private lastDistance: number | null = null;
+  private gridSide = 0;
 
   constructor(
     private readonly track: Track,
@@ -41,54 +74,134 @@ export class RaceDriver implements Driver {
     private readonly dt: number,
   ) {
     this.offset = style.line;
+    this.pace = 1 - (1 - style.pace) * PACE_SPREAD;
   }
 
   control(car: Car): CarInput {
+    this.odometer(car);
+    this.brakes ??= brakeModel(car.spec, BRAKE_SHARE);
+    const brakes = this.brakes;
     const v = car.speed;
-    const limit = this.track.widthAt(car.lapDistance) / 2 - WALL_MARGIN;
-    const ahead = this.carAhead(car, LOOK_BASE + v * LOOK_TIME);
-    let wanted = this.style.line;
-    let cap = Infinity;
-    if (ahead) {
-      const gap = this.track.wrap(ahead.lapDistance - car.lapDistance);
-      // pass on the side with more room; if the gap is too narrow, sit behind
-      const right = limit - ahead.trackOffset;
-      const left = limit + ahead.trackOffset;
-      const side = right >= left ? 1 : -1;
-      if (Math.max(right, left) >= SIDE_CLEARANCE + 0.4)
-        wanted = ahead.trackOffset + side * SIDE_CLEARANCE;
-      if (Math.abs(ahead.trackOffset - car.trackOffset) < SIDE_CLEARANCE - 0.5)
-        cap = ahead.speed + (gap - car.spec.length - 1.5) * 1.2;
-    }
-    wanted = clamp(wanted, -limit, limit);
+    const d = car.lapDistance;
+    const len = car.spec.length;
+    const around = neighbours(this.track, car, this.cars, len + 4, 60 + v * 1.6);
+    const limit = this.roomAcross(d - 3, 20 + v * 1.2);
+
+    // speed: the corners ahead, then the car ahead
+    const own = (s: number): number => this.ownLimit(d + s);
+    const horizon = Math.min(MAX_HORIZON, brakingDistance(v, 12, brakes) + 12);
+    const free = envelope(own, brakes, horizon, PLAN_STEP);
+    const soon = envelope((s) => own(s + v), brakes, horizon, PLAN_STEP) < v - 1;
+
+    let lead = carToFollow(around, [car.trackOffset, this.offset], LANE);
+    const yielded = around.find((n) => n.car.id === this.yieldTo && n.gap > 0);
+    if (yielded && Math.abs(yielded.offset - car.trackOffset) < SIDE_GAP + 1)
+      lead = !lead || yielded.gap < lead.gap ? yielded : lead;
+    else this.yieldTo = null;
+    const follow = lead ? this.followLimit(car, lead, brakes, horizon) : Infinity;
+
+    const passing = this.planPass(car, around, lead, free, follow, soon, limit);
+    const home =
+      this.travelled < START_HOLD && this.gridSide !== 0
+        ? this.gridSide * GRID_LINE
+        : this.style.line;
+    const beside = around.filter(
+      (n) =>
+        overlapping(n, len, 1.5) ||
+        (n.gap < 0 && n.gap > -(len + 4) && Math.abs(n.offset - car.trackOffset) > 1.2),
+    );
+    const wanted = chooseLine({ current: car.trackOffset, home, limit, beside, pass: passing });
     this.offset += clamp(wanted - this.offset, -LINE_SHIFT * this.dt, LINE_SHIFT * this.dt);
 
-    const [tx, ty] = this.track.pointBeside(car.lapDistance + 5 + v * 0.3, this.offset);
+    const [tx, ty] = this.track.pointBeside(d + 5 + v * 0.3, this.offset);
     const steer = clamp(angDiff(Math.atan2(ty - car.y, tx - car.x), car.heading) * 3.5, -1, 1);
-    const target = Math.min(
-      cap,
-      this.style.pace *
-        Math.min(this.profile.at(car.lapDistance), this.profile.at(car.lapDistance + v * 0.15)),
-    );
-    const err = target - v;
-    return {
-      steer,
-      throttle: err > 0 ? clamp(err * 0.6, 0.15, 1) : 0,
-      brake: err < -0.5 ? clamp(-err * 0.35, 0, 1) : 0,
-    };
+    const target = Math.min(free, follow);
+    const urgent = follow < v - 8;
+    const p = pedals(target, v, car.steer, this.braking, urgent);
+    this.braking = p.brake > 0;
+    return { steer, throttle: p.throttle, brake: p.brake };
   }
 
-  /** The nearest car within `reach` metres ahead on the lap that is not going faster than this one. */
-  private carAhead(car: Car, reach: number): Car | null {
-    let best: Car | null = null;
-    let bestGap = reach;
-    for (const other of this.cars) {
-      if (other === car) continue;
-      const gap = this.track.wrap(other.lapDistance - car.lapDistance);
-      if (gap <= 0.5 || gap >= bestGap || other.speed > car.speed + 2) continue;
-      best = other;
-      bestGap = gap;
+  /** Distance covered since the start and the grid column, for the first corners. */
+  private odometer(car: Car): void {
+    if (this.lastDistance === null) {
+      this.gridSide = Math.abs(car.trackOffset) > 1 ? Math.sign(car.trackOffset) : 0;
+    } else {
+      let step = car.lapDistance - this.lastDistance;
+      if (step < -this.track.length / 2) step += this.track.length;
+      if (step > this.track.length / 2) step -= this.track.length;
+      this.travelled += step;
     }
-    return best;
+    this.lastDistance = car.lapDistance;
+  }
+
+  /** How far from the centre line the car may run over a stretch ahead, metres. */
+  private roomAcross(from: number, length: number): number {
+    let w = Infinity;
+    for (let s = 0; s <= length; s += 5) w = Math.min(w, this.track.widthAt(from + s));
+    return Math.max(0, w / 2 - WALL_MARGIN);
+  }
+
+  /** The speed this driver wants at a lap distance on its current line, alone on the track. */
+  private ownLimit(at: number): number {
+    // the inside of a bend is a tighter radius than the centre line the profile was made for
+    const k = this.track.curvatureAt(at) * this.offset;
+    const narrow = this.track.widthAt(at) < NARROW_WIDTH ? NARROW_PACE : 1;
+    return this.pace * narrow * this.profile.at(at) * Math.sqrt(clamp(1 - k, 0.5, 1));
+  }
+
+  private followLimit(car: Car, lead: Neighbour, brakes: BrakeModel, horizon: number): number {
+    const at = lead.car.lapDistance;
+    const here = Math.max(1, this.profile.at(at));
+    const leadPace = clamp(lead.speed / here, 0.85, 1);
+    const room = lead.gap - (car.spec.length + lead.car.spec.length) / 2 - (1.5 + 0.12 * car.speed);
+    return followSpeed(
+      { room, speed: lead.speed, plan: (s) => leadPace * this.profile.at(at + s) },
+      brakes,
+      horizon,
+      PLAN_STEP,
+    );
+  }
+
+  /**
+   * Start, carry on or give up a pass. A pass starts only when a car ahead holds this one up, the track is
+   * wide for a while and no braking zone is near; it carries on into a braking zone only when well alongside.
+   */
+  private planPass(
+    car: Car,
+    around: readonly Neighbour[],
+    lead: Neighbour | null,
+    free: number,
+    follow: number,
+    soon: boolean,
+    limit: number,
+  ): { target: Neighbour; side: -1 | 1 } | null {
+    const len = car.spec.length;
+    const v = car.speed;
+    const wide =
+      this.roomAcross(car.lapDistance, Math.max(60, v * 2.5)) * 2 + 2 * WALL_MARGIN >= PASS_WIDTH;
+    if (this.pass) {
+      const id = this.pass.id;
+      const target = around.find((n) => n.car.id === id);
+      if (!target || target.gap < -(len + 2)) {
+        this.pass = null; // done, or gone
+      } else if (
+        target.gap < len * WELL_ALONGSIDE ||
+        (wide && !soon && Math.abs(target.offset + this.pass.side * SIDE_GAP) <= limit + 0.2)
+      ) {
+        return { target, side: this.pass.side };
+      } else {
+        this.pass = null;
+        this.yieldTo = id;
+        return null;
+      }
+    }
+    if (!lead || this.travelled < START_HOLD || !wide || soon) return null;
+    const heldUp = follow < free - 0.3 || lead.speed < free - 2;
+    if (!heldUp || lead.gap > 30 + v * 0.8) return null;
+    const side = passSide(car.trackOffset, lead.offset, limit);
+    if (side === 0) return null;
+    this.pass = { id: lead.car.id, side };
+    return { target: lead, side };
   }
 }

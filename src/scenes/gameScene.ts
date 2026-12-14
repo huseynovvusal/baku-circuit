@@ -31,7 +31,7 @@ export function runGame(
     photo: photoView(num('px'), num('py'), num('pa')),
     viewHeight: num('h'),
   });
-  for (const layer of new Scenery(bakuTrack, game.walls, bakuWorld).layers) game.addLayer(layer);
+  for (const layer of new Scenery(bakuTrack, game.walls, bakuWorld, game.sim.cars).layers) game.addLayer(layer);
   const effects = new CarEffects({
     seed: 1,
     stamp: (x, y, size, colour) => {

@@ -14,7 +14,7 @@ import {
   type Livery,
 } from '@/models/formulaCar';
 import { CarLayer } from '@/render/CarLayer';
-import { FollowCamera } from '@/render/FollowCamera';
+import { FollowCamera, type CameraSubject } from '@/render/FollowCamera';
 import { GameView } from '@/render/GameView';
 import { GroundRenderer } from '@/render/GroundRenderer';
 import { Scene, type SceneLayer } from '@/render/Scene';
@@ -48,9 +48,15 @@ export interface GameOptions {
   readonly viewHeight: number | null;
 }
 
-/** Below this speed (m/s) the camera sits at its nearest, above the far speed at its widest. */
-const ZOOM_NEAR_SPEED = 28;
-const ZOOM_FAR_SPEED = 70;
+/**
+ * The camera sits at its nearest below the first speed (m/s) and pulls back to its widest above the second.
+ * Between them it keeps what it had. It only ever rests at one of the two, where a game pixel is a whole
+ * number of screen pixels; any zoom in between draws uneven pixels that shimmer as the picture moves.
+ */
+const ZOOM_NEAR_BELOW = 30;
+const ZOOM_FAR_ABOVE = 46;
+/** Seconds the camera takes to move between its nearest and its widest view. */
+const ZOOM_SECONDS = 0.7;
 /** Where the player lines up among the opponents, counted from the front (0 = pole). */
 const PLAYER_GRID_PLACE = 4;
 
@@ -102,6 +108,22 @@ export class Game {
   private readonly order: RaceOrder;
   /** 1 = camera at its nearest (slow), 0 = pulled back to the widest view (fast) */
   private closeness = 1;
+  /** where the zoom is heading: true for the nearest view */
+  private zoomNear = true;
+  /** the player as drawn this frame (between two simulation steps), for the camera */
+  private readonly playerView = {
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    heading: 0,
+    speed: 0,
+    forwardSpeed: 0,
+    lapDistance: 0,
+  } satisfies CameraSubject;
+  /** draw time per frame, milliseconds, smoothed; shown on the page for measurements */
+  private drawMs = 0;
+  private frames = 0;
   private effects: GameEffects | null = null;
   private last = 0;
 
@@ -162,7 +184,7 @@ export class Game {
     this.cam.follow(this.player, this.track, 0, true);
     if (this.options.freezeAt !== null) {
       const frames = Math.round(this.options.freezeAt * 60);
-      for (let i = 0; i < frames; i++) this.advance(2, 1 / 60);
+      for (let i = 0; i < frames; i++) this.advance(2, 1 / 60, 1);
       this.render();
       onFrame();
       addEventListener('resize', () => {
@@ -173,8 +195,10 @@ export class Game {
     const frame = (now: number): void => {
       const elapsed = this.last === 0 ? 0 : Math.min(0.1, (now - this.last) / 1000);
       this.last = now;
-      this.advance(this.loop.advance(elapsed), elapsed);
+      this.advance(this.loop.advance(elapsed), elapsed, this.loop.alpha);
+      const t0 = performance.now();
       this.render();
+      this.measure(performance.now() - t0);
       onFrame();
       requestAnimationFrame(frame);
     };
@@ -191,10 +215,14 @@ export class Game {
     return car;
   }
 
-  /** Run simulation steps, then let the camera and the effects catch up by `dt` seconds. */
-  private advance(steps: number, dt: number): void {
+  /**
+   * Run simulation steps, then let the camera and the effects catch up by `dt` seconds. `alpha` (0..1) is
+   * how far the display clock is past the latest step: cars are drawn that far between their last two steps.
+   */
+  private advance(steps: number, dt: number, alpha: number): void {
     this.events.length = 0;
     for (let s = 0; s < steps; s++) {
+      this.cars.capture();
       this.sim.cars.forEach((car, i) => {
         const input = this.drivers[i]?.control(car);
         if (input) this.inputs[i] = input;
@@ -206,17 +234,38 @@ export class Game {
     for (const e of this.events)
       if (e.carId === this.player.id)
         this.cam.shake = Math.max(this.cam.shake, Math.min(1, e.impact / 14));
+    this.cars.blend(alpha);
     const photo = this.options.photo;
     if (photo) this.cam.lookAt(photo.x, photo.y, photo.angle);
-    else this.cam.follow(this.player, this.track, dt);
+    else this.cam.follow(this.viewOfPlayer(), this.track, dt);
     // pull back as the car goes faster: a formula car needs to see further than a rally car
-    const want =
-      1 -
-      smoothstep(
-        clamp((this.player.speed - ZOOM_NEAR_SPEED) / (ZOOM_FAR_SPEED - ZOOM_NEAR_SPEED), 0, 1),
-      );
-    this.closeness = photo ? 0 : this.closeness + (want - this.closeness) * Math.min(1, dt * 1.4);
+    const speed = this.player.speed;
+    if (speed > ZOOM_FAR_ABOVE) this.zoomNear = false;
+    else if (speed < ZOOM_NEAR_BELOW) this.zoomNear = true;
+    const step = dt / ZOOM_SECONDS;
+    this.closeness = photo ? 0 : clamp(this.closeness + (this.zoomNear ? step : -step), 0, 1);
     this.effects?.update(this.sim.cars, this.inputs, this.events, dt);
+  }
+
+  private viewOfPlayer(): CameraSubject {
+    const car = this.player;
+    const shown = this.cars.shownPose(car);
+    const v = this.playerView;
+    v.x = shown.x;
+    v.y = shown.y;
+    v.heading = shown.heading;
+    v.lapDistance = shown.lapDistance;
+    v.vx = car.vx;
+    v.vy = car.vy;
+    v.speed = car.speed;
+    v.forwardSpeed = car.forwardSpeed;
+    return v;
+  }
+
+  /** Keeps a smoothed draw time and puts it on the page every half second (`data-draw-ms`). */
+  private measure(ms: number): void {
+    this.drawMs += (ms - this.drawMs) * 0.05;
+    if (++this.frames % 30 === 0) document.documentElement.dataset.drawMs = this.drawMs.toFixed(2);
   }
 
   private render(): void {
@@ -229,7 +278,7 @@ export class Game {
       (this.jitter() - 0.5) * shake,
       (this.jitter() - 0.5) * shake,
     );
-    v.present(this.cam.subX, this.cam.subY, 1 + (v.closeFactor - 1) * this.closeness);
+    v.present(this.cam.subX, this.cam.subY, 1 + (v.closeFactor - 1) * smoothstep(this.closeness));
     v.ctx.fillStyle = '#cbc2ad';
     v.ctx.fillRect(0, 0, v.width, v.height);
     this.ground.draw(

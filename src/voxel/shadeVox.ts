@@ -77,9 +77,14 @@ function faceLight(
   let f: number;
   if (up) {
     // contact shadow where something taller stands right next to this top face
-    const tall = !open(-1, 0, 1) || !open(1, 0, 1) || !open(0, -1, 1) || !open(0, 1, 1);
+    const rises = (dx: number, dy: number): boolean =>
+      !open(dx, dy, 1) && (vox.stepShadow || !open(dx, dy, 2));
+    const tall = rises(-1, 0) || rises(1, 0) || rises(0, -1) || rises(0, 1);
     f = tall ? 0.86 : 1;
     if (kind !== VoxKind.Flat && (nx !== 0 || ny !== 0)) f += 0.07 * facing;
+  } else if (!vox.stepShadow && nx === 0 && ny === 0) {
+    // buried voxel: in a stack it only shows as the one-pixel riser under a step, which belongs to the slope
+    f = faceLight(vox, x, y, z + 1, vox.kindAt(x, y, z + 1), opts);
   } else if (kind === VoxKind.Flat) {
     f = 0.9;
   } else {
