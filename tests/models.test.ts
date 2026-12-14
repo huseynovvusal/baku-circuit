@@ -127,8 +127,8 @@ describe('real sizes', () => {
 
   it('Maiden Tower anchor puts the cylinder on its OSM centre', () => {
     const { anchor, cylinderOffset } = MAIDEN_TOWER;
-    expect(anchor.x + cylinderOffset.x).toBeCloseTo(-490.7, 6);
-    expect(anchor.y + cylinderOffset.y).toBeCloseTo(315.47, 6);
+    expect(anchor.x + cylinderOffset.x).toBeCloseTo(-491.39, 6);
+    expect(anchor.y + cylinderOffset.y).toBeCloseTo(316.8, 6);
     // the buttress runs east, so the model centre lies east of the cylinder centre
     expect(cylinderOffset.x).toBeLessThan(-4);
     expect(cylinderOffset.y).toBe(0);

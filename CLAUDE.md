@@ -21,7 +21,7 @@ geographic data. Personal project of Vusal Huseynov. Not for app stores.
   stacks, oblique 0.72 projection, chase camera constants, ground tiles, particles) but not a 1:1 port: real sizes,
   open-wheel cars, real city. The source HTML is a reference only and stays outside the repo. If it is needed and
   missing, ask the user to upload it again.
-- Scale: world units are metres. 8 game pixels per metre, 1 voxel = 0.125 m (`src/core/units.ts`). Real sizes
+- Scale: world units are metres. 16 game pixels per metre (`src/core/units.ts`). Cars are full-detail models (16 voxels per metre); scenery models and ground tiles use a coarse grid of 8 per metre drawn 2 px per unit. Real sizes
   everywhere: car 5.6 x 2.0 m, track width from data.
 - Simulation (`src/sim`) is deterministic, fixed 120 Hz, input-driven (`CarInput` in, `SimEvent` out), with no DOM,
   clock or randomness inside. Rendering, camera and effects live outside it. Keep it that way: multiplayer is planned.
@@ -57,25 +57,34 @@ tests         Vitest
 - `?scene=map` flat debug map (`x`, `y`, `zoom`). `?scene=gallery` model sheet. `?scene=city&x=&y=&angle=` free camera.
 - One-off screenshot: `node tools/shots/shoot.mjs --dev --url='?demo=1&t=5' --out=/path/x.png` (`--port=` if 4179 is busy).
 
-## Geo pipeline (run from repo root, needs numpy, cairocffi, pillow)
-1. `python3 tools/geo/trace.py tools/geo/baku-osm.geojson tools/geo/baku-bacinger-az-2016.geojson` snaps the
-   bacinger line (MIT, coarse) onto OSM streets, resamples every 4 m.
-2. `python3 tools/geo/corners.py` orients the lap with the pit lane, rolls it so index 0 is the start line, detects corners.
-3. `python3 tools/geo/separate.py` pushes apart laps that snapped onto the same street (Neftchilar carriageways).
-4. `python3 tools/geo/corners.py` again (corner indices after step 3).
-5. `python3 tools/geo/export_world.py tools/geo/baku-osm.geojson assets/tracks/baku/track.json assets/tracks/baku/world.json`
-6. `python3 tools/geo/render.py` writes `docs/research/baku-track-preview.png` for a visual check.
+## Geo pipeline (run from repo root, needs numpy and pillow)
+1. `python3 tools/geo/build_track.py` writes `assets/tracks/baku/track.json`: routes the lap along OSM street
+   centre lines through the 8 `highway=raceway` connectors (`centreline.py`), makes room for the track beside
+   buildings and the other carriageway (`clearance.py`), names T1 to T20 (`corners.py`), adds `elev`
+   (`elevation.py`, SRTM calibrated to -24 m and +2.8 m), `width` (`width.py`) and the pit lane (`pitlane.py`).
+   Pass a path to write elsewhere.
+2. `python3 tools/geo/export_world.py tools/geo/baku-osm.geojson assets/tracks/baku/track.json assets/tracks/baku/world.json`
+   (same projection as the track; rerun only if the OSM extract or `geo.py` changes).
+3. `python3 tools/geo/preview.py /some/dir/out.png [track.json] [x0 y0 x1 y1 [px per m]]` or `--profile` for a
+   visual check. Keep the pictures outside the repo.
+- `python3 tools/geo/dem_crop.py N40E049.hgt.gz` is only needed if the area changes (writes `tools/geo/baku-srtm1.json`).
 
-Coordinates: metres, x east, y south (screen-down), origin lat0/lon0 in track.json.
-OSM data is ODbL: the game must credit "© OpenStreetMap contributors".
+Coordinates: metres, x east, y south (screen-down), origin lat0/lon0 in track.json, WGS84 metres per degree at
+lat0 (`tools/geo/geo.py`). Hard-coded world positions must use the same projection.
+Credits: "© OpenStreetMap contributors" (ODbL, must be shown in the game), NASA SRTM (public domain).
+The bacinger line (MIT) is only a cross-check now.
 
 ## Known gaps (see docs/research/baku-city-circuit.md)
-- Lap measures ~5945 m vs official 6003 m.
-- Detector finds 16 corners, official count is 20 (fast kinks on the Neftchilar straight are too gentle).
-  Corner numbers are therefore not the official ones yet. T1-T4 (L, L, L, R) match.
-- No per-corner elevation in the data yet. Copernicus GLO-30 has no tile for Azerbaijan; SRTM 1" is reachable at
-  `elevation-tiles-prod.s3.amazonaws.com/skadi/N40/N40E049.hgt.gz` and matches the known shape. Known: 26.8 m total change, low ~-24 m on the seafront, high at T13, climb T8-T11.
-- Track width only known at the castle (7.6 m at T8/T9). Use ~12 m elsewhere until checked.
+- Lap is 5962 m against the official 6003 m (-0.68 %): OSM street centre lines, not the surveyed line. Not scaled.
+- Start line position is an estimate (230 m before the T1 apex); OSM has none.
+- Corners T1 to T20 come from geometry (`LLLRLRRLRLRLLLLLRLRR`); not yet compared by eye with the official map.
+- Width: only 7.6 m (castle, T8 to T12) is published. 14 m where OSM has 4 or more lanes and 12 m elsewhere
+  are estimates.
+- Elevation is the SRTM shape calibrated to the two official numbers (-24 m low on the start straight, high at
+  T13, 26.8 m total); absolute error about 2 to 3 m.
+- Pit lane: centre line only (13 m left of the track along the pit wall). No garages or speed-limit lines.
+- Autopilot touches the wall in the T9/T10 slalom (impact 7 to 8): the speed profile smooths curvature over 20 m.
+- Sector lines are not sourced: lap timing uses three equal sectors.
 - Surface: asphalt everywhere (no cobbles on track).
 
 ## Roadmap

@@ -54,7 +54,7 @@ const HATCH: Rgb = 0x6f675b;
 const LIGHT = { x: -0.55, y: -0.83 } as const;
 
 /** Where the cylinder centre stands in OSM, world metres (x east, y south). */
-const CENTRE_WORLD = { x: -490.7, y: 315.47 } as const;
+const CENTRE_WORLD = { x: -491.39, y: 316.8 } as const;
 
 export const MAIDEN_TOWER = {
   /** world position (metres) the model centre, i.e. the sprite anchor, must be drawn at, with model angle 0 */

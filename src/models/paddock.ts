@@ -116,7 +116,14 @@ export function buildPitBuilding(brand: Brand): Vox {
   v.box(3, front - 42, 0, L - 3, front - 40, floor - 4, (x, _y, z) =>
     z > 18 ? 0x8d9199 : x % 12 < 2 ? GARAGE : 0x4a4f5a,
   );
-  for (let x = 8; x < 22; x += 5) v.box(x, front - 40, 0, x + 4, front - 36, 5, BLACK);
+  v.box(3, front - 40, 0, L - 3, front, 1, (x, y) =>
+    y === front - 1 || x === 3 || x === L - 4
+      ? brand.field
+      : (x + y) % 16 === 0
+        ? 0x7d828b
+        : 0x9da2aa,
+  );
+  for (let x = 8; x < 22; x += 5) v.box(x, front - 40, 1, x + 4, front - 36, 6, BLACK);
   // fascia and balcony slab stick out over the pit lane
   v.box(
     0,

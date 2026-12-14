@@ -59,10 +59,20 @@ export class SpeedProfile {
     return Math.min(top, Math.sqrt((g * s.gripLateral) / (k - aero)));
   }
 
+  /**
+   * The curvature to plan for at a sample: the mean over 20 m, but never less than most of the sharpest
+   * point close by. A plain mean lets a short kink between walls (the castle slalom) be taken too fast.
+   */
   private static smoothCurvature(track: Track, i: number): number {
     const n = track.curvature.length;
     let sum = 0;
-    for (let k = -2; k <= 2; k++) sum += track.curvature[(i + k + n) % n] ?? 0;
-    return sum / 5;
+    let peak = 0;
+    for (let k = -2; k <= 2; k++) {
+      const c = track.curvature[(i + k + n) % n] ?? 0;
+      sum += c;
+      if (Math.abs(k) <= 1) peak = Math.max(peak, Math.abs(c));
+    }
+    const mean = sum / 5;
+    return Math.max(Math.abs(mean), 0.8 * peak);
   }
 }
