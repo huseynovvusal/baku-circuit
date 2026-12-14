@@ -53,10 +53,10 @@ export class Mixer {
     this.applause = this.buffer(2.5, (d) => applause(d, rate, this.rng));
 
     const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -9;
+    comp.threshold.value = -12;
     comp.knee.value = 6;
     comp.ratio.value = 10;
-    comp.attack.value = 0.003;
+    comp.attack.value = 0.002;
     comp.release.value = 0.15;
     comp.connect(ctx.destination);
     this.master = gainNode(ctx, volume);
@@ -72,7 +72,7 @@ export class Mixer {
     this.cars = bus(0.95);
     this.tyres = bus(0.8);
     this.hits = bus(0.9);
-    this.ambience = bus(0.7);
+    this.ambience = bus(1.2);
 
     // two short slap-back delays with a darkening feedback loop: engines between stone walls
     this.echoSend = gainNode(ctx, 0);

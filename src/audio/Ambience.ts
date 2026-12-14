@@ -98,7 +98,7 @@ export class Ambience {
       .connect(out);
     white
       .connect(filterNode(ctx, 'bandpass', 380, 0.5))
-      .connect(gainNode(ctx, 0.12))
+      .connect(gainNode(ctx, 1.2))
       .connect(cityG);
 
     this.wind = new Smoothed(windG.gain, 0.6);
@@ -126,12 +126,12 @@ export class Ambience {
     }
     this.gust += (this.gustTarget - this.gust) * (1 - Math.exp(-dt / 1.2));
     const windy = (0.35 + 0.65 * z.sea) * (0.25 + 0.75 * this.gust);
-    this.wind.set(0.16 * windy, time);
+    this.wind.set(0.3 * windy, time);
     this.windHz.set(320 + 520 * this.gust, time);
     this.windLow.set(0.035 * windy, time);
     this.whistle.set(0.035 * windy * this.gust, time);
     this.leaves.set(0.07 * z.park * (0.3 + 0.7 * this.gust), time);
-    this.city.set(0.045 * z.city, time);
+    this.city.set(0.03 * z.city, time);
     this.crowd.set(0.09 * z.crowd * (0.6 + 0.8 * clamp(excite, 0, 1)), time);
     this.surfZone.set(0.32 * z.sea, time);
     if (time >= this.nextWave) {
