@@ -409,7 +409,15 @@ export function buildEldarPine(variant: number): Vox {
       v.ellipsoid(bx, by, bz, tuft * 1.3, tuft * 1.3, tuft * 0.7, foliage);
       // now and then a smaller tuft half way out, so the inner crown is not empty
       if (rnd() < 0.4)
-        v.ellipsoid((bx + trunkAt(z)) / 2, (by + c) / 2, bz, tuft * 0.8, tuft * 0.8, tuft * 0.5, foliage);
+        v.ellipsoid(
+          (bx + trunkAt(z)) / 2,
+          (by + c) / 2,
+          bz,
+          tuft * 0.8,
+          tuft * 0.8,
+          tuft * 0.5,
+          foliage,
+        );
     }
   }
   // leader at the top

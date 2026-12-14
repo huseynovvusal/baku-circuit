@@ -20,7 +20,7 @@ import { GroundRenderer } from '@/render/GroundRenderer';
 import { Scene, type SceneLayer } from '@/render/Scene';
 import { LapTimer } from '@/race/LapTimer';
 import { RaceOrder } from '@/race/RaceOrder';
-import { startGrid } from '@/race/StartGrid';
+import { slotCentre, startGrid, type GridSlot } from '@/race/StartGrid';
 import type { Car } from '@/sim/Car';
 import { FORMULA_SPEC } from '@/sim/CarSpec';
 import { SIM_DT, Simulation } from '@/sim/Simulation';
@@ -146,7 +146,10 @@ export class Game {
     const place = Math.min(PLAYER_GRID_PLACE, options.opponents);
     const mine = grid[place] ?? { back: 0, offset: 0 };
     const profile = new SpeedProfile(track, FORMULA_SPEC);
-    this.player = this.addCar(0, options.startAt, mine.offset);
+    // every car stands in its painted grid box; startAt moves the whole grid along the lap (0 = the real grid)
+    const boxAt = (slot: GridSlot): number =>
+      options.startAt + slotCentre(slot, FORMULA_SPEC.length);
+    this.player = this.addCar(0, boxAt(mine), mine.offset);
     this.drivers.push(
       options.demo
         ? new RaceDriver(track, profile, this.sim.cars, { pace: 1, line: 0 }, SIM_DT)
@@ -154,7 +157,7 @@ export class Game {
     );
     grid.forEach((slot, i) => {
       if (i === place) return;
-      this.addCar(i + 1, options.startAt + mine.back - slot.back, slot.offset);
+      this.addCar(i + 1, boxAt(slot), slot.offset);
       this.drivers.push(new RaceDriver(track, profile, this.sim.cars, styleOf(i), SIM_DT));
     });
     this.order = new RaceOrder(track.length);
