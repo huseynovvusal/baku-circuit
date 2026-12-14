@@ -8,5 +8,9 @@ export const enum ParticleKind {
   Chip,
   /** rubber crumbs and grit: small, low, gone when they land */
   Dust,
+  /** a tongue of exhaust flame: bright, gone in a tenth of a second, floats without falling */
+  Flame,
+  /** a fleck of shimmering hot air behind the exhaust: faint, short-lived, floats */
+  Haze,
 }
-export const PARTICLE_KINDS = 4;
+export const PARTICLE_KINDS = 6;

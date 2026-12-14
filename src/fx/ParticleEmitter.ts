@@ -1,8 +1,8 @@
 import type { Rgb } from '@/core/color';
 import { TAU } from '@/core/math';
 import type { Rng } from '@/core/rng';
-import { M_PER_VOX } from '@/core/units';
-import { CRASH_SMOKE, SMOKE } from './palette';
+import { M_PER_VOX, PX_PER_M } from '@/core/units';
+import { BRAKE_DUST, CRASH_SMOKE, SMOKE } from './palette';
 import { ParticleKind } from './ParticleKind';
 import type { ParticleSystem } from './ParticleSystem';
 
@@ -129,6 +129,65 @@ export class ParticleEmitter {
       0,
       this.pick(colours, 0x8c8679),
       0,
+    );
+  }
+
+  /**
+   * A tongue of exhaust flame at (x, y, z), moving at (vx, vy). `blue`: the hot blue of a rich pop rather
+   * than the usual yellow.
+   */
+  flame(x: number, y: number, z: number, vx: number, vy: number, blue: boolean): void {
+    this.particles.spawn(
+      ParticleKind.Flame,
+      x,
+      y,
+      z,
+      vx,
+      vy,
+      this.range(-0.2, 0.3),
+      this.range(0.05, 0.12),
+      this.range(1.5, 2.6) / PX_PER_M,
+      0,
+      0,
+      (this.byte() & 0xfe) | (blue ? 1 : 0),
+    );
+  }
+
+  /** A fleck of hot air behind the exhaust, drifting with the car. */
+  haze(x: number, y: number, z: number, vx: number, vy: number): void {
+    this.particles.spawn(
+      ParticleKind.Haze,
+      x + this.range(-0.15, 0.15),
+      y + this.range(-0.15, 0.15),
+      z,
+      vx,
+      vy,
+      this.range(0.1, 0.35),
+      this.range(0.12, 0.26),
+      M_PER_VOX,
+      0,
+      0,
+      this.byte(),
+    );
+  }
+
+  /** A small dark puff of brake dust from a wheel under a very hard stop. */
+  brakeDust(x: number, y: number, vx: number, vy: number): void {
+    const a = this.rng() * TAU;
+    const spread = this.range(0.2, 1);
+    this.particles.spawn(
+      ParticleKind.Smoke,
+      x,
+      y,
+      this.range(0.2, 0.45),
+      vx + Math.cos(a) * spread,
+      vy + Math.sin(a) * spread,
+      this.range(0.1, 0.4),
+      this.range(0.3, 0.55),
+      this.range(0.07, 0.12),
+      this.range(0.35, 0.6),
+      this.pick(BRAKE_DUST, 0x57524c),
+      this.byte(),
     );
   }
 

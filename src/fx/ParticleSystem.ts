@@ -10,6 +10,8 @@ const SMOKE_LIFT_DRAG = 1.1;
 const SPARK_DRAG = 1.2;
 const DUST_DRAG = 2.5;
 const CHIP_AIR_DRAG = 0.4;
+/** flames and hot air are slowed hard by the air they burst into */
+const FLAME_DRAG = 7;
 const SPARK_BOUNCE = 0.45;
 const CHIP_BOUNCE = 0.38;
 /** share of the ground speed a piece keeps through a bounce */
@@ -149,6 +151,7 @@ export class ParticleSystem {
     const dustDrag = Math.exp(-DUST_DRAG * dt);
     const chipDrag = Math.exp(-CHIP_AIR_DRAG * dt);
     const friction = Math.exp(-GROUND_FRICTION * dt);
+    const flameDrag = Math.exp(-FLAME_DRAG * dt);
     for (let i = 0; i < this.count; i++) {
       const life = (this.life[i] ?? 0) - dt;
       if (life <= 0) {
@@ -163,7 +166,11 @@ export class ParticleSystem {
       let vz = this.vz[i] ?? 0;
       let z = this.z[i] ?? 0;
       const kind = this.kind[i] as ParticleKind;
-      if (kind === ParticleKind.Smoke) {
+      if (kind === ParticleKind.Flame || kind === ParticleKind.Haze) {
+        vx *= flameDrag;
+        vy *= flameDrag;
+        z = Math.max(0, z + vz * dt);
+      } else if (kind === ParticleKind.Smoke) {
         vx *= smokeDrag;
         vy *= smokeDrag;
         vz *= liftDrag;

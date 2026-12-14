@@ -24,3 +24,10 @@ export const RUBBER_MARK: readonly string[] = [
 /** Where bodywork ground along a barrier or the road. */
 export const SCRAPE_MARK = 'rgba(16,15,20,0.3)';
 export const SCORCH_MARK = 'rgba(10,10,12,0.22)';
+/** Exhaust flame: a yellow-orange tongue, and the hotter blue one of a rich pop. Hottest first. */
+export const FLAME: readonly string[] = ['#fff1b8', '#ffb233', '#ff6a1c', '#c23a18'];
+export const FLAME_BLUE: readonly string[] = ['#eef6ff', '#8cc2ff', '#4f78ff', '#2c3fb8'];
+/** Shimmering hot air: a pale warm fleck at low opacity. */
+export const HAZE = '#fff6e6';
+/** Carbon brake dust: dark warm greys. */
+export const BRAKE_DUST: readonly Rgb[] = [0x57524c, 0x6b655e, 0x46423d];
