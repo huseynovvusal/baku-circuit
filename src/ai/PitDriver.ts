@@ -12,17 +12,26 @@ export interface PitRun {
   readonly stopAt: number | null;
   /** metres along the lane of the box the car pulls away from; null when it has not stopped */
   readonly leftFrom: number | null;
+  /** red flag: stand still in the fast lane at this many metres along it (the queue's head); left out: none */
+  readonly holdAt?: number | null;
 }
 
 /** Speed the driver holds between the speed lines, m/s (a little under the limit). */
-export const PIT_CRUISE = PIT_SPEED_LIMIT - 0.8;
+export const PIT_CRUISE = PIT_SPEED_LIMIT - 0.5;
 /** Where the lane runs on the track's edge the car keeps this far towards the track from the lane centre, metres. */
 const STRIP_LINE = 0.5;
-/** Braking planned down to the limit before the speed line, m/s^2, and for the stop in the box. */
+/**
+ * Braking planned down to the limit before the speed line, m/s^2, and for the stop in the box (a real car pulls
+ * up on its marks from the limit in about 35 m).
+ */
 const LIMIT_DECEL = 20;
-const STOP_DECEL = 4;
+const STOP_DECEL = 7;
 /** Sideways grip planned for the lane's bends, m/s^2. */
 const LANE_GRIP = 14;
+/** The bends are looked for this far ahead, in steps, and braked for at this rate, metres and m/s^2. */
+const BEND_LOOK = 40;
+const BEND_STEP = 2;
+const BEND_DECEL = 10;
 /** The car moves from the fast lane into the box over this stretch, ending this far before the stop, metres. */
 const INTO_BOX = 16;
 const INTO_BOX_END = 6;
@@ -31,11 +40,24 @@ const OUT_OF_BOX = 15;
 const OUT_OF_BOX_START = 2;
 /** Leaving the lane the car stays this far in from the track's left edge, metres (the exit blend line). */
 const EXIT_EDGE = 1.7;
+/** Along the pit exit line the car's centre stays this far on the lane side of it, metres (half a car). */
+const EXIT_LINE_KEEP = 1;
+/**
+ * Heading for the lane the car keeps this far in from the track's left edge until the lane itself is on that
+ * side (the lane leaves the lap from the middle of the road; a car about to pit gets out of the racing line).
+ */
+const ENTRY_EDGE = 2;
 /** Gap kept to a car ahead in the same lane, metres between centres. */
 const FOLLOW_GAP = 9;
 /** Plus this many seconds of the car's own speed, and the braking planned to keep it, m/s^2. */
 const FOLLOW_HEADWAY = 0.25;
 const FOLLOW_DECEL = 12;
+/** Cars bound for the lane are queued for up to this far ahead (lane metres) and this far off the lane's line. */
+const QUEUE_AHEAD = 60;
+const QUEUE_SIDE = 4.5;
+const FREE_RUN: PitRun = { stopAt: null, leftFrom: null };
+/** Too close: m/s slower than the car ahead per metre short of the gap. */
+const FOLLOW_OPEN = 0.4;
 /**
  * Cars this far to either side count as ahead in the same lane, metres between centres: more than a car's
  * width, so a car the lane is about to merge with is followed too; less than fast lane to box line.
@@ -59,6 +81,8 @@ export class PitDriver {
     private readonly lane: PitLane,
     private readonly profile: SpeedProfile,
     private readonly cars: readonly Car[],
+    /** is a car in the lane or on its way in? Such cars are queued for by lane order on the way in */
+    private readonly bound: (carId: number) => boolean = () => false,
   ) {}
 
   /** Metres right of the lane centre the car aims for at s. */
@@ -76,8 +100,12 @@ export class PitDriver {
     if (run.leftFrom !== null)
       box = Math.max(box, 1 - smooth((s - (run.leftFrom + OUT_OF_BOX_START)) / OUT_OF_BOX));
     const line = base + (BOX_LINE - base) * box;
-    // past the last speed line the lane runs back onto the track: the car keeps to its left edge
-    return s > lane.limitTo ? Math.min(line, lane.edgeLateralAt(s, EXIT_EDGE)) : line;
+    // before the first speed line and past the last the lane runs on the track: the car keeps to its left edge
+    if (s < lane.limitFrom) return Math.min(line, lane.edgeLateralAt(s, ENTRY_EDGE));
+    if (s <= lane.limitTo) return line;
+    // and on the pit side of the exit line while it runs (crossing it is a penalty)
+    const keep = s <= lane.exitLineTo ? lane.lineLateralAt(s) - EXIT_LINE_KEEP : Infinity;
+    return Math.min(line, lane.edgeLateralAt(s, EXIT_EDGE), keep);
   }
 
   /** The speed the car may have at s, m/s. */
@@ -92,10 +120,16 @@ export class PitDriver {
       );
     } else if (s <= lane.limitTo) v = PIT_CRUISE;
     else v = 0.9 * this.profile.at(lapDistance);
-    const k = Math.abs(lane.curvatureAt(s));
-    if (k > 1e-4) v = Math.min(v, Math.sqrt(LANE_GRIP / k));
+    // the lane's bends a little ahead too, braked for in time (the swings behind the pit wall are sharp)
+    for (let ds = 0; ds <= BEND_LOOK; ds += BEND_STEP) {
+      const k = Math.abs(lane.curvatureAt(s + ds));
+      if (k > 1e-4) v = Math.min(v, Math.sqrt(LANE_GRIP / k + 2 * BEND_DECEL * ds));
+    }
     if (run.stopAt !== null)
       v = Math.min(v, Math.sqrt(2 * STOP_DECEL * Math.max(0, run.stopAt - s)));
+    const hold = run.holdAt ?? null;
+    if (hold !== null && s <= hold + 1)
+      v = Math.min(v, Math.sqrt(2 * STOP_DECEL * Math.max(0, hold - s)));
     return v;
   }
 
@@ -119,7 +153,7 @@ export class PitDriver {
       this.speedAt(s, run, car.lapDistance),
       this.speedAt(look, run, car.lapDistance),
     );
-    target = Math.min(target, this.followLimit(car));
+    target = Math.min(target, this.followLimit(car), this.queueLimit(car, s));
     const limiter = s > -10 && s <= lane.limitTo + 2;
     if (target < 0.05 && v < STILL) return { steer, throttle: 0, brake: 0, limiter };
     if (v > target + 0.3 && car.forwardSpeed > 0.6) {
@@ -128,6 +162,27 @@ export class PitDriver {
     }
     const throttle = clamp((target - v) * 0.6, 0, 1);
     return { steer, throttle, brake: 0, limiter };
+  }
+
+  /**
+   * On the way in, before the first speed line: cars bound for the lane merge into its single file in lane
+   * order, whatever side of the road they come from. The car further back (lane metres, then the higher id)
+   * drops in FOLLOW_GAP behind; two cars arriving side by side no longer squeeze into the strip together.
+   */
+  private queueLimit(car: Car, s: number): number {
+    const lane = this.lane;
+    if (s >= lane.limitFrom) return Infinity;
+    let limit = Infinity;
+    for (const other of this.cars) {
+      if (other === car || !this.bound(other.id)) continue;
+      const at = lane.locate(other.x, other.y);
+      const gap = at.s - s;
+      if (gap < 0 || gap > QUEUE_AHEAD || (gap === 0 && other.id > car.id)) continue;
+      // only cars already on the lane's line: one still racing in the middle of the road is the race driver's
+      if (Math.abs(at.lateral - this.lineAt(at.s, FREE_RUN)) > QUEUE_SIDE) continue;
+      limit = Math.min(limit, gapSpeed(other.speed, gap - FOLLOW_GAP - FOLLOW_HEADWAY * car.speed));
+    }
+    return limit;
   }
 
   /** Speed that keeps FOLLOW_GAP to the nearest car ahead in the same lane, m/s. */
@@ -145,9 +200,20 @@ export class PitDriver {
       if (Math.abs(side) > FOLLOW_SIDE) continue;
       // room to the car ahead beyond the gap and a short time headway: braking as hard as it may, the car
       // behind still stops short of it
-      const room = Math.max(0, along - FOLLOW_GAP - FOLLOW_HEADWAY * car.speed);
-      limit = Math.min(limit, Math.sqrt(other.speed * other.speed + 2 * FOLLOW_DECEL * room));
+      limit = Math.min(
+        limit,
+        gapSpeed(other.speed, along - FOLLOW_GAP - FOLLOW_HEADWAY * car.speed),
+      );
     }
     return limit;
   }
+}
+
+/**
+ * The speed that closes `room` metres (beyond the gap wanted) to a car ahead at `ahead` m/s and stops short of
+ * it braking at FOLLOW_DECEL; with less room than wanted, slower than the car ahead, so the gap opens again.
+ */
+function gapSpeed(ahead: number, room: number): number {
+  if (room >= 0) return Math.sqrt(ahead * ahead + 2 * FOLLOW_DECEL * room);
+  return Math.max(0, ahead + room * FOLLOW_OPEN);
 }

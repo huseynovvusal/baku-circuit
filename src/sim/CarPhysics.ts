@@ -95,7 +95,7 @@ export class CarPhysics {
     const speed = Math.abs(vf);
     if (car.throttle > 0) {
       const traction = CarPhysics.gripAt(car, speed, s.gripTraction) * surfaceGrip;
-      const engine = s.powerToWeight / Math.max(speed, 6);
+      const engine = (s.powerToWeight * car.powerFactor) / Math.max(speed, 6);
       vf += Math.min(traction, engine) * car.throttle * dt;
     }
     if (car.brake > 0) {
@@ -104,7 +104,7 @@ export class CarPhysics {
       if (vf > 0.5) vf = Math.max(0, vf - decel * dt);
       else if (car.throttle === 0) vf = Math.max(-s.reverseSpeed, vf - 4 * car.brake * dt); // reverse gear
     }
-    const drag = s.dragCoef * towDragFactor(car.tow);
+    const drag = s.dragCoef * towDragFactor(car.tow) * car.dragFactor;
     vf -= sign(vf) * Math.min(Math.abs(vf), (drag * vf * vf + s.rolling) * dt);
     return vf;
   }

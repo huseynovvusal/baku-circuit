@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PitControl, type PitEvent } from '@/race/PitControl';
-import { fixedStops, STOP_GO_SECONDS, STOP_SECONDS } from '@/race/PitTypes';
+import { EXIT_LINE_PENALTY, fixedStops, STOP_GO_SECONDS, STOP_SECONDS } from '@/race/PitTypes';
 import type { RaceEvent } from '@/race/RaceControl';
 import { Car } from '@/sim/Car';
 import { FORMULA_SPEC } from '@/sim/CarSpec';
@@ -93,9 +93,10 @@ class Rig {
 
   /**
    * Drive car 0 down the whole lane at `kmh` (the limit zone at `zoneKmh`), into the box and through the stop
-   * when it stops, out to the end. Returns the ticks it stood in the box.
+   * when it stops, out to the end (past the last speed line `exitLateral` metres right of the lane centre).
+   * Returns the ticks it stood in the box.
    */
-  driveThrough(kmh: number, zoneKmh: number, pit: boolean): number {
+  driveThrough(kmh: number, zoneKmh: number, pit: boolean, exitLateral = 0): number {
     const car = this.cars[0];
     if (!car) throw new Error('no car');
     const input: CarInput = { steer: 0, throttle: 0, brake: 0, pit };
@@ -116,7 +117,8 @@ class Rig {
         released = this.control.phaseOf(car.id) === 'lane';
         continue;
       }
-      const lateral = target !== null && target - s < 20 ? BOX_LINE : FAST_LANE;
+      const lateral =
+        target !== null && target - s < 20 ? BOX_LINE : s > lane.limitTo ? exitLateral : FAST_LANE;
       this.put(car, s, lateral, v);
       this.step([input]);
       s += v * SIM_DT;
@@ -154,6 +156,20 @@ describe('pit lane rules (PitControl)', () => {
     expect(held * SIM_DT).toBeCloseTo(5 + STOP_SECONDS, 1);
     expect(r.events.some((e) => e.type === 'penaltyServed' && e.kind === 'time')).toBe(true);
     expect(r.owed.get(0)).toBe(0);
+  });
+
+  it('crossing the pit exit line on the way out gives one 5 s penalty', () => {
+    const r = new Rig([0]);
+    // the exit line runs on from the last speed line along the strip's track-side edge
+    expect(lane.exitLineTo).toBeGreaterThan(lane.limitTo + 40);
+    expect(lane.exitLineTo).toBeLessThan(lane.length);
+    r.driveThrough(70, 78, false, lane.lineLateralAt(lane.exitLineTo - 20) + 0.4);
+    expect(types(r.events)).toEqual(['pitEntry', 'pitExitLine', 'pitExit']);
+    expect(r.given).toEqual([{ carId: 0, seconds: EXIT_LINE_PENALTY }]);
+    // on the pit side of the line: nothing
+    const clean = new Rig([0]);
+    clean.driveThrough(70, 78, false);
+    expect(clean.given).toEqual([]);
   });
 
   it('a time penalty from race control is served at the stop', () => {

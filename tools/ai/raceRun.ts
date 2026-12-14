@@ -3,6 +3,7 @@ import { RaceDriver, type DriverStyle } from '@/ai/RaceDriver';
 import { rollingSpeed, SpeedProfile } from '@/ai/SpeedProfile';
 import { slotCentre, startGrid } from '@/race/StartGrid';
 import { FORMULA_SPEC } from '@/sim/CarSpec';
+import type { AidSettings } from '@/sim/DriverAids';
 import { SIM_DT, Simulation } from '@/sim/Simulation';
 import { fitTyres, type Compound, type TyreSettings } from '@/sim/Tyres';
 import type { CarInput } from '@/sim/types';
@@ -46,6 +47,8 @@ export interface RaceSetup {
   readonly rolling?: number;
   /** race with tyre wear and temperature; `compounds[i]` is car i's starting set (medium when missing) */
   readonly tyres?: { readonly settings: TyreSettings; readonly compounds?: readonly Compound[] };
+  /** 2026 driver aids (Straight Mode, battery, Overtake Mode); off when missing */
+  readonly aids?: AidSettings;
   /** called after every step, for debugging */
   readonly onStep?: (
     sim: Simulation,
@@ -89,7 +92,7 @@ export function runRace(track: Track, setup: RaceSetup): RaceResult {
   const walls = setup.fixedWalls
     ? (new ProbeWallCollider(segments) as unknown as WallCollider)
     : new WallCollider(segments);
-  const sim = new Simulation(track, walls, setup.tyres?.settings);
+  const sim = new Simulation(track, walls, setup.tyres?.settings, setup.aids);
   const profile = new SpeedProfile(track, FORMULA_SPEC);
   const grid = startGrid(setup.cars);
   const place = Math.min(PLAYER_GRID_PLACE, setup.cars - 1);

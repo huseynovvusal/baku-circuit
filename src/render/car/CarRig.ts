@@ -3,7 +3,9 @@ import { buildFormulaCar } from '@/models/formulaCar';
 import { CAR_LENGTH_VOX, CAR_WIDTH_VOX, FRONT_TYRE_W } from '@/models/car/frame';
 import type { Livery } from '@/models/car/liveries';
 import { assembleCar, buildFormulaBody, compoundOf, type PieceAt } from '@/models/car/rig';
+import { COMPOUNDS } from '@/models/car/palette';
 import { buildFlap, buildRearAxle, buildWheel, WHEEL_BLUR } from '@/models/car/running';
+import { COMPOUNDS as TYRE_COMPOUNDS, type Compound } from '@/sim/Tyres';
 import type { StackPart } from '@/render/LiveStack';
 import type { Vox } from '@/voxel/Vox';
 import { VoxelModel } from '@/voxel/VoxelModel';
@@ -17,20 +19,32 @@ interface WheelSet {
   readonly frontRight: Patterns;
 }
 
-/**
- * Everything needed to draw one animated formula car: the whole car (for its shadow, and for anything that
- * does not animate), the body without wheels and flap, the wheels in every pattern, the flap shut and open.
- */
-export interface CarRig {
+/** The models that carry the tyre compound's sidewall band. */
+export interface BandLook {
   readonly whole: VoxelModel;
-  readonly body: VoxelModel;
   readonly wheels: WheelSet;
-  readonly flap: readonly [shut: VoxelModel, open: VoxelModel];
   /**
    * The whole car with smeared wheels, flap shut and open: a fast car on a straight line looks the same as
    * the rig, at the cost of one model instead of five.
    */
   readonly fast: readonly [shut: VoxelModel, open: VoxelModel];
+}
+
+/**
+ * Everything needed to draw one animated formula car: the whole car (for its shadow, and for anything that
+ * does not animate), the body without wheels and flap, the wheels in every pattern, the flap shut and open.
+ * The fields of BandLook carry the livery's own band; `withTyres` gives them for the set the car runs.
+ */
+export interface CarRig extends BandLook {
+  readonly body: VoxelModel;
+  readonly flap: readonly [shut: VoxelModel, open: VoxelModel];
+  /** The models with the band of `compound` (soft red, medium yellow, hard white); made on first use. */
+  withTyres(compound: Compound): BandLook;
+}
+
+/** Sidewall band colour of a compound (the models' palette, softest first like the tyre model's list). */
+export function bandOf(compound: Compound): Rgb {
+  return COMPOUNDS[TYRE_COMPOUNDS.indexOf(compound)] ?? 0xf2c62e;
 }
 
 const wheelSets = new Map<Rgb, WheelSet>();
@@ -56,15 +70,36 @@ function wheelsFor(compound: Rgb): WheelSet {
 }
 
 export function buildCarRig(l: Livery): CarRig {
-  return {
+  const own = compoundOf(l);
+  const base: BandLook = {
     whole: VoxelModel.fromVox(buildFormulaCar(l)),
-    body: VoxelModel.fromVox(buildFormulaBody(l)),
-    wheels: wheelsFor(compoundOf(l)),
-    flap: [VoxelModel.fromVox(buildFlap(l, false)), VoxelModel.fromVox(buildFlap(l, true))],
+    wheels: wheelsFor(own),
     fast: [
       VoxelModel.fromVox(assembleCar(l, WHEEL_BLUR, false)),
       VoxelModel.fromVox(assembleCar(l, WHEEL_BLUR, true)),
     ],
+  };
+  const looks = new Map<Rgb, BandLook>([[own, base]]);
+  return {
+    ...base,
+    body: VoxelModel.fromVox(buildFormulaBody(l)),
+    flap: [VoxelModel.fromVox(buildFlap(l, false)), VoxelModel.fromVox(buildFlap(l, true))],
+    withTyres(compound: Compound): BandLook {
+      const band = bandOf(compound);
+      let look = looks.get(band);
+      if (!look) {
+        look = {
+          whole: VoxelModel.fromVox(assembleCar(l, null, false, band)),
+          wheels: wheelsFor(band),
+          fast: [
+            VoxelModel.fromVox(assembleCar(l, WHEEL_BLUR, false, band)),
+            VoxelModel.fromVox(assembleCar(l, WHEEL_BLUR, true, band)),
+          ],
+        };
+        looks.set(band, look);
+      }
+      return look;
+    },
   };
 }
 

@@ -9,9 +9,12 @@ import type { PitDriver, PitRun } from './PitDriver';
 import { steerAlong } from './steering';
 
 /** The strategy is asked this far before the pit lane leaves the lap, metres. */
-const DECIDE_BEFORE = 700;
-/** The pit driver takes over this far along the lane (negative: before its start), metres. */
-const TAKE_OVER = -20;
+export const DECIDE_BEFORE = 700;
+/**
+ * The pit driver takes over this far along the lane (negative: before its start), metres: early enough to move
+ * over to the left of the road before braking for the lane.
+ */
+const TAKE_OVER = -220;
 /** After its stop the car is driven out by the pit driver until this far past its box, then to the lane end. */
 const DRIVE_OUT = 20;
 /**
@@ -21,6 +24,10 @@ const DRIVE_OUT = 20;
  */
 const EXIT_HOLD = 50;
 const EXIT_EDGE = 1.7;
+/** On the way in, before the lane starts, the car keeps this far in from the left edge (as PitDriver does). */
+const ENTRY_EDGE = 2;
+/** ... and moves over to that line at this many metres a second (no swerve at 300 km/h). */
+const ENTRY_SHIFT = 3;
 
 /** What the strategy needs from the race: laps a car has done, the race distance. */
 export interface LapSource {
@@ -43,6 +50,8 @@ export class PittingDriver implements Driver {
   private wasInLane = false;
   /** lap distance where the exit hold ends (null: not holding) */
   private holdUntil: number | null = null;
+  /** on the way in, before the lane: the line (metres right of the centre) the car is moving over on */
+  private entryLine: number | null = null;
 
   constructor(
     private readonly base: Driver,
@@ -52,6 +61,8 @@ export class PittingDriver implements Driver {
     private readonly track: Track,
     private readonly strategy: PitStrategy | null,
     private readonly laps: LapSource,
+    /** seconds per call of control() */
+    private readonly dt: number,
   ) {
     this.decideAt = track.wrap((lane.lapAt[0] ?? 0) - DECIDE_BEFORE);
   }
@@ -80,9 +91,17 @@ export class PittingDriver implements Driver {
     if (throughLane) {
       const at = this.lane.locate(car.x, car.y, this.hint);
       this.hint = at.index;
-      if (at.s >= TAKE_OVER && at.s < this.lane.length && Math.abs(at.lateral) < 12)
-        return { ...this.pitDriver.control(car, this.run(car)), pit: this.request };
+      if (at.s >= TAKE_OVER && at.s < this.lane.length && Math.abs(at.lateral) < 12) {
+        const input = { ...this.pitDriver.control(car, this.run(car)), pit: this.request };
+        if (at.s >= 0) return input;
+        // before the lane starts: the pit driver's pedals, steered over to the left of the road at a steady rate
+        const edge = -(this.track.widthAt(car.lapDistance) / 2 - ENTRY_EDGE);
+        const from = this.entryLine ?? car.trackOffset;
+        this.entryLine = Math.max(edge, from - ENTRY_SHIFT * this.dt);
+        return { ...input, steer: steerAlong(this.track, car, this.entryLine) };
+      }
     }
+    this.entryLine = null;
     const input = this.holdExit(car, this.base.control(car));
     return this.request ? { ...input, pit: true } : input;
   }
@@ -120,11 +139,7 @@ export class PittingDriver implements Driver {
     const last = this.last;
     this.last = d;
     if (last === null || !this.strategy || this.request) return;
-    const L = this.track.length;
-    const moved = (((d - last) % L) + L) % L;
-    if (moved > L / 2) return;
-    const passed = (((this.decideAt - last) % L) + L) % L;
-    if (passed > moved || moved === 0) return;
+    if (!passedPoint(last, d, this.decideAt, this.track.length)) return;
     const done = this.laps.lapsDone(car.id);
     this.request = this.strategy.wantsPit(car.id, done, {
       lapsDone: done,
@@ -132,4 +147,13 @@ export class PittingDriver implements Driver {
       stops: this.pits.stopsOf(car.id),
     });
   }
+}
+
+/** Did a car that moved from lap metre `last` to `now` (forwards, less than half a lap) pass `at`? */
+export function passedPoint(last: number, now: number, at: number, lapLength: number): boolean {
+  const L = lapLength;
+  const moved = (((now - last) % L) + L) % L;
+  if (moved > L / 2 || moved === 0) return false;
+  const to = (((at - last) % L) + L) % L;
+  return to <= moved;
 }

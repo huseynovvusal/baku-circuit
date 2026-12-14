@@ -646,3 +646,49 @@ quantized to 1/1024 and the quantized values are what the live sim gets, so play
   RaceResult text).
 - Cross-browser float determinism is not guaranteed; a replay is checked against the same engine build.
 - Live races now drive cars with quantized inputs (steps of 1/1024).
+
+## Phase 3: tyres and pit stops together (built 2026-12-14)
+
+**On by default.** Races, practice and qualifying run the tyre model; races have pit stops with the strategy and
+the two-compound rule (+30 s at the flag). `?tyres=0` switches the tyre model off (grip 1, no tyre stops: the old
+pictures), `?tyrerule=0` the rule. Tyres are fitted once, by `Game` on the `pitStop` event; the strategy only
+names the compound.
+
+**Time lost to a stop.** Measured by `tools/ai/racePits.test.ts`: the time from lap metre 5350 to 750 on the lap
+with the stop against the same car's laps without one. Before: 21.0 s mean (19.5 to 24.0). The lane and the limit
+zone keep their OSM lengths (727 m, 371 m); what changed is how the car drives them:
+
+| Change | Where | Effect |
+|---|---|---|
+| Box approach braking 4 -> 7 m/s^2 | `PitDriver` `STOP_DECEL` | the car no longer crawls the last 60 m to its marks (about -1.5 s) |
+| Cruise 0.8 -> 0.5 m/s under the limit (78.2 km/h) | `PitDriver` `PIT_CRUISE` | about -0.3 s |
+| Lane bends braked for 40 m ahead | `PitDriver.speedAt` | no wall touch at the swing behind the pit wall now that the box braking starts later |
+
+After: **19.4 s mean (18.4 to 20.6)**, real Baku 19.3 s. Lane time line to line 27.3 to 28 s.
+
+**Entry.** A car booked in moves over to the left of the road from 220 m before the lane at 3 m/s (no swerve) and
+keeps 2 m in from the edge until the lane itself is there (`PittingDriver`, `PitDriver.lineAt`). Cars bound for the
+lane queue in lane order (`PitDriver.queueLimit`): two cars arriving side by side no longer squeeze into the strip
+together. Too close behind a car, the follower now drops back instead of holding its speed.
+
+**Exit line.** Painted from the last speed line to where the lane centre is 3.5 m from the track centre
+(`PitLane.exitLineTo`). A car whose centre crosses it (more than half the car on the track side) gets +5 s
+(`PitControl`, reason `pitExitLine`). The pit driver keeps its centre 1 m inside the line.
+
+**Strategy fixes.** A plan made after a stop counted the out-lap's wear but not the share of the lap already
+driven, so a short race could call a second stop a lap after the first (seen: soft to soft with 2 laps left). The
+plan now gives that share back (`stintLife(..., into)`). The fixed per-driver stop spread (-2..+2 laps) shrinks with
+the race distance and never stops so early the last set cannot reach the flag.
+
+**HUD.** "BOX BOX" card under the race-control notice (red: the pit wall calls, P books it; white: booked), the
+engineer's box call on the radio, the stop panel (countdown, new compound, penalty served) and the limiter strip
+(speed / 80) beside the lap box. Wheel sidewall bands follow `car.tyres.compound`.
+
+**Probe** (10 cars, 25 % race = 13 laps, standing start, wear x3.92, rule on): every car stopped once (laps 3 to
+8; medium/soft to hard, hard to medium), 0 wall and 0 car hits (>= 3 m/s) on track and in the lane, no speeding or
+exit-line penalties, rule kept by all. `tools/ai/pits.test.ts` (10 cars, 3 laps, all stop): 0 hits, was 4 car
+contacts.
+
+**Open.** Stops come at 31 to 55 % wear (the plan's wear model is a little pessimistic in traffic). The player gets
+the pit wall's call but chooses the compound nowhere (the strategy's). No pit entry line penalty for cars on the
+track. Exit line end is an estimate (OSM centre line).

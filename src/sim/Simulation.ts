@@ -3,6 +3,7 @@ import { Car } from './Car';
 import { CarCollider } from './CarCollider';
 import { CarPhysics } from './CarPhysics';
 import type { CarSpec } from './CarSpec';
+import { AIDS_OFF, finishAids, prepareAids, type AidSettings } from './DriverAids';
 import { applyLimiter } from './PitLimiter';
 import { updateSlipstream } from './Slipstream';
 import { stepCarTyres, TYRES_OFF, type TyreSettings } from './Tyres';
@@ -29,6 +30,8 @@ export class Simulation {
     private readonly walls: WallCollider,
     /** tyre wear and temperature; off: every car has grip 1 all race */
     public tyres: TyreSettings = TYRES_OFF,
+    /** 2026 driver aids (Straight Mode, battery, Overtake Mode); off: full power, normal drag */
+    public aids: AidSettings = AIDS_OFF,
   ) {}
 
   get time(): number {
@@ -51,15 +54,17 @@ export class Simulation {
     // the wake each car sits in, from where every car is before anyone moves
     updateSlipstream(this.cars);
     const tyres = this.tyres;
-    // the tyres' grip from the end of the last tick is the surface grip of this one
-    for (const car of this.cars)
-      this.physics.step(
-        car,
-        // the pit limiter button cuts the power above the pit speed limit
-        applyLimiter(car, inputs[car.id] ?? NO_INPUT),
-        tyres.enabled ? car.tyres.grip : 1,
-        SIM_DT,
-      );
+    const aids = this.aids;
+    const start = this.time;
+    for (const car of this.cars) {
+      // the pit limiter button cuts the power above the pit speed limit
+      const input = applyLimiter(car, inputs[car.id] ?? NO_INPUT);
+      // the tyres' grip from the end of the last tick is the surface grip of this one
+      const grip = tyres.enabled ? car.tyres.grip : 1;
+      // battery, flaps and Overtake Mode set this tick's power and drag
+      if (aids.enabled) prepareAids(car, input, aids, grip, this.track.length, SIM_DT);
+      this.physics.step(car, input, grip, SIM_DT);
+    }
     this.contacts.resolve(this.cars, events);
     for (const car of this.cars) {
       // walls last: whatever the cars did to each other, nobody ends a tick inside a barrier
@@ -67,6 +72,7 @@ export class Simulation {
       this.updateTrackPosition(car, false);
       if (tyres.enabled) stepCarTyres(car, tyres, SIM_DT);
     }
+    if (aids.enabled) finishAids(this.cars, aids, this.track.length, start, SIM_DT);
     this.tick++;
     return events;
   }

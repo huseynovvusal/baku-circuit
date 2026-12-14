@@ -34,14 +34,16 @@ import { TrackLimits } from '@/race/TrackLimits';
 import { CompoundRule } from '@/race/TyreRule';
 import { tyreSettings } from '@/race/TyreSetup';
 import { startingCompound, Strategy } from '@/ai/Strategy';
-import { fitTyres, type Compound } from '@/sim/Tyres';
+import { fitTyres, TYRES_OFF, type Compound } from '@/sim/Tyres';
 import type { Car } from '@/sim/Car';
 import { FORMULA_SPEC } from '@/sim/CarSpec';
+import { aidsFor } from '@/sim/DriverAids';
 import { SIM_DT, Simulation } from '@/sim/Simulation';
 import type { CarInput, SimEvent } from '@/sim/types';
 import { WallCollider } from '@/sim/WallCollider';
 import { Hud } from '@/ui/Hud';
 import { GroundPlan } from '@/world/GroundPlan';
+import { overtakeLines } from '@/world/overtakeLines';
 import type { Track } from '@/world/track';
 import { TrackWalls } from '@/world/TrackWalls';
 import type { WorldFile } from '@/world/types';
@@ -53,6 +55,10 @@ import { PitButtons } from '@/drivers/PitButtons';
 import type { PitEvent } from '@/race/PitControl';
 import { fixedStops } from '@/race/PitTypes';
 import { PitLane } from '@/world/PitLane';
+import type { ForcedIncident } from '@/race/Neutralisation';
+import { buildSafetyCar } from '@/models/safetyCar';
+import { VoxelModel } from '@/voxel/VoxelModel';
+import { RaceNeutral } from './RaceNeutral';
 
 export interface GameOptions {
   /** the autopilot drives instead of the keyboard */
@@ -91,8 +97,12 @@ export interface GameOptions {
   readonly startTyre?: Compound;
   /** tyre wear multiplier on top of the race-distance scaling; 0 = no wear; left out: 1 */
   readonly tyreWear?: number;
-  /** two dry compounds or +30 s at the flag (switch on once cars can make pit stops) */
+  /** two dry compounds or +30 s at the flag, in a race with pit stops; left out: on (`?tyrerule=0` off) */
   readonly compoundRule?: boolean;
+  /** tyre wear and temperature; false: grip 1 all race and no tyre stops, the old behaviour (`?tyres=0`) */
+  readonly tyres?: boolean;
+  /** an incident set up in advance (`?incident=<lap metres>@<seconds>&type=yellow|vsc|sc|red`) */
+  readonly incident?: ForcedIncident | null;
 }
 
 /**
@@ -147,6 +157,10 @@ export class Game {
   readonly pitLane: PitLane | null;
   /** pit stops: the lane rules, the computer cars' pit wall, the player's buttons and auto-park */
   readonly pits: PitStops | null = null;
+  /** flags and neutralisation on the game's side: the safety car, the drivers' rules, the red flag */
+  readonly neutral: RaceNeutral | null = null;
+  /** the cars the computer drivers look at: the simulation's, plus the safety car while it is out */
+  private readonly aware: Car[] = [];
   /** what the pit lane announced during the latest advance(), for the graphics and the sound */
   readonly pitEvents: PitEvent[] = [];
   readonly view: GameView;
@@ -248,7 +262,7 @@ export class Game {
         } else {
           // the style of the seat's place on the standard grid: a driver races the same way from anywhere
           const style = styleOf(seat <= place ? seat - 1 : seat);
-          this.drivers.push(new RaceDriver(track, profile, this.sim.cars, style, SIM_DT));
+          this.drivers.push(new RaceDriver(track, profile, this.aware, style, SIM_DT));
         }
       }
       if (!player) throw new Error('The grid has no player');
@@ -260,7 +274,7 @@ export class Game {
         if (i === place) return;
         // liveries 1, 2, ... in grid order, skipping the player's place: every car wears its own paint
         this.addCar(i < place ? i + 1 : i, boxAt(slot), slot.offset);
-        this.drivers.push(new RaceDriver(track, profile, this.sim.cars, styleOf(i), SIM_DT));
+        this.drivers.push(new RaceDriver(track, profile, this.aware, styleOf(i), SIM_DT));
         places.push(i);
       });
     }
@@ -271,6 +285,7 @@ export class Game {
       for (const car of this.sim.cars)
         rollAt(car, ROLLING_SHARE * rollingSpeed(profile, car.lapDistance));
     this.order = new RaceOrder(track.length);
+    this.aware.push(...this.sim.cars);
     this.order.update(this.sim.cars);
     this.scene.add(this.cars);
     // three equal sectors until the official timing lines are placed
@@ -286,6 +301,16 @@ export class Game {
         formation: options.formation === true && startLights !== null,
         limits,
         ...(options.points ? { points: options.points } : {}),
+        // flags, VSC, safety car and red flag: races only (sessions have their own rules)
+        neutral: options.rules
+          ? null
+          : {
+              track,
+              lane: this.pitLane,
+              pace: (d) => profile.at(d),
+              pitPosition: (id) => this.pits?.control.positionOf(id) ?? null,
+              forced: options.incident ?? null,
+            },
       },
       this.sim.cars,
       this.sim.tick,
@@ -293,20 +318,46 @@ export class Game {
     this.formation = this.race.forming ? this.formationDrivers(profile, grid, places) : null;
     // tyres: wear scaled to the race distance, every car on its starting set (fresh softs in a session)
     const laps = options.laps ?? FULL_RACE_LAPS;
-    this.sim.tyres = tyreSettings(options.rules ? null : laps, options.tyreWear ?? 1);
-    this.sim.cars.forEach((car, i) => {
-      const own = car === this.player ? options.startTyre : undefined;
-      const set = options.rules ? 'soft' : startingCompound(places[i] ?? i, this.sim.cars.length);
-      fitTyres(car.tyres, own ?? set);
-    });
-    const rule = options.compoundRule === true && !options.rules;
+    const tyresOn = options.tyres !== false;
+    this.sim.tyres = tyresOn
+      ? tyreSettings(options.rules ? null : laps, options.tyreWear ?? 1)
+      : TYRES_OFF;
+    // 2026 aids: Straight Mode and the battery for everyone; Overtake Mode only in the race
+    this.sim.aids = aidsFor(track, overtakeLines(track), !options.rules);
+    if (tyresOn)
+      this.sim.cars.forEach((car, i) => {
+        const own = car === this.player ? options.startTyre : undefined;
+        const set = options.rules ? 'soft' : startingCompound(places[i] ?? i, this.sim.cars.length);
+        fitTyres(car.tyres, own ?? set);
+      });
+    // a dry race with pit stops: two compounds or a penalty
+    const rule =
+      tyresOn && options.compoundRule !== false && !options.rules && this.pitLane !== null;
     this.strategy = new Strategy(
       { laps, lapLength: track.length, wearScale: this.sim.tyres.wearScale, twoCompound: rule },
       (i) => this.sim.cars[i]?.tyres,
     );
     this.compoundRule = new CompoundRule(rule);
     // in a session the session rules drive the cars between garage and track themselves
+    const racers = this.drivers.filter((d): d is RaceDriver => d instanceof RaceDriver);
     this.pits = this.pitLane && !options.rules ? this.pitStops(this.pitLane, profile) : null;
+    if (this.race.flags) {
+      const neutral = new RaceNeutral({
+        race: this.race,
+        track,
+        cars: this.sim.cars,
+        aware: this.aware,
+        pits: this.pits,
+        lane: this.pitLane,
+        strategy: options.boxLaps ? null : this.strategy,
+        dt: SIM_DT,
+      });
+      this.neutral = neutral;
+      for (const d of racers) d.rules = neutral.rules;
+      // the red flag: every driver (the player's too) is taken into the pit lane and its queue
+      this.drivers.forEach((d, i) => (this.drivers[i] = neutral.wrap(d)));
+      this.cars.add(neutral.safetyCar, VoxelModel.fromVox(buildSafetyCar()));
+    }
     if (this.pitLane) {
       const pits = this.pits;
       this.scene.add(
@@ -317,13 +368,13 @@ export class Game {
     }
     this.hud = new Hud(
       overlay,
-      options.demo ? 'demo' : 'ox düymələri və ya WASD · boşluq: əyləc',
+      options.demo ? 'demo' : 'ox düymələri və ya WASD · boşluq: əyləc · P: pit · L: limiter',
       track,
       this.entries,
       this.player.id,
       options.startAt,
       this.race,
-      true,
+      tyresOn,
     );
   }
 
@@ -375,7 +426,7 @@ export class Game {
     if (!o.demo) return new KeysAndPad(new KeyboardDriver(window), new GamepadDriver());
     return o.wide
       ? new WideDriver(this.track, profile, limits.zones, FORMULA_SPEC)
-      : new RaceDriver(this.track, profile, this.sim.cars, { pace: 1, line: 0 }, SIM_DT);
+      : new RaceDriver(this.track, profile, this.aware, { pace: 1, line: 0 }, SIM_DT);
   }
 
   /** One formation driver per car: it follows the car one grid place ahead and parks in its own box. */
@@ -490,10 +541,17 @@ export class Game {
         const free = car === this.player && !this.options.demo;
         // the pit lane's rules: the box hold, the limiter assist and the player's pit buttons
         const pitted = this.pits && !forming && !held ? this.pits.input(car, input) : input;
-        this.inputs[i] = !held ? pitted : free ? { ...input, brake: 0 } : HELD;
+        // race control's flags on top: the delta, yellow sectors, the gap to the safety car
+        this.inputs[i] = !held
+          ? this.race.limit(car, pitted)
+          : free
+            ? { ...input, brake: 0 }
+            : HELD;
       });
-      for (const e of this.sim.step(this.inputs)) this.events.push(e);
-      const stepEvents = this.race.step(this.sim.cars, this.sim.tick);
+      const simEvents = this.sim.step(this.inputs);
+      for (const e of simEvents) this.events.push(e);
+      const stepEvents = this.race.step(this.sim.cars, this.sim.tick, simEvents);
+      this.neutral?.afterStep(stepEvents);
       for (const e of stepEvents) {
         this.raceEvents.push(e);
         if (e.type === 'trackLimits' && e.carId === this.player.id) this.timer.deleteLap();
@@ -514,6 +572,7 @@ export class Game {
       this.order.update(this.sim.cars);
     }
     this.hud.observe(this.sim.cars, this.sim.time, this.events, this.raceEvents);
+    this.hud.observePits(this.pitEvents, this.sim.time);
     for (const e of this.events) if (e.carId === this.player.id) this.cam.hit(e.nx, e.ny, e.impact);
     this.cars.blend(alpha);
     const photo = this.freeCam ?? this.options.photo;
@@ -589,7 +648,11 @@ export class Game {
     this.scene.draw(v.ctx, v.shadows.ctx, this.cam, v.width, v.height);
     this.cars.drawGhosts(v.ctx, this.cam);
     this.effects?.draw(v.ctx, this.cam);
-    this.hud.update(this.player, this.timer.times, this.sim.time, this.sim.tick);
+    // the pit graphics first: a box call said now is on the radio strip in this very frame
+    const tick = this.sim.tick;
+    const pit = this.pits?.statusOf(this.player, this.inputs[this.player.id], tick) ?? null;
+    this.hud.showPit(pit, this.sim.time, tick);
+    this.hud.update(this.player, this.timer.times, this.sim.time, tick);
   }
 }
 

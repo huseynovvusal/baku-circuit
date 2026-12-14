@@ -3,6 +3,7 @@ import { COMPOUNDS } from '@/models/car/palette';
 import { DRIVERS, driverFor, type DriverInfo } from '@/race/drivers';
 import type { LapTimes } from '@/race/LapTimer';
 import type { ResultRow } from '@/race/classification';
+import type { Neutralisation } from '@/race/Neutralisation';
 import type { RaceControl, RaceEvent } from '@/race/RaceControl';
 import type { Car } from '@/sim/Car';
 import { SIM_DT } from '@/sim/Simulation';
@@ -10,6 +11,10 @@ import type { SimEvent } from '@/sim/types';
 import type { Pt } from '@/world/types';
 import { compoundLetter, hex, teamColour } from './format';
 import { Minimap } from './Minimap';
+import type { PitEvent } from '@/race/PitControl';
+import type { PitStatus } from '@/game/PitStops';
+import { PitHud, pitView } from './PitHud';
+import { boxCallLines, pitRadioLines, type BoxCallState } from './pitRadio';
 import { Popups, type Tag } from './Popups';
 import { radioLines, type RadioContext } from './radio';
 import './raceRules.css';
@@ -61,6 +66,9 @@ export class Hud {
   private readonly popups: Popups;
   private readonly lights: StartGraphic;
   private readonly result: RaceResult;
+  private readonly pit: PitHud;
+  /** the player's pit wall state at the last frame, for the box call */
+  private boxCall: BoxCallState = { advised: false, boxing: false, onTrack: true };
   private readonly totalLaps: number;
   private cars: readonly Car[] = [];
   private standings: TowerStanding[] = [];
@@ -122,9 +130,10 @@ export class Hud {
     this.popups = new Popups(root, playerId, tags);
     this.telemetry = new Telemetry(root, plate, tyres ? track.length : null);
     this.result = new RaceResult(root, tags, this.totalLaps);
+    this.pit = new PitHud(root);
     const note = document.createElement('div');
     note.className = 'note';
-    note.textContent = `${hint} · G: interval / liderə`;
+    note.textContent = `${hint} · G: interval / liderə · Esc: fasilə`;
     root.append(note);
     parent.append(root);
   }
@@ -152,6 +161,30 @@ export class Hud {
     for (const e of events)
       if (e.type === 'wallHit' && e.impact >= YELLOW_IMPACT)
         this.yellowUntil = time + YELLOW_SECONDS;
+  }
+
+  /** What the pit lane announced (radio and race control lines), after each batch of simulation steps. */
+  observePits(events: readonly PitEvent[], time: number): void {
+    for (const e of events) this.popups.say(pitRadioLines(e, this.radio), time);
+  }
+
+  /**
+   * The player's pit graphics for this frame (box call, stop countdown, limiter), and the engineer's box call
+   * when the pit wall's state changes. Null: no pit stops in this session.
+   */
+  showPit(status: PitStatus | null, time: number, tick: number): void {
+    if (!status) {
+      this.pit.update({ box: null, limiter: null, stop: null });
+      return;
+    }
+    const now: BoxCallState = {
+      advised: status.advised,
+      boxing: status.boxing,
+      onTrack: status.phase === 'track',
+    };
+    this.popups.say(boxCallLines(this.boxCall, now), time);
+    this.boxCall = now;
+    this.pit.update(pitView(status, tick, SIM_DT));
   }
 
   /** The set a car runs now, for the tower. */
@@ -190,15 +223,18 @@ export class Hud {
             ? 'formation'
             : holding
               ? 'start'
-              : time < this.yellowUntil
-                ? 'yellow'
-                : 'green';
+              : race?.flags
+                ? trackFlag(race.flags)
+                : time < this.yellowUntil
+                  ? 'yellow'
+                  : 'green';
       const lap = this.race?.leaderLap ?? this.board.leaderLap();
       this.session.update(
         lap,
         this.totalLaps,
         flag,
         forming ? undefined : this.board.sectorColours(this.playerId),
+        race ? deltaText(race, player) : '',
       );
     }
     const leader = this.standings[0]?.id ?? null;
@@ -213,6 +249,21 @@ export class Hud {
       this.lights.update(race.lamps(tick), sinceOut, forming);
     } else this.lights.update(null, null);
   }
+}
+
+/** The session box's flag for race control's track state (the worst local yellow while green). */
+function trackFlag(flags: Neutralisation): FlagState {
+  const s = flags.state;
+  if (s !== 'green') return s;
+  const y = flags.worstYellow;
+  return y === 'none' ? 'green' : y;
+}
+
+/** The player's delta under the VSC or the safety car, as the dashboard shows it ("+0.4"); '' without one. */
+function deltaText(race: RaceControl, player: Car): string {
+  const d = race.flags?.delta(player.id, player, race.progressOf(player.id)) ?? null;
+  if (d === null) return '';
+  return `${d >= 0 ? '+' : '−'}${Math.abs(Math.max(-9.9, Math.min(9.9, d))).toFixed(1)}`;
 }
 
 /** The tower order once the chequered flag is out: the classification as it stands, gaps to the winner. */

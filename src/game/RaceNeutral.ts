@@ -1,0 +1,118 @@
+import { NeutralDriver } from '@/ai/NeutralDriver';
+import type { DriverRules } from '@/ai/RaceDriver';
+import type { Driver } from '@/drivers/Driver';
+import type { PitStrategy } from '@/race/PitTypes';
+import type { RaceControl, RaceEvent } from '@/race/RaceControl';
+import { Car } from '@/sim/Car';
+import { FORMULA_SPEC, type CarSpec } from '@/sim/CarSpec';
+import { fitTyres } from '@/sim/Tyres';
+import type { PitLane } from '@/world/PitLane';
+import type { Track } from '@/world/track';
+import type { PitStops } from './PitStops';
+
+/** The safety car's id: not a simulation car, never in `sim.cars`. */
+export const SAFETY_CAR_ID = 1000;
+/** A road-going sports car: 4.7 x 1.95 m. Only the size matters (the drivers keep their gap by it). */
+const SAFETY_CAR_SPEC: CarSpec = { ...FORMULA_SPEC, length: 4.7, width: 1.95 };
+/** The pit lane's ends run beside the track for about this far, metres. */
+const LANE_BESIDE = 140;
+
+export interface RaceNeutralOptions {
+  readonly race: RaceControl;
+  readonly track: Track;
+  /** the simulation's cars */
+  readonly cars: readonly Car[];
+  /**
+   * The car list the computer drivers look at (a copy of the simulation's): the safety car is added to it
+   * while it is on the track, so they follow it, keep their distance and pass it only to unlap.
+   */
+  readonly aware: Car[];
+  readonly pits: PitStops | null;
+  readonly lane: PitLane | null;
+  /** the set fitted in the red-flag queue; left out: mediums */
+  readonly strategy?: PitStrategy | null;
+  /** seconds per simulation step */
+  readonly dt: number;
+}
+
+/**
+ * The game's side of flags and neutralisation (no DOM): the rules handed to the computer drivers, the red-flag
+ * driver around every driver, the safety car as a car the drivers and the renderer can see, and the free
+ * tyre change while the race is suspended. Everything here reads race control's lockstep state.
+ */
+export class RaceNeutral {
+  /** the safety car as a car (drawn by the car layer, seen by the drivers); never stepped by the simulation */
+  readonly safetyCar = new Car(SAFETY_CAR_ID, SAFETY_CAR_SPEC);
+  readonly rules: DriverRules;
+
+  constructor(private readonly o: RaceNeutralOptions) {
+    const race = o.race;
+    this.rules = {
+      speedCap: (car) => race.flags?.speedCap(car.id, car, race.progressOf(car.id)) ?? Infinity,
+      mayPass: (id) => race.flags?.mayPass(id) ?? true,
+      followAir: (id) => race.flags?.followAir(id) ?? 0,
+    };
+    this.place();
+  }
+
+  /** A driver that also obeys the red flag (into the pit lane and its queue); unchanged without a pit lane. */
+  wrap(base: Driver): Driver {
+    const { pits, lane } = this.o;
+    const flags = this.o.race.flags;
+    if (!pits || !lane || !flags) return base;
+    return new NeutralDriver(
+      base,
+      pits.driver,
+      pits.control,
+      lane,
+      this.o.track,
+      () => flags.holdAt,
+      this.o.dt,
+    );
+  }
+
+  /** After each race-control step: the safety car follows its path; tyres change while the race is stopped. */
+  afterStep(events: readonly RaceEvent[]): void {
+    this.place();
+    for (const e of events)
+      if (e.type === 'trackState' && e.state === 'suspended')
+        for (const car of this.o.cars) {
+          if (this.o.race.standingOf(car.id)?.status !== 'running') continue;
+          fitTyres(car.tyres, this.o.strategy?.nextCompound(car.id) ?? 'medium');
+        }
+  }
+
+  /** The safety car on the track as the drivers and the renderer see it; out of the list while it is not. */
+  private place(): void {
+    const flags = this.o.race.flags;
+    const sc = flags?.safetyCar ?? null;
+    const car = this.safetyCar;
+    const aware = this.o.aware;
+    const shown = sc !== null && sc.visible;
+    if (sc && shown) {
+      const on = flags?.safetyCarOnLap ?? { d: 0, offset: 0 };
+      car.x = sc.x;
+      car.y = sc.y;
+      car.heading = sc.heading;
+      car.vx = Math.cos(sc.heading) * sc.speed;
+      car.vy = Math.sin(sc.heading) * sc.speed;
+      car.forwardSpeed = sc.speed;
+      car.lapDistance = on.d;
+      car.trackOffset = on.offset;
+    } else {
+      // parked far away: off every screen
+      car.x = car.y = -1e6;
+      car.vx = car.vy = car.forwardSpeed = 0;
+    }
+    // the drivers see it on the lap and where the lane runs beside the track at either end
+    const laneLength = this.o.lane?.length ?? 0;
+    const onLap =
+      shown &&
+      (sc.place === 'track' ||
+        (sc.place === 'in' && sc.s < LANE_BESIDE) ||
+        (sc.place === 'out' && sc.s > laneLength - LANE_BESIDE / 2));
+    const k = aware.indexOf(car);
+    if (onLap && k < 0) aware.push(car);
+    else if (!onLap && k >= 0) aware.splice(k, 1);
+  }
+}

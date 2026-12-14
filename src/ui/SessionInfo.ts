@@ -1,13 +1,33 @@
 import type { SectorColour } from './format';
+import './flags.css';
 import { SECTORS } from './RaceBoard';
 
-export type FlagState = 'formation' | 'start' | 'green' | 'yellow' | 'chequered';
+export type FlagState =
+  | 'formation'
+  | 'start'
+  | 'green'
+  | 'yellow'
+  | 'double'
+  | 'vsc'
+  | 'vscEnding'
+  | 'sc'
+  | 'scIn'
+  | 'red'
+  | 'suspended'
+  | 'chequered';
 
 const FLAG_TEXT: Record<FlagState, string> = {
   formation: 'FORMASİYA DÖVRƏSİ',
   start: 'START',
   green: 'YAŞIL BAYRAQ',
   yellow: 'SARI BAYRAQ',
+  double: 'İKİQAT SARI',
+  vsc: 'VSC',
+  vscEnding: 'VSC BİTİR',
+  sc: 'SC TREKDƏ',
+  scIn: 'SC PİTƏ GİRİR',
+  red: 'QIRMIZI BAYRAQ',
+  suspended: 'DAYANDIRILIB',
   chequered: 'DAMALI BAYRAQ',
 };
 
@@ -22,6 +42,10 @@ export class SessionInfo {
   private readonly secs: HTMLElement[] = [];
   private shownLap = '';
   private shownFlag: FlagState | null = null;
+  private readonly flagText = document.createElement('span');
+  /** the player's delta under the VSC or behind the safety car */
+  private readonly detail = document.createElement('span');
+  private shownDetail = '';
   private shownSecs = '';
 
   constructor(parent: HTMLElement, place: string) {
@@ -34,6 +58,8 @@ export class SessionInfo {
     this.lap.className = 'sess-lap';
     top.append(name, this.lap);
     this.flag.className = 'flag';
+    this.detail.className = 'flag-detail';
+    this.flag.append(this.flagText, this.detail);
     const row = document.createElement('div');
     row.className = 'sess-secs';
     for (let i = 0; i < SECTORS; i++) {
@@ -51,6 +77,8 @@ export class SessionInfo {
     total: number,
     flag: FlagState,
     sectors: readonly (SectorColour | null)[] = [],
+    /** short text after the flag (the delta: "+0.4"); empty: none */
+    detail = '',
   ): void {
     const text = `DÖVRƏ ${String(Math.min(lap, total))}/${String(total)}`;
     if (text !== this.shownLap) this.lap.textContent = this.shownLap = text;
@@ -59,9 +87,10 @@ export class SessionInfo {
       this.shownSecs = secs;
       this.secs.forEach((el, i) => (el.className = sectors[i] ?? ''));
     }
+    if (detail !== this.shownDetail) this.detail.textContent = this.shownDetail = detail;
     if (flag === this.shownFlag) return;
     this.shownFlag = flag;
     this.flag.className = `flag ${flag}`;
-    this.flag.textContent = FLAG_TEXT[flag];
+    this.flagText.textContent = FLAG_TEXT[flag];
   }
 }

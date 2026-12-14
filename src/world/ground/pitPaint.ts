@@ -1,5 +1,12 @@
 import { BARRIER_SETBACK } from '../TrackWalls';
-import { BOX_LINE, PIT_ASPHALT_HALF, PIT_DIVIDER, PIT_TEAMS, PitLane } from '../PitLane';
+import {
+  BOX_LINE,
+  PIT_ASPHALT_HALF,
+  PIT_DIVIDER,
+  PIT_LINE_FROM,
+  PIT_TEAMS,
+  PitLane,
+} from '../PitLane';
 import type { Track } from '../track';
 import type { Pt } from '../types';
 import { numberCells, numberColumns } from './glyphs';
@@ -9,8 +16,6 @@ import { Paint, Surface, type GroundSink } from './kinds';
 const SPEED_LIMIT = 80;
 /** Painting step along the lane, metres. */
 const STEP = 1;
-/** Entry and exit lines are painted where the lane centre is at least this far left of the track centre, metres. */
-const LINE_FROM = 3.5;
 /** Box marking: length and width of the outline, line width, metres. */
 const BOX_LENGTH = 6.4;
 const BOX_WIDTH = 2.8;
@@ -59,9 +64,9 @@ export function addPitLane(sink: GroundSink, track: Track): void {
   );
   // entry and exit lines: the lane's track-side edge from where it leaves the middle of the track to where
   // it disappears behind the barrier (and the same backwards at the exit)
-  const edge = (s: number): number => Math.min(lane.halfWidthAt(s), h) + 0.15;
+  const edge = (s: number): number => lane.lineLateralAt(s);
   const visible = (s: number): boolean =>
-    lane.leftOfTrackAt(s) >= LINE_FROM &&
+    lane.leftOfTrackAt(s) >= PIT_LINE_FROM &&
     lane.leftOfTrackAt(s) - edge(s) < trackHalf(s) + BARRIER_SETBACK;
   let piece: Pt[] = [];
   const flush = (): void => {

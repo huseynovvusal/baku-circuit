@@ -4,6 +4,7 @@ import { PIT_SPEED_LIMIT } from '@/sim/PitLimiter';
 import type { CarInput } from '@/sim/types';
 import { BOX_LINE, PIT_TEAMS, QUEUE_GAP, type PitLane } from '@/world/PitLane';
 import {
+  EXIT_LINE_PENALTY,
   SERVE_WITHIN_LAPS,
   SPEEDING_PENALTY,
   SPEEDING_TOLERANCE_KMH,
@@ -56,6 +57,12 @@ export type PitEvent =
       readonly tick: number;
     }
   | {
+      /** a car leaving the lane crossed the pit exit line (time penalty via race control) */
+      readonly type: 'pitExitLine';
+      readonly carId: number;
+      readonly tick: number;
+    }
+  | {
       readonly type: 'pitPenalty';
       readonly carId: number;
       readonly kind: PitPenaltyKind;
@@ -73,7 +80,7 @@ export type PitEvent =
 /** The race rules PitControl talks to (RaceControl in the game). */
 export interface PitRace {
   standingOf(carId: number): { readonly laps: number } | null;
-  addPenalty(carId: number, seconds: number, reason?: 'pitSpeeding'): void;
+  addPenalty(carId: number, seconds: number, reason?: 'pitSpeeding' | 'pitExitLine'): void;
   /** Take up to `seconds` of a car's time penalties off its total (served at a stop); returns what was taken. */
   servePenalty(carId: number, seconds: number): number;
   retire(carId: number): void;
@@ -119,6 +126,8 @@ interface PitCar {
   doneTick: number;
   entryTick: number;
   speeding: boolean;
+  /** crossed the exit line this visit */
+  crossedExit: boolean;
   stops: number;
   /** what the driver last asked for */
   wants: boolean;
@@ -173,6 +182,7 @@ export class PitControl {
         doneTick: 0,
         entryTick: 0,
         speeding: false,
+        crossedExit: false,
         stops: 0,
         wants: false,
         owed: 0,
@@ -343,6 +353,7 @@ export class PitControl {
       p.stop = p.wants || this.mustStop(p);
       p.stopped = false;
       p.speeding = false;
+      p.crossedExit = false;
       p.entryTick = tick;
       events.push({ type: 'pitEntry', carId: p.carId, stop: p.stop, tick });
       return;
@@ -379,6 +390,17 @@ export class PitControl {
         this.startStop(p, car, tick, events);
         return;
       }
+    }
+    // the exit line: a car on its way out keeps to the pit side of it until it ends
+    if (
+      !p.crossedExit &&
+      at.s > lane.limitTo &&
+      at.s <= lane.exitLineTo &&
+      at.lateral > lane.lineLateralAt(at.s)
+    ) {
+      p.crossedExit = true;
+      events.push({ type: 'pitExitLine', carId: p.carId, tick });
+      this.race?.addPenalty(p.carId, EXIT_LINE_PENALTY, 'pitExitLine');
     }
     // out of the lane: past its end, or back onto the track after the exit commit point
     if (

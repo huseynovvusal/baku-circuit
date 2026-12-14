@@ -21,7 +21,10 @@ export interface PitCarState {
  * be deterministic (same arguments, same answer) because every machine of a multiplayer race asks it.
  */
 export interface PitStrategy {
-  /** Should car `carIndex` box at the end of the lap it is driving now? `lap` = laps completed so far. */
+  /**
+   * Should car `carIndex` box at the end of the lap it is driving now? `lap` = laps completed so far (the lap
+   * being driven is `lap + 1`), the same number as `state.lapsDone`.
+   */
   wantsPit(carIndex: number, lap: number, state: PitCarState): boolean;
   /** The compound fitted at the car's next stop. */
   nextCompound(carIndex: number): Compound;
@@ -55,3 +58,8 @@ export const STOP_SECONDS = 2.4;
 export const SPEEDING_TOLERANCE_KMH = 1;
 /** Time penalty for speeding in the pit lane, seconds. */
 export const SPEEDING_PENALTY = 5;
+/**
+ * Time penalty for crossing the pit exit line on the way out, seconds. A car crosses it when its centre is
+ * over the line (more than half the car on the track side) before the line ends.
+ */
+export const EXIT_LINE_PENALTY = 5;

@@ -1,4 +1,5 @@
 import { formatLapTime } from '@/race/LapTimer';
+import type { TrackState } from '@/race/Neutralisation';
 import { LIMIT_WARNINGS, type RaceEvent } from '@/race/RaceControl';
 
 /** Who speaks: the player's race engineer on the team radio, or race control on the official messages. */
@@ -24,7 +25,7 @@ export interface RadioContext {
  */
 export function radioLines(e: RaceEvent, ctx: RadioContext): RadioLine[] {
   const mine = 'carId' in e && e.carId === ctx.playerId;
-  const code = 'carId' in e ? ctx.code(e.carId) : '';
+  const code = 'carId' in e && e.carId !== null ? ctx.code(e.carId) : '';
   const engineer = (text: string): RadioLine => ({ from: 'engineer', text });
   const control = (text: string): RadioLine => ({ from: 'control', text });
   switch (e.type) {
@@ -56,7 +57,11 @@ export function radioLines(e: RaceEvent, ctx: RadioContext): RadioLine[] {
             ? `Erkən start. ${String(e.seconds)} saniyə cərimə.`
             : e.reason === 'trackLimits'
               ? `${String(e.seconds)} saniyə cərimə aldıq. Limitlərə diqqət!`
-              : `${String(e.seconds)} saniyə cərimə.`,
+              : e.reason === 'yellowFlag'
+                ? `Sarı bayraq altında ötdük: ${String(e.seconds)} saniyə cərimə.`
+                : e.reason === 'safetyCar'
+                  ? `Neytrallaşdırmada ötmək olmaz: ${String(e.seconds)} saniyə cərimə.`
+                  : `${String(e.seconds)} saniyə cərimə.`,
         ),
       ];
     case 'fastestLap':
@@ -66,6 +71,32 @@ export function radioLines(e: RaceEvent, ctx: RadioContext): RadioLine[] {
         : [];
     case 'finished':
       return mine ? [engineer(`Damalı bayraq! P${String(e.position)}. Yaxşı iş.`)] : [];
+    case 'trackState':
+      return stateLines(e.state, e.resumption).map(([from, text]) =>
+        from === 'control' ? control(text) : engineer(text),
+      );
+    case 'sectorFlag':
+      return e.flag === 'clear'
+        ? [control(`YAŞIL BAYRAQ · SEKTOR ${String(e.sector + 1)}`)]
+        : [
+            control(
+              `${e.flag === 'double' ? 'İKİQAT SARI BAYRAQ' : 'SARI BAYRAQ'} · SEKTOR ${String(e.sector + 1)}`,
+            ),
+          ];
+    case 'incident':
+      return [
+        control(
+          e.carId === null
+            ? `HADİSƏ · SEKTOR ${String(e.sector + 1)} · TREKDƏ QIRINTI`
+            : `HADİSƏ · ${code} · SEKTOR ${String(e.sector + 1)}`,
+        ),
+        ...(mine ? [engineer('Hər şey qaydasındadır? Maşın gedə bilirsə, davam et.')] : []),
+      ];
+    case 'unlap':
+      return [
+        control('DÖVRƏ GERİDƏ QALAN MAŞINLAR ÖTƏ BİLƏR'),
+        engineer('Dövrə geridə qalanlar keçir, yerini saxla.'),
+      ];
     case 'retired':
     case 'lightsOut':
     case 'lap':
@@ -101,5 +132,48 @@ export class MessageQueue<T> {
     while (this.items[0] && this.items[0].end <= time) this.items.shift();
     const first = this.items[0];
     return first && first.start <= time ? first.item : null;
+  }
+}
+
+/** Race control's message and the engineer's call when the track state changes. */
+function stateLines(state: TrackState, resumption: boolean): (readonly [RadioSource, string])[] {
+  switch (state) {
+    case 'vsc':
+      return [
+        ['control', 'VİRTUAL TƏHLÜKƏSİZLİK MAŞINI (VSC)'],
+        ['engineer', 'VSC! Deltanı müsbət saxla, ötmək olmaz.'],
+      ];
+    case 'vscEnding':
+      return [
+        ['control', 'VSC BİTİR'],
+        ['engineer', 'VSC bitir. Yaşıl işıqda hazır ol.'],
+      ];
+    case 'sc':
+      return resumption
+        ? [
+            ['control', 'YARIŞ TƏHLÜKƏSİZLİK MAŞINININ ARXASINDA DAVAM EDİR'],
+            ['engineer', 'Pit-leyndən çıxırıq, maşının arxasında qal.'],
+          ]
+        : [
+            ['control', 'TƏHLÜKƏSİZLİK MAŞINI TREKDƏ'],
+            ['engineer', 'Təhlükəsizlik maşını! Sürəti azalt, ötmək olmaz.'],
+          ];
+    case 'scIn':
+      return [
+        ['control', 'TƏHLÜKƏSİZLİK MAŞINI BU DÖVRƏ PİTƏ GİRİR'],
+        ['engineer', 'SC bu dövrə girir. Restartə hazırlaş, xətdən əvvəl ötmə.'],
+      ];
+    case 'red':
+      return [
+        ['control', 'QIRMIZI BAYRAQ · YARIŞ DAYANDIRILDI'],
+        ['engineer', 'Qırmızı bayraq! Yavaş, pit-leynə gəl.'],
+      ];
+    case 'suspended':
+      return [
+        ['control', 'YARIŞ DAYANDIRILIB · TƏKƏR DƏYİŞMƏK OLAR'],
+        ['engineer', 'Yeni təkərlər taxılır. Restart təhlükəsizlik maşınının arxasında.'],
+      ];
+    case 'green':
+      return [['control', 'YAŞIL BAYRAQ · YARIŞ DAVAM EDİR']];
   }
 }

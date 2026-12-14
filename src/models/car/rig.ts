@@ -72,11 +72,17 @@ export const FLAP_AT: PieceAt = { x: 0, y: MID - FLAP.half, z: FLAP.z };
 
 /**
  * The whole car put together from its pieces, with the wheels marked `pattern` and the flap `open` or shut.
- * With pattern null and the flap shut it is buildFormulaCar.
+ * With pattern null and the flap shut it is buildFormulaCar. `band`: the compound colour on the sidewalls (the
+ * livery's own when left out).
  */
-export function assembleCar(l: Livery, pattern: WheelPattern, open: boolean): Vox {
+export function assembleCar(
+  l: Livery,
+  pattern: WheelPattern,
+  open: boolean,
+  band: Rgb = compoundOf(l),
+): Vox {
   const v = buildFormulaBody(l);
-  const c = compoundOf(l);
+  const c = band;
   paste(v, buildRearAxle(c, pattern), REAR_AXLE_AT);
   paste(v, buildWheel(FRONT_TYRE_W, -1, c, pattern), FRONT_LEFT_AT);
   paste(v, buildWheel(FRONT_TYRE_W, 1, c, pattern), FRONT_RIGHT_AT);

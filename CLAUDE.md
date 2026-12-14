@@ -33,18 +33,30 @@ geographic data. Personal project of Vusal Huseynov. Not for app stores.
 src/core      math, rng, colour, units, FixedLoop
 src/voxel     Vox (voxel grid), shadeVox, VoxelModel
 src/models    car and prop models, built in code
+src/models/car       formula car pieces (body, decals, running gear, liveries, rig)
+src/models/landmarks Old City wall, city gate
+src/brands    invented sponsor brands, emblems, logo glyphs and where they go
 src/render    GameView, FollowCamera, GroundRenderer, Scene, BakedSprite, LiveStack, CarLayer, PropLayer, buildings
-src/world     Track, TrackWalls, GroundPlan, TrackDressing, loaders (baku.ts), data types
-src/sim       Car, CarPhysics, WallCollider, Simulation
-src/drivers   Driver interface, KeyboardDriver
-src/ai        SpeedProfile, AutoDriver (opponents later)
-src/race      LapTimer (pit stops, qualifying later)
+src/render/car       car rig (wheels in the set's compound colour), animation, lights
+src/render/camera    camera director (zoom levels), G-force
+src/world     Track, TrackWalls, PitLane, GroundPlan, TrackDressing, loaders (baku.ts), data types
+src/world/dressing   barriers, stands, greenery, officials, pit garages along the lap
+src/world/ground     track, street and pit lane paint
+src/sim       Car, CarPhysics, WallCollider, Simulation, Tyres, PitLimiter
+src/drivers   Driver interface, KeyboardDriver, GamepadDriver, PitButtons
+src/ai        SpeedProfile, RaceDriver, PitDriver, PittingDriver, Strategy
+src/race      RaceControl, LapTimer, PitControl, TyreRule, sessions, championship
+src/race/replay      replay files: input codec, recorder and player
+src/audio     engine and race sound
 src/fx        particles, skid marks, crash effects
-src/game      Game: the composition root
+src/game      Game: the composition root; PitStops, SessionRules
 src/scenes    one entry per ?scene=: game (default), map, gallery, city, fx
 src/ui        HUD, CSS
 assets/tracks/<id>/  track.json (racing line), world.json (buildings, trees, parks, water, sea, roads)
+assets/fonts  Saira (OFL), the broadcast typeface
 tools/geo     Python pipeline: OSM/GeoJSON -> assets
+tools/ai      headless race probes (vitest config of its own): races, pit stops, tyres
+tools/perf    frame time measurements and recordings
 docs/research Baku research report, raw notes, visual references
 docs/reports  one analysis report per phase
 tools/shots   headless screenshot tool
@@ -82,7 +94,9 @@ The bacinger line (MIT) is only a cross-check now.
   are estimates.
 - Elevation is the SRTM shape calibrated to the two official numbers (-24 m low on the start straight, high at
   T13, 26.8 m total); absolute error about 2 to 3 m.
-- Pit lane: centre line only (13 m left of the track along the pit wall). No garages or speed-limit lines.
+- Pit lane: drivable (limiter, 2.4 s stops, 80 km/h, speeding and exit-line penalties, tyre strategy). Lane
+  and limit zone are OSM length, not scaled; time lost to a stop is about 19.5 s (real Baku 19.3 s). Lane width
+  and the exit line's end are estimates.
 - Autopilot touches the wall in the T9/T10 slalom (impact 7 to 8): the speed profile smooths curvature over 20 m.
 - Sector lines are not sourced: lap timing uses three equal sectors.
 - Surface: asphalt everywhere (no cobbles on track).

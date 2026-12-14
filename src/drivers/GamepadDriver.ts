@@ -28,7 +28,7 @@ export const PAD = {
   right: 15,
 } as const;
 
-/** Steering, throttle and brake from one pad: left stick (or d-pad), RT or A, LT or X. */
+/** Steering, throttle and brake from one pad: left stick (or d-pad), RT or A, LT or X; B held: Overtake Mode. */
 export function padInput(pad: PadState): CarInput {
   const raw = pad.axes[0] ?? 0;
   const stick =
@@ -41,6 +41,7 @@ export function padInput(pad: PadState): CarInput {
     steer: Math.max(-1, Math.min(1, dpad !== 0 ? dpad : stick)),
     throttle: Math.max(value(pad, PAD.rt), held(pad, PAD.a) ? 1 : 0),
     brake: Math.max(value(pad, PAD.lt), held(pad, PAD.x) ? 1 : 0),
+    ...(held(pad, PAD.b) ? { overtake: true } : {}),
   };
 }
 
@@ -108,5 +109,6 @@ export function mergeInputs(keys: CarInput, pad: CarInput): CarInput {
     steer: keys.steer !== 0 ? keys.steer : pad.steer,
     throttle: Math.max(keys.throttle, pad.throttle),
     brake: Math.max(keys.brake, pad.brake),
+    ...(keys.overtake === true || pad.overtake === true ? { overtake: true } : {}),
   };
 }

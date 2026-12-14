@@ -61,7 +61,11 @@ export class RaceResult {
             ? 'ERKƏN START'
             : e.reason === 'trackLimits'
               ? 'TREK LİMİTİ'
-              : 'STÜARDLAR';
+              : e.reason === 'pitSpeeding'
+                ? 'PİT ZOLAĞINDA SÜRƏT'
+                : e.reason === 'pitExitLine'
+                  ? 'PİT ÇIXIŞ XƏTTİ'
+                  : 'STÜARDLAR';
         this.show(
           `${this.code(e.carId)} · ${String(e.seconds)} SAN. CƏRİMƏ · ${why}`,
           'penalty',

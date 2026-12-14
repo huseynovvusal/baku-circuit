@@ -1,7 +1,7 @@
 import type { CarInput } from '@/sim/types';
 import type { Driver } from './Driver';
 
-type Action = 'left' | 'right' | 'throttle' | 'brake';
+type Action = 'left' | 'right' | 'throttle' | 'brake' | 'overtake';
 
 const KEYMAP: Readonly<Record<string, Action>> = {
   ArrowLeft: 'left',
@@ -13,9 +13,10 @@ const KEYMAP: Readonly<Record<string, Action>> = {
   ArrowDown: 'brake',
   KeyS: 'brake',
   Space: 'brake',
+  KeyO: 'overtake',
 };
 
-/** Arrow keys or WASD. Space also brakes. */
+/** Arrow keys or WASD. Space also brakes. O held: Overtake Mode (when the car has earned it). */
 export class KeyboardDriver implements Driver {
   private readonly held = new Set<Action>();
 
@@ -40,6 +41,7 @@ export class KeyboardDriver implements Driver {
       steer: (this.held.has('right') ? 1 : 0) - (this.held.has('left') ? 1 : 0),
       throttle: this.held.has('throttle') ? 1 : 0,
       brake: this.held.has('brake') ? 1 : 0,
+      ...(this.held.has('overtake') ? { overtake: true } : {}),
     };
   }
 }

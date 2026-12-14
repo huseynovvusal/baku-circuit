@@ -1,4 +1,5 @@
 import { compoundParam } from '@/race/TyreSetup';
+import type { ForcedIncident, Response } from '@/race/Neutralisation';
 import type { Compound } from '@/sim/Tyres';
 import { exposeCapture, FrameCapture } from '@/audio/capture';
 import { GameSound } from '@/audio/GameSound';
@@ -27,7 +28,7 @@ const MAIDEN_TOWER = [-491, 317] as const;
  * the frames and takes the sound, see audio/capture.ts and tools/perf/recordAv.mjs), formation=1 (a formation
  * lap before the start lights; puts the grid at at=0), ff=1 or ff=<n> (the formation lap runs 8 or n times
  * faster), wide=1 with demo=1 (the autopilot runs wide at the marked corners: track-limits test), box=<laps>
- * (every car boxes at the end of those laps).
+ * (every car boxes at the end of those laps), tyres=0 (no tyre model), tyrerule=0 (no two-compound rule).
  * A bare URL opens the title screen and then the main menu (as `session=menu`), the autopilot racing behind.
  */
 export function runGame(
@@ -81,8 +82,11 @@ export function runGame(
       ?.split(',')
       .map(Number)
       .filter((n) => Number.isFinite(n) && n > 0),
-    // tyres: tyre=s|m|h the player's starting set, wear=<x> wear multiplier, tyrerule=1 two-compound rule
-    ...tyreOptions(q.get('tyre'), num('wear'), q.get('tyrerule') === '1'),
+    // tyres: tyre=s|m|h the player's starting set, wear=<x> wear multiplier, tyrerule=0 no two-compound
+    // rule, tyres=0 no tyre model at all (grip 1, no tyre stops: the old behaviour for pictures and tests)
+    ...tyreOptions(q.get('tyre'), num('wear'), q.get('tyrerule'), q.get('tyres')),
+    // incident=<lap metres>@<race seconds>&type=yellow|vsc|sc|red: race control's response, forced
+    ...incidentOption(q.get('incident'), q.get('type')),
     ...weekend.options,
     ...extras.options,
   };
@@ -94,6 +98,12 @@ export function runGame(
   for (const layer of scenery.layers) game.addLayer(layer);
   // the gantry over the start line shows the race's lights: green for the formation lap, then the reds
   scenery.showLamps(() => game.race.lamps(game.sim.tick));
+  // the marshal posts start the marshal sectors; the marshals show their sector's flag
+  const flags = game.race.flags;
+  if (flags) {
+    flags.setPosts(scenery.posts);
+    scenery.showFlags((d) => flags.sectorFlag(flags.sectorAt(d)));
+  }
   const effects = new CarEffects({
     seed: 1,
     stamp: (x, y, size, colour) => {
@@ -172,12 +182,29 @@ function photoView(x: number | null, y: number | null, angle: number | null): Ga
 function tyreOptions(
   tyre: string | null,
   wear: number | null,
-  rule: boolean,
-): { startTyre?: Compound; tyreWear?: number; compoundRule?: boolean } {
+  rule: string | null,
+  tyres: string | null,
+): { startTyre?: Compound; tyreWear?: number; compoundRule?: boolean; tyres?: boolean } {
   const startTyre = compoundParam(tyre);
   return {
     ...(startTyre ? { startTyre } : {}),
     ...(wear !== null && wear >= 0 ? { tyreWear: wear } : {}),
-    ...(rule ? { compoundRule: true } : {}),
+    ...(rule === '0' ? { compoundRule: false } : rule === '1' ? { compoundRule: true } : {}),
+    ...(tyres === '0' ? { tyres: false } : {}),
   };
+}
+
+/** A forced incident from the URL (`incident=2600@150`, `type=sc`); none when malformed. */
+export function incidentOption(
+  at: string | null,
+  type: string | null,
+): { incident?: ForcedIncident } {
+  const m = at === null ? null : /^(-?[\d.]+)@([\d.]+)$/.exec(at);
+  if (!m) return {};
+  const d = Number(m[1]);
+  const time = Number(m[2]);
+  const kind: Response = type === 'yellow' || type === 'vsc' || type === 'red' ? type : 'sc';
+  return Number.isFinite(d) && Number.isFinite(time)
+    ? { incident: { at: d, time, type: kind } }
+    : {};
 }

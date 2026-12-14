@@ -1,4 +1,5 @@
 import type { CarSpec } from './CarSpec';
+import { AidState } from './DriverAids';
 import { TyreState } from './Tyres';
 
 /**
@@ -37,6 +38,14 @@ export class Car {
   tow = 0;
   /** compound, wear and temperature of the set on the car (see Tyres.ts); grip 1 while tyres are off */
   readonly tyres = new TyreState();
+  /**
+   * Share of the spec's power the power unit gives this tick and multiplier on its drag (see DriverAids.ts:
+   * battery and MGU-K taper, Straight Mode flaps). 1 while the aids are off.
+   */
+  powerFactor = 1;
+  dragFactor = 1;
+  /** battery, Straight Mode flaps and Overtake Mode (see DriverAids.ts) */
+  readonly aids = new AidState();
 
   constructor(
     readonly id: number,

@@ -214,14 +214,17 @@ class CarSprite implements SceneItem {
       const a = this.anim;
       const steer = steerAngle(this.car.steer);
       const smeared = a.frontBlur && a.rearBlur;
+      // the sidewall band of the set on the car (the livery's own until a set is fitted)
+      const tyres = this.car.tyres;
+      const look = tyres.sets > 0 ? rig.withTyres(tyres.compound) : rig;
       // pieces only where they show: a detailed car that steers or rolls slowly enough to see its wheels
       if (!this.detailed || (smeared && steer === 0)) {
-        this.drawn = smeared ? rig.fast[a.flapOpen ? 1 : 0] : this.model;
+        this.drawn = smeared ? look.fast[a.flapOpen ? 1 : 0] : look.whole;
         return p;
       }
       this.drawn = rig.body;
       const [rear, left, right, flap] = this.parts;
-      const w = rig.wheels;
+      const w = look.wheels;
       const rp = a.rearPattern();
       const fp = a.frontPattern();
       if (rear) placePart(rear, REAR_AXLE_AT, w.rear[rp] ?? rig.body, 0);

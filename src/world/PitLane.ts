@@ -8,6 +8,8 @@ export const PIT_LANE_HALF = 5;
 export const PIT_STRIP_HALF = 1.2;
 /** Painted asphalt half width of the walled lane, metres. */
 export const PIT_ASPHALT_HALF = 4.5;
+/** The entry and exit lines are painted this far outside the lane's edge (to their middle), metres. */
+const PIT_LINE_INSET = 0.15;
 /** Line between the fast lane (track side) and the working lane (garage side), metres right of the lane centre. */
 export const PIT_DIVIDER = -1;
 /** Where cars run in the fast lane and where they stop in a box, metres right of the lane centre. */
@@ -29,6 +31,11 @@ export const BAY_LENGTH = 8;
 export const QUEUE_GAP = 8;
 /** The lane counts as behind the pit wall (speed limit) once its centre is this far left of the track centre. */
 const WALL_OFFSET = 12.3;
+/**
+ * The pit entry and exit lines (the lane's track-side edge where it shares the track's asphalt) are painted
+ * where the lane centre is at least this far left of the track centre, metres.
+ */
+export const PIT_LINE_FROM = 3.5;
 /** Track offset of the lane centre (metres left) from which the lane takes its full width, and up to which it is a strip. */
 const FULL_FROM = 12;
 const STRIP_UP_TO = 6.5;
@@ -72,6 +79,8 @@ export class PitLane {
   readonly limitFrom: number;
   readonly limitTo: number;
   readonly boxes: readonly PitBox[];
+  /** the pit exit line runs from the last speed line to here, metres along the lane */
+  readonly exitLineTo: number;
 
   constructor(track: Track) {
     const p = track.pitLane;
@@ -119,6 +128,12 @@ export class PitLane {
       }
     this.limitFrom = first < 0 ? 0 : (this.cum[first] ?? 0);
     this.limitTo = last < 0 ? this.length : (this.cum[last] ?? this.length);
+    let exitTo = this.limitTo;
+    for (let i = 0; i < n; i++) {
+      const s = this.cum[i] ?? 0;
+      if (s > this.limitTo && -(this.trackOffset[i] ?? 0) >= PIT_LINE_FROM) exitTo = s;
+    }
+    this.exitLineTo = exitTo;
     const s0 = Math.ceil((this.limitFrom + BOX_LEAD) / BAY_LENGTH) * BAY_LENGTH;
     const boxes: PitBox[] = [];
     for (let t = 0; t < PIT_TEAMS; t++) boxes.push({ team: t, s: s0 + t * BOX_PITCH });
@@ -192,6 +207,11 @@ export class PitLane {
     const off = this.leftOfTrackAt(s);
     const w = clamp((off - STRIP_UP_TO) / (FULL_FROM - STRIP_UP_TO), 0, 1);
     return PIT_STRIP_HALF + (PIT_LANE_HALF - PIT_STRIP_HALF) * w;
+  }
+
+  /** Metres right of the lane centre of the middle of the painted entry and exit lines at s (the track side). */
+  lineLateralAt(s: number): number {
+    return Math.min(this.halfWidthAt(s), PIT_ASPHALT_HALF) + PIT_LINE_INSET;
   }
 
   /** Is s between the speed lines? */

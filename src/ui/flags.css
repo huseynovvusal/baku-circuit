@@ -1,0 +1,39 @@
+/* track status in the session box: yellows, VSC, safety car, red flag */
+#race-hud .flag.double,
+#race-hud .flag.vsc,
+#race-hud .flag.vscEnding,
+#race-hud .flag.sc,
+#race-hud .flag.scIn {
+  background: var(--yellow);
+  color: #111;
+}
+#race-hud .flag.double::before {
+  background: linear-gradient(90deg, #111 0 40%, transparent 40% 60%, #111 60%);
+}
+#race-hud .flag.vsc::before,
+#race-hud .flag.vscEnding::before,
+#race-hud .flag.sc::before,
+#race-hud .flag.scIn::before {
+  background: #111;
+}
+#race-hud .flag.vscEnding::before,
+#race-hud .flag.scIn::before {
+  background: var(--green);
+}
+#race-hud .flag.red,
+#race-hud .flag.suspended {
+  background: var(--red);
+  color: #fff;
+}
+#race-hud .flag.red::before,
+#race-hud .flag.suspended::before {
+  background: #fff;
+}
+#race-hud .flag-detail {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+#race-hud .flag-detail:empty {
+  display: none;
+}

@@ -3,6 +3,7 @@ import { MAIDEN_TOWER_PARTS } from '@/models/maidenTower';
 import { PropCatalog, type PropId } from '@/models/PropCatalog';
 import { PropLayer, type PropPlacement } from '@/render/PropLayer';
 import { BuildingRenderer, DEFAULT_SKIP_NAMES, type RevealPoint } from '@/render/buildings';
+import { MarshalLayer, type MarshalPlacement, type PostShow } from '@/render/MarshalLayer';
 import type { FollowCamera } from '@/render/FollowCamera';
 import type { SceneItem, SceneLayer } from '@/render/Scene';
 import type { Track } from '@/world/track';
@@ -79,6 +80,10 @@ const MODELS: Readonly<Record<DressingKind, readonly PropId[]>> = {
   bush: ['bush0', 'bush1', 'bush2'],
 };
 
+function isMarshal(kind: DressingKind): boolean {
+  return kind === 'marshalPost' || kind === 'marshal' || kind === 'flagMarshal';
+}
+
 export function modelFor(p: Placement): PropId {
   const options = MODELS[p.kind];
   return options[Math.abs(p.variant) % options.length] ?? 'bush0';
@@ -151,19 +156,44 @@ export class Scenery {
       catalog,
       placements.filter((p) => p.kind === 'startLights'),
     );
+    // the marshal posts and marshals by their own layer too: they show their sector's flag
+    const marshals: MarshalPlacement[] = [];
+    for (const p of placements)
+      if (p.kind === 'marshalPost' || p.kind === 'marshal' || p.kind === 'flagMarshal')
+        marshals.push({
+          kind: p.kind,
+          x: p.x,
+          y: p.y,
+          angle: p.angle,
+          lapDistance: track.locate(p.x, p.y).d,
+        });
+    this.marshals = new MarshalLayer(catalog, marshals);
+    this.posts = marshals
+      .filter((m) => m.kind === 'marshalPost')
+      .map((m) => m.lapDistance)
+      .sort((a, b) => a - b);
     this.layers = [
       new PropWarmer(catalog, placements),
       new PropLayer(
-        placements.filter((p) => p.kind !== 'startLights'),
+        placements.filter((p) => p.kind !== 'startLights' && !isMarshal(p.kind)),
         (p) => catalog.get(modelFor(p)),
       ),
       this.gantry,
+      this.marshals,
       new PropLayer(BAKU_LANDMARKS, (p) => catalog.get(p.prop)),
       this.buildings,
     ];
   }
 
   private readonly gantry: GantryLayer;
+  private readonly marshals: MarshalLayer;
+  /** lap metres of the marshal posts, in order: they start the marshal sectors */
+  readonly posts: readonly number[];
+
+  /** The flag the marshals show at a lap distance, read every frame. */
+  showFlags(read: (lapDistance: number) => PostShow): void {
+    this.marshals.flagAt = read;
+  }
 
   /** What the start gantry shows, read every frame (red lights 0..5, green for the formation lap). */
   showLamps(read: () => GantryLamps): void {

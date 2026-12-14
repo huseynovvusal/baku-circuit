@@ -3,6 +3,7 @@ import {
   BOX_WEAR,
   planStints,
   startingCompound,
+  stopShift,
   stintLife,
   Strategy,
   type StrategyConfig,
@@ -142,5 +143,42 @@ describe('pit calls', () => {
     const a = calls();
     expect(a).toEqual(calls());
     expect(a.filter(Boolean).length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('short races', () => {
+  const short: StrategyConfig = { laps: 13, lapLength: LAP, wearScale: 51 / 13, twoCompound: true };
+
+  it('counts the part of the lap already driven on the set (no extra stop just after one)', () => {
+    // a set fitted near the line, 0.8 of a lap done on it: medium lasts 5 laps from the start of the lap
+    const t = worn('medium', 0, 0.1);
+    t.distance = 0.8 * LAP;
+    t.used = 0b011; // soft and medium run already
+    const s = new Strategy(short, () => t);
+    // 8 laps done, 5 to go: the medium makes it
+    expect(s.wantsPit(0, 8, state(8, 13))).toBe(false);
+    expect(s.planOf(0)).toHaveLength(1);
+  });
+
+  it('spreads the first stop by a lap at most, and never so early the last set cannot finish', () => {
+    expect(stopShift(0, 13)).toBe(-1);
+    expect(stopShift(0, 51)).toBe(-2);
+    for (let i = 0; i < 10; i++) expect(Math.abs(stopShift(i, 13))).toBeLessThanOrEqual(1);
+    // a hard start in a 13-lap race: hards to lap 8, then mediums (life 5); car 1 shifts -1 but must not stop
+    // before the medium can reach the flag
+    const t = worn('hard', 0, 0);
+    const s = new Strategy(short, () => t);
+    const plan = s.planOf(1);
+    const stop = plan[0]?.toLap ?? 0;
+    const next = plan[1]?.compound ?? 'medium';
+    let first = 0;
+    for (let lap = 1; lap <= 13 && first === 0; lap++) {
+      t.distance = (lap - 1) * LAP;
+      t.wear.fill(0.06 * (lap - 1));
+      if (s.wantsPit(1, lap - 1, state(lap - 1, 13))) first = lap;
+    }
+    expect(first).toBeGreaterThan(0);
+    expect(13 - first).toBeLessThanOrEqual(stintLife(next, short.wearScale));
+    expect(first).toBeGreaterThanOrEqual(stop - 1);
   });
 });

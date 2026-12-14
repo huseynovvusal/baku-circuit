@@ -1,4 +1,5 @@
 import type { Compound, PitCarState, PitStrategy } from '@/race/PitTypes';
+import { FULL_RACE_LAPS } from '@/race/raceDistance';
 import { compoundsUsed, tyreAge, worstWear, type TyreState } from '@/sim/Tyres';
 
 /**
@@ -56,12 +57,16 @@ export interface Stint {
   readonly toLap: number;
 }
 
-/** Laps a compound lasts before the plan wants it off. */
-export function stintLife(c: Compound, wearScale: number, fromWear = 0): number {
+/**
+ * Laps a compound lasts before the plan wants it off, counted from the start of the lap being driven. `fromWear`
+ * is the wear on the set now and `into` the share of that lap already driven on it (the wear of that share is
+ * in `fromWear`, so it is given back as laps).
+ */
+export function stintLife(c: Compound, wearScale: number, fromWear = 0, into = 0): number {
   if (wearScale <= 0) return Infinity;
   return Math.max(
     0,
-    Math.floor((PLAN_WEAR - fromWear) / (COMPOUND_PACE[c].wearPerLap * wearScale)),
+    Math.floor((PLAN_WEAR - fromWear) / (COMPOUND_PACE[c].wearPerLap * wearScale) + into),
   );
 }
 
@@ -75,7 +80,8 @@ export function stintCost(c: Compound, laps: number, wearScale: number, age = 0)
 
 /**
  * The quickest plan for the laps from `fromLap` (laps done) to `laps` on the set fitted now (`age` laps,
- * `wear` on it). `used`: the compounds already run, for the two-compound rule. Zero, one or two more stops.
+ * `wear` on it, `into` of the lap being driven already done on it). `used`: the compounds already run, for the
+ * two-compound rule. Zero, one or two more stops.
  */
 export function planStints(
   current: Compound,
@@ -84,11 +90,12 @@ export function planStints(
   used: ReadonlySet<Compound>,
   wear = 0,
   age = 0,
+  into = 0,
 ): Stint[] {
   const laps = config.laps;
   const scale = config.wearScale;
   const loss = config.pitLoss ?? PIT_LOSS;
-  const lifeNow = stintLife(current, scale, wear);
+  const lifeNow = stintLife(current, scale, wear, into);
   const ruleMet = (extra: readonly Compound[]): boolean =>
     !config.twoCompound || new Set([...used, current, ...extra]).size >= 2;
   const first = (s: number): number => stintCost(current, s - fromLap, scale, age);
@@ -165,9 +172,13 @@ export function startingCompound(gridPlace: number, field: number): Compound {
   return 'medium';
 }
 
-/** Each driver stops a lap or two either side of the plan, by a fixed pattern (no dice). */
-export function stopShift(carIndex: number): number {
-  return ((carIndex * 7) % 5) - 2;
+/**
+ * Each driver stops a lap or two either side of the plan, by a fixed pattern (no dice). In a short race the
+ * spread shrinks with the distance (a 13-lap race: one lap either side at most).
+ */
+export function stopShift(carIndex: number, raceLaps = FULL_RACE_LAPS): number {
+  const shift = ((carIndex * 7) % 5) - 2;
+  return Math.round(shift * Math.min(1, raceLaps / FULL_RACE_LAPS));
 }
 
 /** A car's plan: the stint on the car now first. */
@@ -213,8 +224,12 @@ export class Strategy implements PitStrategy {
     // the set will be past the box limit before this lap is done
     if (left > 1 && wear + wear / age >= BOX_WEAR) return true;
     if (last) return false;
-    // only the first stop moves with the driver; the wear check above catches a set that will not make it
-    const shift = t.sets <= 1 ? stopShift(carIndex) : 0;
+    // only the first stop moves with the driver; the wear check above catches a set that will not make it,
+    // and an early stop never leaves the last set more laps than it lasts
+    let shift = t.sets <= 1 ? stopShift(carIndex, laps) : 0;
+    const next = plan.stints[1];
+    if (shift < 0 && next && plan.stints.length === 2)
+      shift = Math.max(shift, laps - stintLife(next.compound, this.config.wearScale) - stint.toLap);
     return lap >= Math.max(1, stint.toLap + shift);
   }
 
@@ -238,7 +253,11 @@ export class Strategy implements PitStrategy {
     if (!plan || plan.sets !== t.sets) {
       const used = new Set<Compound>(ALL.filter((_, i) => (t.used & (1 << i)) !== 0));
       const age = tyreAge(t, this.config.lapLength);
-      const stints = planStints(t.compound, lap, this.config, used, worstWear(t), age);
+      // sets go on near the line (the grid, the pit boxes): the part of a lap on the set is how far into the
+      // lap being driven the car is
+      const exact = t.ageAtFit + t.distance / this.config.lapLength;
+      const into = Math.min(exact, exact - Math.floor(exact));
+      const stints = planStints(t.compound, lap, this.config, used, worstWear(t), age, into);
       plan = { stints, sets: t.sets };
       this.plans.set(carIndex, plan);
     }

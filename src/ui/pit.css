@@ -1,0 +1,164 @@
+/* pit graphics: the box call under the race-control notice; the stop panel and the limiter strip at the bottom,
+   beside the lap box (the car itself sits in the middle of the screen) */
+#race-hud .pit-hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* BOX BOX: a red card with a black plate, the pit wall's call */
+#race-hud .pit-box {
+  position: absolute;
+  left: 50%;
+  top: 9.4em;
+  transform: translateX(-50%);
+  display: none;
+  align-items: stretch;
+  height: 2.6em;
+  border-radius: 0.25em;
+  overflow: hidden;
+  box-shadow: 0 0.3em 0.9em rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+}
+#race-hud .pit-box.on {
+  display: flex;
+}
+#race-hud .pit-box b {
+  display: grid;
+  place-items: center;
+  padding: 0 0.7em;
+  background: var(--red);
+  color: #fff;
+  font-size: 1.35em;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.08em;
+}
+#race-hud .pit-box span {
+  display: grid;
+  place-items: center;
+  padding: 0 0.9em;
+  background: #000;
+  font-weight: 700;
+  font-size: 0.8em;
+  letter-spacing: 0.12em;
+}
+#race-hud .pit-box.booked b {
+  background: #fff;
+  color: var(--red);
+}
+#race-hud.live .pit-box.on b {
+  animation: pit-blink 0.9s steps(2, jump-none) infinite;
+}
+
+/* the stop: title and countdown on a black plate, the new set under it */
+#race-hud .pit-stop {
+  position: absolute;
+  left: calc(var(--gap) + 16em);
+  bottom: 5.4em;
+  width: 15em;
+  display: none;
+  border-radius: 0.25em;
+  overflow: hidden;
+  box-shadow: 0 0.3em 0.9em rgba(0, 0, 0, 0.45);
+}
+#race-hud .pit-stop.on {
+  display: block;
+}
+#race-hud .ps-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 2.5em;
+  padding: 0 0.8em;
+  background: #000;
+  border-left: 0.3em solid var(--yellow);
+}
+#race-hud .ps-head span {
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+#race-hud .ps-head b {
+  font-size: 1.6em;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+#race-hud .pit-stop.done .ps-head {
+  border-left-color: var(--green);
+}
+#race-hud .pit-stop.done .ps-head b {
+  color: var(--green);
+}
+#race-hud .ps-foot {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  height: 2em;
+  padding: 0 0.8em;
+  background: var(--panel);
+  font-size: 0.85em;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+#race-hud .ps-foot .tyre {
+  font-style: normal;
+  justify-self: start;
+}
+#race-hud .ps-foot .tyre.none {
+  display: none;
+}
+
+/* the limiter: yellow and black stripes, the speed against the limit */
+#race-hud .pit-limiter {
+  position: absolute;
+  left: calc(var(--gap) + 16em);
+  bottom: 2.4em;
+  display: none;
+  box-sizing: border-box;
+  width: 15em;
+  align-items: center;
+  gap: 0.5em;
+  height: 2.4em;
+  padding: 0 0.9em 0 2.6em;
+  border-radius: 0.25em;
+  background:
+    repeating-linear-gradient(-45deg, var(--yellow) 0 0.35em, #111 0.35em 0.7em) left / 1.9em 100%
+      no-repeat,
+    #000;
+  box-shadow: 0 0.3em 0.9em rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+}
+#race-hud .pit-limiter.on {
+  display: flex;
+}
+#race-hud .pl-label {
+  font-weight: 700;
+  font-size: 0.85em;
+  letter-spacing: 0.12em;
+  color: var(--yellow);
+  margin-right: 0.4em;
+}
+#race-hud .pit-limiter b {
+  font-size: 1.35em;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+#race-hud .pl-unit,
+#race-hud .pit-limiter > span:last-child {
+  font-size: 0.75em;
+  font-weight: 600;
+  color: var(--dim);
+  letter-spacing: 0.08em;
+}
+#race-hud .pit-limiter.over b {
+  color: var(--red);
+}
+
+@keyframes pit-blink {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.35;
+  }
+}

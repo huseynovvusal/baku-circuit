@@ -1,5 +1,5 @@
 import type { Car } from '@/sim/Car';
-import type { CarInput } from '@/sim/types';
+import type { CarInput, SimEvent } from '@/sim/types';
 import {
   classify,
   lapTimes,
@@ -7,6 +7,7 @@ import {
   type CarStatus,
   type ResultRow,
 } from './classification';
+import { Neutralisation, type FlagEvent, type NeutralConfig } from './Neutralisation';
 import type { StartLights } from './StartLights';
 import type { LimitsCheck } from './TrackLimits';
 
@@ -18,7 +19,17 @@ import type { LimitsCheck } from './TrackLimits';
  */
 export type RacePhase = 'formation' | 'grid' | 'lights' | 'racing' | 'finishing' | 'classified';
 
-export type PenaltyReason = 'jumpStart' | 'trackLimits' | 'stewards' | 'pitSpeeding';
+export type PenaltyReason =
+  | 'jumpStart'
+  | 'trackLimits'
+  | 'stewards'
+  | 'pitSpeeding'
+  /** crossing the pit exit line on the way out of the pit lane */
+  | 'pitExitLine'
+  /** overtaking under a yellow flag */
+  | 'yellowFlag'
+  /** overtaking under the VSC, behind the safety car or under the red flag */
+  | 'safetyCar';
 
 /** What race control announces. `tick` is the simulation tick after the step that made it happen. */
 export type RaceEvent =
@@ -73,7 +84,9 @@ export type RaceEvent =
       readonly tick: number;
     }
   | { readonly type: 'retired'; readonly carId: number; readonly tick: number }
-  | { readonly type: 'classified'; readonly tick: number };
+  | { readonly type: 'classified'; readonly tick: number }
+  /** flags, VSC, safety car, red flag (see Neutralisation.ts) */
+  | FlagEvent;
 
 export interface RaceConfig {
   /** race distance in laps */
@@ -99,6 +112,8 @@ export interface RaceConfig {
   readonly limits?: LimitsCheck | null;
   /** points for first, second, ...; left out: the Grand Prix table (a sprint passes SPRINT_POINTS) */
   readonly points?: readonly number[];
+  /** flags, VSC, safety car and red flag; null or left out: the race is never neutralised */
+  readonly neutral?: NeutralConfig | null;
 }
 
 /** A car's place in the running order. */
@@ -199,6 +214,8 @@ export class RaceControl {
   private winnerId: number | null = null;
   private final: ResultRow[] | null = null;
   private finishedCount = 0;
+  /** flags and neutralisation (VSC, safety car, red flag); null when the race has none */
+  readonly flags: Neutralisation | null;
 
   constructor(
     config: RaceConfig,
@@ -219,6 +236,7 @@ export class RaceControl {
     this.jumpThreshold = config.jumpThreshold ?? JUMP_THRESHOLD;
     this.jumpPenalty = config.jumpPenalty ?? JUMP_PENALTY;
     this.tick = tick;
+    this.flags = config.neutral ? new Neutralisation(config.neutral, config.dt, this.length) : null;
     this.runners = [...cars]
       .sort((a, b) => a.id - b.id)
       .map((car) => {
@@ -312,9 +330,13 @@ export class RaceControl {
    * Any other time the input passes unchanged. Pure in the race state and the car: lockstep.
    */
   limit(car: Car, input: CarInput): CarInput {
-    if (!this.forming) return input;
     const r = this.byId.get(car.id);
     if (!r) return input;
+    if (!this.forming) {
+      // flags: the delta, yellow sectors, the gap to the safety car
+      const flags = this.flags;
+      return flags && r.status === 'running' ? flags.limit(car, input, r.progress) : input;
+    }
     const v = car.speed;
     let { throttle, brake } = input;
     const ahead = r.ahead;
@@ -411,11 +433,16 @@ export class RaceControl {
     this.pending.push({ type: 'retired', carId, tick: this.tick });
   }
 
+  /** Race distance a car has covered, metres from the line (negative on the grid). */
+  progressOf(carId: number): number {
+    return this.byId.get(carId)?.progress ?? 0;
+  }
+
   /**
-   * Follow the cars after one simulation step. `tick` is the simulation tick after the step. Returns what
-   * happened, in order.
+   * Follow the cars after one simulation step. `tick` is the simulation tick after the step; `simEvents` what
+   * the step reported (hard wall hits bring out flags). Returns what happened, in order.
    */
-  step(cars: readonly Car[], tick: number): RaceEvent[] {
+  step(cars: readonly Car[], tick: number, simEvents: readonly SimEvent[] = []): RaceEvent[] {
     const events: RaceEvent[] = this.pending.splice(0);
     const before = this.tick;
     this.tick = tick;
@@ -501,6 +528,7 @@ export class RaceControl {
       }
     }
     if (forming) this.endFormation(tick, events);
+    else if (this.flags) this.stepFlags(cars, tick, racing, simEvents, events);
     if (this.chequerTick !== null) {
       const running = this.runners.some((r) => r.status === 'running');
       if (!running || tick >= this.closeTick) {
@@ -532,6 +560,42 @@ export class RaceControl {
   /** Laps of a car whose times were deleted, 1-based. */
   deletedLaps(carId: number): readonly number[] {
     return this.byId.get(carId)?.deleted ?? [];
+  }
+
+  /** Flags and neutralisation after the step; passes where overtaking was not allowed cost a penalty. */
+  private stepFlags(
+    cars: readonly Car[],
+    tick: number,
+    racing: boolean,
+    simEvents: readonly SimEvent[],
+    events: RaceEvent[],
+  ): void {
+    const flags = this.flags;
+    if (!flags) return;
+    const view = [];
+    for (const car of cars) {
+      const r = this.byId.get(car.id);
+      if (r)
+        view.push({ car, progress: r.progress, laps: r.laps, running: r.status === 'running' });
+    }
+    const out = flags.step(
+      view,
+      tick,
+      {
+        racing,
+        finishing: this.chequerTick !== null,
+        raceTime: this.raceTime(tick),
+        raceLaps: this.laps,
+      },
+      simEvents,
+    );
+    for (const e of out.events) events.push(e);
+    for (const o of out.offences) {
+      const r = this.byId.get(o.carId);
+      if (!r || r.status !== 'running') continue;
+      r.penalty += o.seconds;
+      events.push({ type: 'penalty', carId: o.carId, seconds: o.seconds, reason: o.reason, tick });
+    }
   }
 
   /** A car is parked once it is back at its box, slow, after most of a lap. */

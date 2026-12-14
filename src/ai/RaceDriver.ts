@@ -19,6 +19,17 @@ import {
 } from './speedPlan';
 import { carToFollow, neighbours, overlapping, type Neighbour } from './traffic';
 
+/**
+ * What race control asks of a driver under flags (see race/Neutralisation.ts): a speed cap (delta, yellow,
+ * safety car), whether it may overtake, extra air to the car ahead in a queue. Read from the state after the
+ * last step, so lockstep.
+ */
+export interface DriverRules {
+  speedCap(car: Car): number;
+  mayPass(carId: number): boolean;
+  followAir(carId: number): number;
+}
+
 /** How one opponent drives. Fixed per driver, so a race replays the same way. */
 export interface DriverStyle {
   /** how hard the driver pushes, about 0.9 .. 1 (1 = the full speed profile) */
@@ -64,6 +75,9 @@ const FOLLOW_TIME = 0.1;
 /** The tyre grip factor slows planned speeds fully below GRIP_FADE_TOP - GRIP_FADE_SPAN and not above it, m/s. */
 const GRIP_FADE_TOP = 90;
 const GRIP_FADE_SPAN = 20;
+/** Overtake Mode: pressed with a car ahead within this many seconds, kept on to this many to finish the move. */
+const OVERTAKE_CHASE = 0.6;
+const OVERTAKE_KEEP = 1.2;
 /** Sampling of the plan up the road, metres. */
 const PLAN_STEP = 4;
 const MAX_HORIZON = 260;
@@ -96,6 +110,10 @@ export class RaceDriver implements Driver {
   private readonly seen = new Map<number, { speed: number; decel: number; call: number }>();
   private calls = 0;
   private readonly barriers: BackToBack;
+  /** Overtake Mode is on for a pass */
+  private boosting = false;
+  /** race control's flags; null: racing freely */
+  rules: DriverRules | null = null;
 
   constructor(
     private readonly track: Track,
@@ -159,9 +177,14 @@ export class RaceDriver implements Driver {
       );
       if (abreast && (!lead || abreast.gap < lead.gap)) lead = abreast;
     }
-    const follow = lead ? this.followLimit(car, lead, brakes, horizon) : Infinity;
+    const follow = Math.min(
+      lead ? this.followLimit(car, lead, brakes, horizon) : Infinity,
+      this.rules?.speedCap(car) ?? Infinity,
+    );
 
     const passing = this.planPass(car, around, lead, free, follow, soon, room);
+    // a pass on the car this one had dropped in behind ends the giving way, or it would follow it for good
+    if (passing && passing.target.car.id === this.yieldTo) this.yieldTo = null;
     // where the street narrows everyone closes up to the middle, the one line that clears both barriers
     const narrowing = clamp((Math.min(room.left, room.right) - NARROW_LIMIT) / 2, 0, 1);
     const home =
@@ -190,7 +213,39 @@ export class RaceDriver implements Driver {
       urgent: follow < v - 8,
       spec: car.spec,
     });
-    return { steer, throttle: Math.min(p.throttle, this.power), brake: p.brake };
+    const throttle = Math.min(p.throttle, this.power);
+    const overtake = this.overtake(car, around, throttle, p.brake);
+    return { steer, throttle, brake: p.brake, ...(overtake ? { overtake } : {}) };
+  }
+
+  /**
+   * Overtake Mode, when the car has it: pressed flat out on a Straight Mode straight with a car close ahead
+   * (any lane: it is for the pass), and held while the move is still on. Not used alone, where the energy
+   * would buy only lap time.
+   */
+  private overtake(
+    car: Car,
+    around: readonly Neighbour[],
+    throttle: number,
+    brake: number,
+  ): boolean {
+    const ot = car.aids.overtake;
+    // on a Straight Mode straight, where the extra power turns into speed instead of wheelspin
+    const straight = car.aids.flaps.open;
+    if (
+      ot.phase !== 'ready' ||
+      ot.energy <= 0 ||
+      !straight ||
+      brake > 0 ||
+      throttle < this.power * 0.95
+    ) {
+      this.boosting = false;
+      return false;
+    }
+    const v = Math.max(car.speed, 10);
+    const reach = (this.boosting ? OVERTAKE_KEEP : OVERTAKE_CHASE) * v + car.spec.length;
+    this.boosting = around.some((n) => n.gap > 0 && n.gap < reach);
+    return this.boosting;
   }
 
   /** Keep track of how hard the cars around are slowing. */
@@ -269,7 +324,7 @@ export class RaceDriver implements Driver {
     const room =
       lead.gap -
       (car.spec.length + lead.car.spec.length) / 2 -
-      (FOLLOW_AIR + FOLLOW_TIME * car.speed);
+      (FOLLOW_AIR + FOLLOW_TIME * car.speed + (this.rules?.followAir(car.id) ?? 0));
     return followSpeed(
       {
         room,
@@ -298,7 +353,9 @@ export class RaceDriver implements Driver {
   ): { target: Neighbour; side: -1 | 1 } | null {
     const len = car.spec.length;
     const v = car.speed;
-    const wide = this.narrowest(car.lapDistance, Math.max(60, v * 2.5)) >= PASS_WIDTH;
+    // under a yellow, the VSC or the safety car no new pass, and one under way only if well alongside
+    const allowed = this.rules?.mayPass(car.id) ?? true;
+    const wide = allowed && this.narrowest(car.lapDistance, Math.max(60, v * 2.5)) >= PASS_WIDTH;
     if (this.pass) {
       const id = this.pass.id;
       const target = around.find((n) => n.car.id === id);

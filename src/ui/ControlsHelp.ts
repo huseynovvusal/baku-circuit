@@ -6,6 +6,8 @@ const KEYBOARD: readonly Binding[] = [
   ['QAZ', ['↑', 'W']],
   ['ƏYLƏC', ['↓', 'S', 'BOŞLUQ']],
   ['SÜKAN', ['←', '→', 'A', 'D']],
+  ['PİTƏ GİR (BOX)', ['P']],
+  ['PİT LİMİTERİ', ['L']],
   ['FASİLƏ', ['ESC']],
   ['SƏS', ['M']],
   ['FƏRQ: İNTERVAL / LİDERƏ', ['G']],

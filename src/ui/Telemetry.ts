@@ -1,16 +1,10 @@
 import { G, GForce } from '@/render/camera/GForce';
 import type { Car } from '@/sim/Car';
+import { EnergyPanel } from './EnergyPanel';
 import { gearAt, hex, revShare, shiftLightsLit } from './format';
 import { TyrePanel } from './TyrePanel';
 
 const SHIFT_LIGHTS = 15;
-
-/*
- * The drag reduction flap, by the same rule the car drawing uses to open it (CarAnim): flat out, straight
- * and fast for a moment. Kept here so the graphic needs nothing from the renderer.
- */
-const DRS_SPEED = 66;
-const DRS_DELAY = 0.6;
 
 /*
  * The G-meter. The simulated car brakes at about 2 G and corners at up to about 2.7 G; a real one of this
@@ -127,7 +121,8 @@ const DIAL_ARC = 0.75 * DIAL_C;
 /**
  * The onboard graphic in the bottom right, after the world feed: a name plate (place, team stripe, name,
  * number) over a dial with the revs round the rim, the gear in the middle and the speed under it, brake and
- * throttle bars either side, shift lights and the DRS lamp; the G-meter sits beside the box. Bars move by
+ * throttle bars either side, shift lights, then the 2026 aids row (battery, Straight Mode, Overtake); the
+ * G-meter sits beside the box. Bars move by
  * transform only, the dial by one attribute, text is written only when it changes.
  */
 export class Telemetry {
@@ -138,9 +133,9 @@ export class Telemetry {
   private readonly rev: SVGCircleElement;
   private readonly throttle = document.createElement('div');
   private readonly brake = document.createElement('div');
-  private readonly drs = document.createElement('div');
   private readonly lights: HTMLSpanElement[] = [];
   private readonly gMeter = new GMeter();
+  private readonly energy: EnergyPanel;
   /** the tyre graphic over the box; null while the race runs without tyre wear */
   private readonly tyres: TyrePanel | null;
   private shown = {
@@ -151,10 +146,7 @@ export class Telemetry {
     rev: -1,
     thr: -1,
     brk: -1,
-    drs: false,
   };
-  private drsWait = 0;
-  private drsOpen = false;
   private placeFlashUntil = 0;
   private lastPlace = 0;
 
@@ -232,28 +224,21 @@ export class Telemetry {
       box.append(track, text);
       return box;
     };
-    this.drs.className = 'drs';
-    this.drs.textContent = 'DRS';
     const body = document.createElement('div');
     body.className = 'tm-body';
     body.append(pedal(this.brake, 'brk', 'ƏYL'), dial, pedal(this.throttle, 'thr', 'GAZ'));
     const foot = document.createElement('div');
     foot.className = 'tm-foot';
-    foot.append(leds, this.drs);
-    this.root.append(head, body, foot, this.gMeter.root);
+    foot.append(leds);
+    this.root.append(head, body, foot);
+    this.energy = new EnergyPanel(this.root);
+    this.root.append(this.gMeter.root);
     this.tyres = lapLength === null ? null : new TyrePanel(this.root, lapLength);
     parent.append(this.root);
   }
 
-  /** Follow the car between frames (simulation seconds), so the DRS lamp keeps time in frozen screenshots. */
+  /** Follow the car between frames (simulation seconds), so the G-meter keeps time in frozen screenshots. */
   observe(car: Car, dt: number): void {
-    const flatOut =
-      car.forwardSpeed > DRS_SPEED &&
-      car.throttle > 0.95 &&
-      car.brake === 0 &&
-      Math.abs(car.steer) < 0.12;
-    this.drsWait = flatOut ? this.drsWait + dt : 0;
-    this.drsOpen = this.drsWait > DRS_DELAY;
     this.gMeter.observe(car, dt);
   }
 
@@ -283,7 +268,7 @@ export class Telemetry {
     if (thr !== s.thr) this.throttle.style.transform = `scaleY(${String((s.thr = thr) / 20)})`;
     const brk = Math.round(car.brake * 20);
     if (brk !== s.brk) this.brake.style.transform = `scaleY(${String((s.brk = brk) / 20)})`;
-    if (this.drsOpen !== s.drs) this.drs.classList.toggle('on', (s.drs = this.drsOpen));
+    this.energy.update(car.aids);
     this.gMeter.update();
     this.tyres?.update(car.tyres);
     this.showPlace(position, field, time);

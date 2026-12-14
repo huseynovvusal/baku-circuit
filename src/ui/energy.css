@@ -1,0 +1,87 @@
+/* 2026 aids row at the foot of the onboard telemetry box: battery bar, Straight Mode and Overtake lamps */
+
+/* the aids row closes the box now, so the shift-light row above it loses its rounded foot */
+#race-hud .telemetry .tm-foot {
+  border-radius: 0;
+  padding-bottom: 0.3em;
+}
+/* battery on the first line, the two lamps side by side under it */
+#race-hud .energy-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 0.3em 0.4em;
+  padding: 0.3em 0.6em 0.45em;
+  background: var(--panel);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 0 0 0.25em 0.25em;
+}
+#race-hud .en-battery {
+  grid-column: 1 / 3;
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  min-width: 0;
+}
+#race-hud .en-label {
+  font-size: 0.52em;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--dim);
+}
+#race-hud .en-bar {
+  position: relative;
+  flex: 1;
+  height: 0.5em;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 0.1em;
+  overflow: hidden;
+}
+#race-hud .en-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+  transform: scaleX(1);
+  background: var(--green);
+}
+#race-hud .en-fill.harvest {
+  background: #4fd2ff;
+}
+#race-hud .en-fill.low {
+  background: #ff9a1f;
+}
+#race-hud .en-battery b {
+  min-width: 2.4em;
+  font-size: 0.68em;
+  text-align: right;
+}
+#race-hud .en-lamp {
+  font-size: 0.56em;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+  text-align: center;
+  padding: 0.15em 0.45em;
+  color: #5d5d68;
+  border: 1px solid #3b3b45;
+  border-radius: 0.15em;
+}
+#race-hud .en-lamp.sm.on {
+  color: #04121a;
+  background: #4fd2ff;
+  border-color: #4fd2ff;
+}
+/* Overtake: earned (amber outline, usable from the activation line), ready (green outline), in use (filled) */
+#race-hud .en-lamp.ot.earned {
+  color: #ff9a1f;
+  border-color: #ff9a1f;
+}
+#race-hud .en-lamp.ot.ready {
+  color: var(--green);
+  border-color: var(--green);
+}
+#race-hud .en-lamp.ot.on {
+  color: #04150b;
+  background: var(--green);
+  border-color: var(--green);
+}
