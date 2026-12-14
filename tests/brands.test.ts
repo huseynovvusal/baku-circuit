@@ -4,7 +4,6 @@ import { EMBLEMS, PICTOGRAMS, rasterize } from '@/brands/emblems';
 import { canWrite } from '@/brands/glyphs';
 import { LOGO_SIZES, logoPixels } from '@/brands/logo';
 import { TEAMS } from '@/models/car/liveries';
-import { BRANDS } from '@/models/brands';
 
 /**
  * Real marks a sponsor name must not match, contain or respell (fewer than 3 edits away): paddock sponsors and
@@ -303,9 +302,7 @@ describe('sponsors', () => {
 
   it('is not a real mark, a respelling of one, or a name already used in the game', () => {
     const real = REAL_MARKS.map(fold);
-    const taken = [...Object.values(BRANDS).map((b) => b.text), ...TEAMS.map((t) => t.name)].map(
-      fold,
-    );
+    const taken = TEAMS.map((t) => fold(t.name));
     for (const s of SPONSORS) {
       const n = fold(s.name);
       for (const r of real) {

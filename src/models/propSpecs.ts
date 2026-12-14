@@ -63,12 +63,7 @@ import {
   buildCityWall,
   WALL_THICKNESS_M,
 } from './oldCityWall';
-import {
-  buildCityGate,
-  GATE_BAY_M,
-  GATE_HEIGHT_M,
-  GATE_THICKNESS_M,
-} from './landmarks/cityGate';
+import { buildCityGate, GATE_BAY_M, GATE_HEIGHT_M, GATE_THICKNESS_M } from './landmarks/cityGate';
 import {
   AD_BOARD_HEIGHT_M,
   AD_BOARD_LENGTH_M,

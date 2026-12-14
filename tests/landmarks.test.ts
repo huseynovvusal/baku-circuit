@@ -95,7 +95,10 @@ describe('Old City fortress wall', () => {
     for (const p of pieces) {
       const outX = -Math.sin(p.angle);
       const outY = Math.cos(p.angle);
-      expect((inside.x - p.x) * outX + (inside.y - p.y) * outY, `${p.prop} ${p.x} ${p.y}`).toBeLessThan(0);
+      expect(
+        (inside.x - p.x) * outX + (inside.y - p.y) * outY,
+        `${p.prop} ${p.x} ${p.y}`,
+      ).toBeLessThan(0);
     }
   });
 

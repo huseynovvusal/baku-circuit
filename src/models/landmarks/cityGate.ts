@@ -119,7 +119,9 @@ export function buildCityGate(): Vox {
     if (y === 0 || y === THICK + 1) return null;
     const dx = x + 0.5 - cx;
     const nearSide = Math.abs(dx) < HALF_SPAN + 1.5 && z < archTop(Math.abs(dx) - 1.5) + 1.5;
-    return nearSide && z < SPRING + ARC_R + 2 ? shade(PASSAGE, 0.85 + 0.15 * (c & 0xff) / 255) : null;
+    return nearSide && z < SPRING + ARC_R + 2
+      ? shade(PASSAGE, 0.85 + (0.15 * (c & 0xff)) / 255)
+      : null;
   });
   // the gallery: dark openings in both faces
   for (let x = 0; x < L; x++)

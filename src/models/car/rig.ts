@@ -1,6 +1,7 @@
 import type { Rgb } from '@/core/color';
 import { Vox, VoxKind } from '@/voxel/Vox';
 import { cockpit, engineCover, floor, monocoque, sidepods } from './body';
+import { paintSponsors } from './decals';
 import {
   CAR_HEIGHT_VOX,
   CAR_LENGTH_VOX,
@@ -42,6 +43,7 @@ export function buildFormulaBody(l: Livery): Vox {
   suspension(v);
   frontWing(v, l);
   rearWing(v, l, false);
+  paintSponsors(v, l.sponsors, [l.camera]);
   return v;
 }
 

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { fx } from '@/core/units';
 import { buildConcreteBarrier, buildPlasticBarrier } from '@/models/barriers';
-import { BANNER_COLOURS, BRANDS } from '@/models/brands';
+import { BARRIER_SPONSORS, GANTRY_SPONSORS } from '@/brands/placement';
+import { sponsor } from '@/models/brands';
 import { MAIDEN_TOWER } from '@/models/maidenTower';
 import { textWidth } from '@/models/pixelFont';
 import { isPropId, PROP_IDS, PropCatalog } from '@/models/PropCatalog';
@@ -94,13 +95,15 @@ describe('prop catalogue', () => {
     expect(info.origin).toEqual({ x: 0, y: 0 });
   });
 
-  it('has a fenced banner wall in every banner colour', () => {
-    for (const colour of BANNER_COLOURS) {
-      const id = `adBarrier${colour.charAt(0).toUpperCase()}${colour.slice(1)}`;
+  it('has a fenced banner wall for every barrier sponsor and a gantry for every gantry sponsor', () => {
+    const cap = (id: string): string => id.charAt(0).toUpperCase() + id.slice(1);
+    for (const s of BARRIER_SPONSORS) {
+      const id = `adBarrier${cap(s)}`;
       expect(isPropId(id), id).toBe(true);
       if (!isPropId(id)) continue;
       expect(PROP_SPECS[id]).toMatchObject({ length: 4, height: 3.5, tiles: true, faces: 'track' });
     }
+    for (const s of GANTRY_SPONSORS) expect(isPropId(`bannerGantry${cap(s)}`), s).toBe(true);
   });
 
   it('keeps the crowd grandstand an 8 x 12 m module', () => {
@@ -194,10 +197,11 @@ describe('barriers tile', () => {
 
   it('a banner covers the track side only', () => {
     const plain = buildConcreteBarrier({ fence: true });
-    const printed = buildConcreteBarrier({ fence: true, banner: BRANDS.navy });
+    const s = sponsor('buynuz');
+    const printed = buildConcreteBarrier({ fence: true, banner: s });
     const face = (v: Vox, y: number): number => v.colourAt(3, y, 7);
     const trackSide = (printed.sy + fx(0.625)) / 2 - 1;
-    expect(face(printed, trackSide)).toBe(BRANDS.navy.field);
+    expect(face(printed, trackSide)).toBe(s.field);
     const back = (printed.sy - fx(0.625)) / 2;
     expect(face(printed, back)).toBe(face(plain, back));
     expect(printed.sx).toBe(plain.sx);

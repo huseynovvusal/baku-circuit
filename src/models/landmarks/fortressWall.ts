@@ -153,7 +153,10 @@ export function project(line: readonly Pt[], cum: readonly number[], p: Pt): num
     if (!a || !b) continue;
     const ex = b[0] - a[0];
     const ey = b[1] - a[1];
-    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / (ex * ex + ey * ey)));
+    const t = Math.max(
+      0,
+      Math.min(1, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / (ex * ex + ey * ey)),
+    );
     const d = Math.hypot(a[0] + ex * t - p[0], a[1] + ey * t - p[1]);
     if (d < best) {
       best = d;

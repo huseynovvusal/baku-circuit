@@ -1,5 +1,6 @@
 import { Vox } from '@/voxel/Vox';
 import { cockpit, engineCover, floor, monocoque, sidepods } from './car/body';
+import { paintSponsors } from './car/decals';
 import { CAR_HEIGHT_VOX, CAR_LENGTH_VOX, CAR_WIDTH_VOX } from './car/frame';
 import type { Livery } from './car/liveries';
 import { COMPOUNDS } from './car/palette';
@@ -26,5 +27,6 @@ export function buildFormulaCar(l: Livery): Vox {
   runningGear(v, COMPOUNDS[l.number % COMPOUNDS.length] ?? 0xf2c62e);
   frontWing(v, l);
   rearWing(v, l);
+  paintSponsors(v, l.sponsors, [l.camera]);
   return v;
 }

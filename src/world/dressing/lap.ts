@@ -144,7 +144,7 @@ export class SponsorPlan {
     const from = this.starts[k] ?? 0;
     const to = this.starts[(k + 1) % this.starts.length] ?? from;
     const length = lapGap(from, to, this.track.length) || this.track.length;
-    // short stretches stay with one sponsor; long ones alternate, ending on the first sponsor's run
+    // short stretches stay with one sponsor; on long ones the two take turns
     if (length < 3 * SPONSOR_RUN) return first;
     const run = Math.floor(lapGap(from, x, this.track.length) / SPONSOR_RUN);
     return run % 2 === 1 ? (this.seconds[k] ?? first) : first;

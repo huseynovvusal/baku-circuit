@@ -1,3 +1,4 @@
+import { TEAM_SPONSORS, type TeamSponsors } from '@/brands/placement';
 import type { Rgb } from '@/core/color';
 
 /**
@@ -19,6 +20,8 @@ export interface Livery {
   readonly helmetStripe: Rgb;
   /** colour of the camera pod on the airbox: black for a team's first car, yellow for its second */
   readonly camera: Rgb;
+  /** the team's sponsors (ids): title, second, third; see decals.ts for where each goes */
+  readonly sponsors: TeamSponsors;
 }
 
 interface Team {
@@ -33,6 +36,8 @@ interface Team {
 type Driver = readonly [number: number, helmet: Rgb, stripe: Rgb];
 
 const WHITE = 0xf2f0e8;
+/** a team without a deal: no decals */
+const NO_SPONSORS: TeamSponsors = ['', '', ''];
 const CAMERA_FIRST = 0x1a1b20;
 const CAMERA_SECOND = 0xf5d22c;
 
@@ -165,6 +170,7 @@ function livery(t: Team, seat: 0 | 1): Livery {
     helmet,
     helmetStripe,
     camera: seat === 0 ? CAMERA_FIRST : CAMERA_SECOND,
+    sponsors: TEAM_SPONSORS[t.name] ?? NO_SPONSORS,
   };
 }
 

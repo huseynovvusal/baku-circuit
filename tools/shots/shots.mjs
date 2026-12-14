@@ -21,4 +21,13 @@ export const shots = [
   { name: 'p2-t16', query: '?demo=1&cars=10&at=3900&t=4', viewport: HD },
   { name: 'p2-seafront', query: '?demo=1&cars=10&at=4900&t=4', viewport: HD },
   { name: 'p2-pit-entry', query: '?demo=1&cars=10&at=5480&t=4', viewport: HD },
+  // landmarks: the Old City wall and the Double Gates (fixed camera: px/py metres, pa = direction up the screen)
+  { name: 'p2-old-city-gates', query: '?cars=1&t=0.1&px=-570&py=40&pa=90', viewport: HD },
+  { name: 'p2-old-city-wall-t10', query: '?demo=1&cars=3&at=2690&t=2', viewport: HD },
+  { name: 'p2-old-city-wall-nw', query: '?cars=1&t=0.1&px=-735&py=80&pa=-120', viewport: HD },
+  {
+    name: 'p2-gallery-city-gate',
+    query: '?scene=gallery&model=cityGate,cityWallTower&angles=4',
+    viewport: HD,
+  },
 ];

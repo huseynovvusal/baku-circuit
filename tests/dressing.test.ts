@@ -92,7 +92,7 @@ describe('TrackDressing on Baku', () => {
     }
   });
 
-  it('runs one sponsor per stretch: long runs of one banner colour', () => {
+  it('runs sponsors per stretch: long runs of one banner', () => {
     const banners = of('adBarrier');
     let changes = 0;
     for (let i = 1; i < banners.length; i++)
@@ -167,14 +167,14 @@ describe('PropCatalog footprints the dressing assumes', () => {
   const catalog = new PropCatalog();
   it('match the prop specs', () => {
     const pairs: [PropId, { length: number; depth: number }][] = [
-      ['adBarrierYellow', SIZE.block],
+      ['adBarrierBuynuz', SIZE.block],
       ['tecproBarrier', SIZE.tecpro],
       ['grandstand', SIZE.grandstand],
       ['grandstandCrowd', SIZE.crowdStand],
       ['pitBuilding', SIZE.pitBuilding],
       ['tent', SIZE.tent],
       ['bigScreen', SIZE.bigScreen],
-      ['bannerGantryYellow', SIZE.gantry],
+      ['bannerGantryKolaqala', SIZE.gantry],
     ];
     for (const [id, size] of pairs) {
       const info = catalog.info(id);
