@@ -135,6 +135,14 @@ function frac(t: number): number {
   return t - Math.floor(t);
 }
 
+/** Colour of the outer sidewall at distance r from the axle: hub, rim, tyre wall with the compound band. */
+function sidewall(r: number, compound: Rgb): Rgb {
+  if (r < 1.2) return HUB;
+  if (r < 2.3) return RIM_DARK;
+  if (r < 3.6) return RIM;
+  return r > 4.3 && r < 5.2 ? compound : TYRE_WALL;
+}
+
 /**
  * Front wing: four elements that step up towards the rear and outwards, endplates, the nose resting on the
  * main plane. Thin parts use VoxKind.Flat so they keep their colour from every side.
