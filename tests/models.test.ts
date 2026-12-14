@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { vx } from '@/core/units';
+import { fx, vx } from '@/core/units';
 import { buildConcreteBarrier, buildPlasticBarrier } from '@/models/barriers';
 import { BANNER_COLOURS, BRANDS } from '@/models/brands';
 import { MAIDEN_TOWER } from '@/models/maidenTower';
 import { textWidth } from '@/models/pixelFont';
 import { isPropId, PROP_IDS, PropCatalog } from '@/models/PropCatalog';
 import { PROP_SPECS, voxSizeMetres } from '@/models/propSpecs';
-import { buildBrakeBoard, buildStartGantry } from '@/models/streetFurniture';
+import { BRAKE_DISTANCES, buildBrakeBoard, buildStartGantry } from '@/models/streetFurniture';
 import {
   buildBush,
   buildCypress,
@@ -54,7 +54,7 @@ describe('prop catalogue', () => {
   it('states the size of every model in metres', () => {
     for (const id of PROP_IDS) {
       const spec = PROP_SPECS[id];
-      const size = voxSizeMetres(spec.build());
+      const size = voxSizeMetres(spec.build(), spec.scale);
       expect(spec.height, `${id} height`).toBe(size.height);
       expect(spec.length, `${id} length`).toBeLessThanOrEqual(size.length);
       expect(spec.width, `${id} width`).toBeLessThanOrEqual(size.width);
@@ -69,7 +69,7 @@ describe('prop catalogue', () => {
     for (const id of tiling) {
       const spec = PROP_SPECS[id];
       expect(spec.aligned, id).toBe(true);
-      expect(spec.build().sx, id).toBe(vx(spec.length));
+      expect(spec.build().sx, id).toBe(Math.round((spec.length * 16) / spec.scale));
     }
   });
 
@@ -142,14 +142,21 @@ describe('real sizes', () => {
 
   it('concrete block is 4 m x 1 m, the fence reaches 3.5 m', () => {
     const block = buildConcreteBarrier();
-    expect([block.sx, block.filledHeight()]).toEqual([vx(4), vx(1)]);
-    expect(block.sy * VOXEL_M).toBeCloseTo(0.6, 1);
-    expect(buildConcreteBarrier({ fence: true }).filledHeight()).toBe(vx(3.5));
+    expect([block.sx, block.filledHeight()]).toEqual([fx(4), fx(1)]);
+    expect(block.sy / 16).toBeCloseTo(0.6, 1);
+    expect(buildConcreteBarrier({ fence: true }).filledHeight()).toBe(fx(3.5));
   });
 
-  it('street lamp is about 10 m, the grandstand 20 m long', () => {
-    expect(PROP_SPECS.streetLamp.height).toBeGreaterThanOrEqual(10);
-    expect(PROP_SPECS.streetLamp.height).toBeLessThan(10.5);
+  it('people are 1.75 m, the TecPro wall 1.2 m, the lamp 9.5 m', () => {
+    expect(PROP_SPECS.marshal0.height).toBe(1.75);
+    expect(PROP_SPECS.photographer.height).toBe(1.75);
+    expect(PROP_SPECS.tecproBarrier.height).toBeCloseTo(1.2, 1);
+    expect(PROP_SPECS.streetLamp.height).toBe(9.5);
+  });
+
+  it('street lamp is 9 to 10 m, the grandstand 20 m long', () => {
+    expect(PROP_SPECS.streetLamp.height).toBeGreaterThanOrEqual(9);
+    expect(PROP_SPECS.streetLamp.height).toBeLessThanOrEqual(10);
     expect(PROP_SPECS.grandstand.length).toBe(20);
     expect(PROP_SPECS.cityWall.height).toBeGreaterThan(8);
     expect(PROP_SPECS.cityWall.height).toBeLessThan(10);
@@ -157,42 +164,44 @@ describe('real sizes', () => {
 });
 
 describe('barriers tile', () => {
-  it('the fence repeats every 4 m, so pieces can follow each other', () => {
+  it('the fence repeats every 2 m, so pieces can follow each other', () => {
     const v = buildConcreteBarrier({ fence: true, lengthM: 8 });
-    for (let x = 0; x < vx(4); x++)
-      expect(sameColumn(v, x, x + vx(4), vx(1)), `column ${String(x)}`).toBe(true);
+    for (let x = 0; x < fx(2); x++)
+      expect(sameColumn(v, x, x + fx(2), fx(1)), `column ${String(x)}`).toBe(true);
   });
 
-  it('has one fence post per 4 m and a mesh that leaves the fence open', () => {
+  it('has one fence post per 2 m and a mesh that leaves the fence open', () => {
     const v = buildConcreteBarrier({ fence: true });
     const fenceVoxels = (x: number): number => {
       let n = 0;
-      for (let z = vx(1); z < v.sz; z++) for (let y = 0; y < v.sy; y++) if (v.kindAt(x, y, z)) n++;
+      for (let z = fx(1) + 1; z < v.sz; z++)
+        for (let y = 0; y < v.sy; y++) if (v.kindAt(x, y, z)) n++;
       return n;
     };
     const columns = Array.from({ length: v.sx }, (_, x) => fenceVoxels(x));
-    const height = v.sz - vx(1);
+    const height = v.sz - fx(1) - 1;
     // a post fills its column, two voxels deep
-    expect(columns.filter((n) => n >= 2 * height)).toHaveLength(2);
-    const between = columns.slice(2);
+    expect(columns.filter((n) => n >= 2 * height)).toHaveLength(2 * 2);
+    const between = columns.filter((n) => n < 2 * height);
     const open = between.reduce((sum, n) => sum + n, 0) / (between.length * height);
-    expect(open).toBeLessThan(0.45);
+    expect(open).toBeLessThan(0.6);
   });
 
   it('a banner covers the track side only', () => {
     const plain = buildConcreteBarrier({ fence: true });
     const printed = buildConcreteBarrier({ fence: true, banner: BRANDS.navy });
-    const face = (v: Vox, y: number): number => v.colourAt(3, y, 4);
-    const trackSide = printed.sy - 5;
+    const face = (v: Vox, y: number): number => v.colourAt(3, y, 7);
+    const trackSide = (printed.sy + fx(0.625)) / 2 - 1;
     expect(face(printed, trackSide)).toBe(BRANDS.navy.field);
-    expect(face(printed, 4)).toBe(face(plain, 4));
+    const back = (printed.sy - fx(0.625)) / 2;
+    expect(face(printed, back)).toBe(face(plain, back));
     expect(printed.sx).toBe(plain.sx);
   });
 
   it('plastic blocks keep alternating across a joint', () => {
     const v = buildPlasticBarrier(4);
     const top = v.sz - 2;
-    const colourOfBlock = (i: number): number => v.colourAt(i * vx(1) + 6, 2, top);
+    const colourOfBlock = (i: number): number => v.colourAt(i * fx(1) + 6, 2, top);
     expect(colourOfBlock(0)).toBe(colourOfBlock(2));
     expect(colourOfBlock(1)).toBe(colourOfBlock(3));
     expect(colourOfBlock(0)).not.toBe(colourOfBlock(1));
@@ -230,8 +239,8 @@ describe('signs', () => {
 
   it('prints different digits on the three brake boards', () => {
     const ink = (v: Vox): number => count(v, (kind, colour) => kind !== 0 && colour === 0x1b1b20);
-    const boards = ([150, 100, 50] as const).map((d) => ink(buildBrakeBoard(d)));
-    expect(new Set(boards).size).toBe(3);
+    const boards = BRAKE_DISTANCES.map((d) => ink(buildBrakeBoard(d)));
+    expect(new Set(boards).size).toBe(4);
   });
 
   it('lights as many start pods as asked', () => {

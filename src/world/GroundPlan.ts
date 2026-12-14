@@ -90,7 +90,7 @@ export class GroundPlan implements GroundSink {
   }
 
   rubber(pts: readonly Pt[], widthMetres: number, weight: number): void {
-    this.add(this.rubberLayer, pts, widthMetres * GROUND_PX_PER_M, false, weight);
+    this.add(this.rubberLayer, pts, widthMetres * GROUND_PX_PER_M, true, weight);
   }
 
   private add(

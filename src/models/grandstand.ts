@@ -31,7 +31,7 @@ const RISER = 3;
 const FIRST_ROW = vx(1.25);
 const AISLE = 6;
 
-const SEAT: Rgb = 0x2a5ea8;
+const SEAT: Rgb = 0x33363e;
 const DECK: Rgb = 0xa9abb0;
 const STEP: Rgb = 0xd8d4c8;
 const WHITE: Rgb = 0xf2f0e6;
@@ -143,16 +143,27 @@ function scaffold(v: Vox, s: Shape): void {
     for (const z of [8, 24]) if (z < s.back - 12) v.set(x, 0, z, STEEL_DARK);
 }
 
-/** A seated spectator: shirt, face, hair or cap. Some hold up a little flag. */
+/**
+ * A seated spectator: shoulders in the shirt colour, then a head one voxel wide with a gap to the next
+ * person, so a full stand reads as rows of people and not as a carpet. Hair, a cap with its peak to the
+ * front or a wide sun hat. Some hold up a flag.
+ */
 function spectator(v: Vox, x: number, y: number, z: number, rnd: Rng): void {
   const o = spectatorOutfit(rnd);
-  v.box(x, y, z, x + 3, y + 2, z + 3, o.top);
-  v.box(x + 1, y, z + 3, x + 2, y + 2, z + 4, o.skin);
-  v.box(x + (o.peak ? 0 : 1), y, z + 4, x + (o.peak ? 3 : 2), y + 2, z + 5, o.head);
-  if (rnd() < 0.06) {
-    const flag = [0x12a5c8, 0xd8342b, 0x2f9b4f][Math.floor(rnd() * 3)] ?? WHITE;
-    v.box(x + 2, y + 1, z + 3, x + 3, y + 2, z + 8, WHITE, VoxKind.Flat);
-    v.box(x, y + 1, z + 6, x + 2, y + 2, z + 8, flag, VoxKind.Flat);
+  v.box(x, y, z, x + 3, y + 2, z + 2, o.top);
+  if (o.shortSleeves) v.box(x, y + 1, z, x + 3, y + 2, z + 1, o.skin);
+  v.box(x + 1, y, z + 2, x + 2, y + 2, z + 3, o.skin);
+  if (o.wear === 'hat') v.box(x, y, z + 3, x + 3, y + 2, z + 4, o.head);
+  else if (o.wear === 'cap') v.box(x + 1, y, z + 3, x + 2, y + 3, z + 4, o.head);
+  else {
+    v.box(x + 1, y, z + 3, x + 2, y + 2, z + 4, o.head);
+    v.set(x + 1, y, z + 2, o.head);
+  }
+  if (rnd() < 0.07) {
+    v.box(x + 2, y + 1, z + 2, x + 3, y + 2, z + 8, WHITE, VoxKind.Flat);
+    v.box(x - 1, y + 1, z + 7, x + 2, y + 2, z + 8, 0x00b5e2, VoxKind.Flat);
+    v.box(x - 1, y + 1, z + 6, x + 2, y + 2, z + 7, 0xef3340, VoxKind.Flat);
+    v.box(x - 1, y + 1, z + 5, x + 2, y + 2, z + 6, 0x509e2f, VoxKind.Flat);
   }
 }
 

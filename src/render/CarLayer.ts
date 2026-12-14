@@ -156,15 +156,16 @@ class CarSprite implements SceneItem {
  */
 export class CarLayer implements SceneLayer {
   private readonly sprites: CarSprite[] = [];
-  private readonly stack: LiveStack;
 
   /** @param maxRadius half the diagonal of the largest car model, in pixels */
-  constructor(maxRadius: number, maxSlices: number) {
-    this.stack = new LiveStack(maxRadius, maxSlices);
-  }
+  constructor(
+    private readonly maxRadius: number,
+    private readonly maxSlices: number,
+  ) {}
 
   add(car: Car, model: VoxelModel): void {
-    this.sprites.push(new CarSprite(car, model, this.stack));
+    // a stack per car: it keeps the car's last picture and reuses it while the car does not turn
+    this.sprites.push(new CarSprite(car, model, new LiveStack(this.maxRadius, this.maxSlices)));
   }
 
   /** Call right before every simulation step: remembers where each car was. */

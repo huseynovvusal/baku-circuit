@@ -32,8 +32,8 @@ export const enum Paint {
   Manhole,
   /** painted run-off: light blue base, red and white stripes, white chevrons */
   RunBlue,
-  RunRed,
   RunWhite,
+  RunRed,
   /** white track paint: edge lines, start line, grid boxes and numbers, pit lines */
   Line,
   /** dark squares of the chequered finish band (over Line) */

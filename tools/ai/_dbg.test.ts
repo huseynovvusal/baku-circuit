@@ -7,7 +7,8 @@ it('dbg', () => {
     T1 = Number(process.env.T1 ?? 110);
   runRace(bakuTrack, {
     cars: Number(process.env.CARS ?? 10),
-    laps: 1,
+    laps: 3,
+    fixedWalls: process.env.WALLFIX === '1',
     startAt: 300,
     maxTime: T1,
     onStep: (sim, inp, drv) => {

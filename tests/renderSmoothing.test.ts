@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FixedLoop } from '@/core/FixedLoop';
 import { angleCount, trimCells } from '@/render/BakedSprite';
+import { sameStack } from '@/render/LiveStack';
 import { blendPose, emptyPose, type CarPose } from '@/render/CarLayer';
 import { Scene, type SceneItem } from '@/render/Scene';
 
@@ -96,6 +97,8 @@ describe('Scene.markCovered', () => {
     expect(car.covered).toBe(true);
     Scene.markCovered([item(5, -5), car]);
     expect(car.covered).toBe(false);
+    Scene.markCovered([car, item(5, 5, true)]);
+    expect(car.covered).toBe(false);
   });
 
   it('takes an item without a box as covering', () => {
@@ -116,5 +119,17 @@ describe('trimCells', () => {
     expect(Array.from(trimCells(solid, W, 3, 2, 4, 3))).toEqual([
       1, 1, 2, 2, 3, 0, 1, 1, 0, 0, 0, 0,
     ]);
+  });
+});
+
+describe('sameStack', () => {
+  const last = { angle: 1, roll: 0.1, pitch: 0, spread: 1 };
+  it('reuses the stack only for a hair of a turn or lean', () => {
+    expect(sameStack(last, 1.001, 0.1, 0, 1)).toBe(true);
+    expect(sameStack(last, 1.01, 0.1, 0, 1)).toBe(false);
+    expect(sameStack(last, 1, 0.12, 0, 1)).toBe(false);
+    expect(sameStack({ ...last, angle: Math.PI - 0.0005 }, -Math.PI + 0.0005, 0.1, 0, 1)).toBe(
+      true,
+    );
   });
 });

@@ -128,7 +128,10 @@ function head(v: Vox, x: number, y: number, z: number, o: Outfit): void {
   }
 }
 
-/** A flag on a short stick held in a raised hand: the cloth hangs in the plane the person faces. */
+/**
+ * A flag on a short stick held in a raised hand: the cloth hangs in the plane the person faces. It is two
+ * voxels thick: a single layer drops out of the squashed view.
+ */
 function flag(v: Vox, hand: { x: number; z: number }, y: number, stripes: readonly Rgb[], dir: 1 | -1): void {
   v.box(hand.x, y + 1, hand.z - 2, hand.x + 1, y + 3, hand.z + 9, WHITE);
   const w = 11;
@@ -140,7 +143,7 @@ function flag(v: Vox, hand: { x: number; z: number }, y: number, stripes: readon
     y + 1,
     hand.z + 9 - h,
     x0 + w,
-    y + 2,
+    y + 3,
     hand.z + 9,
     (_x, _y, zz) => stripes[Math.floor((hand.z + 8 - zz) / band)] ?? WHITE,
     VoxKind.Flat,

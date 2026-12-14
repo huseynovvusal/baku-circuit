@@ -1,6 +1,6 @@
 import { shade, type Rgb } from '@/core/color';
 import { TAU } from '@/core/math';
-import { vx } from '@/core/units';
+import { fx, vx } from '@/core/units';
 import { Vox, VoxKind } from '@/voxel/Vox';
 import type { Brand } from './brands';
 import { LIGHT } from './paint';
@@ -230,18 +230,36 @@ export function buildTent(): Vox {
   return v;
 }
 
-/** A white market parasol, 3 m across, over a small round table. */
+/**
+ * A white market parasol, 3 m across, full detail: eight lit panels with a scalloped valance, over a round
+ * table with two chairs.
+ */
 export function buildParasol(): Vox {
-  const R = vx(PARASOL_DIAMETER_M) / 2;
-  const H = vx(PARASOL_HEIGHT_M);
+  const R = fx(PARASOL_DIAMETER_M) / 2;
+  const H = fx(PARASOL_HEIGHT_M);
   const S = 2 * R;
   const v = new Vox(S, S, H);
-  v.box(R - 2, R - 2, 0, R + 2, R + 2, 1, 0x8d9199);
-  v.cylinder(R, R, 5, 6, 4, WHITE);
-  v.box(R - 1, R - 1, 0, R + 1, R + 1, H - 1, STEEL_DARK);
-  const rim = H - 6;
-  for (let z = rim; z < H; z++) {
-    const r = Math.max(1, R * (1 - (z - rim) / (H - rim)));
+  // table: a foot, a column and a round top at 0.75 m
+  v.cylinder(R, R, 0, 1, 4, 0x6b7078);
+  v.cylinder(R, R, 11, 12, 7, WHITE);
+  // two folding chairs either side of the table
+  for (const dx of [-11, 8]) {
+    v.box(R + dx, R - 3, 7, R + dx + 3, R + 3, 8, 0x2a2d33);
+    for (const [ox, oy] of [
+      [0, -3],
+      [2, -3],
+      [0, 2],
+      [2, 2],
+    ] as const)
+      v.box(R + dx + ox, R + oy, 0, R + dx + ox + 1, R + oy + 1, 7, 0x2a2d33);
+    const back = dx < 0 ? R + dx : R + dx + 2;
+    v.box(back, R - 3, 8, back + 1, R + 3, 14, 0x2a2d33);
+  }
+  v.cylinder(R, R, 0, H - 1, 1, STEEL_DARK);
+  const rim = H - 12;
+  for (let z = rim - 2; z < H; z++) {
+    const valance = z < rim;
+    const r = valance ? R - 0.5 : Math.max(1, R * (1 - (z - rim) / (H - rim)) ** 0.9);
     v.cylinder(
       R,
       R,
@@ -249,10 +267,20 @@ export function buildParasol(): Vox {
       z + 1,
       r,
       (x, y) => {
-        // eight panels, each lit by the way it faces
-        const panel = Math.round((Math.atan2(y + 0.5 - R, x + 0.5 - R) / TAU) * 8);
+        const a0 = Math.atan2(y + 0.5 - R, x + 0.5 - R);
+        if (valance) {
+          // only the outer ring hangs down, in scallops
+          const d = Math.hypot(x + 0.5 - R, y + 0.5 - R);
+          if (d < R - 2) return null;
+          if (z === rim - 2 && Math.floor(((a0 + Math.PI) / TAU) * 32) % 2 === 0) return null;
+          return shade(WHITE, 0.86);
+        }
+        // eight panels, each lit by the way it faces, seams a little darker
+        const p = ((a0 / TAU) * 8 + 8) % 8;
+        const panel = Math.round(p);
         const a = (panel / 8) * TAU;
-        return shade(WHITE, facing(Math.cos(a), Math.sin(a), 0.2) * (z === rim ? 0.88 : 1));
+        const seam = Math.abs(p - Math.floor(p) - 0.5) > 0.45;
+        return shade(WHITE, facing(Math.cos(a), Math.sin(a), 0.2) * (seam ? 0.9 : 1));
       },
       VoxKind.Flat,
     );

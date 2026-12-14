@@ -91,10 +91,11 @@ export function buildConcreteBarrier(opts: ConcreteBarrierOptions = {}): Vox {
  */
 function banner(v: Vox, brand: Brand, L: number, yFace: number, H: number): void {
   const unit = fx(BLOCK_LENGTH_M);
+  // two voxels thick: a single layer can drop out of the squashed view
   const face = yFace - 1;
   v.box(
     0,
-    face,
+    face - 1,
     1,
     L,
     yFace,
@@ -118,7 +119,7 @@ function banner(v: Vox, brand: Brand, L: number, yFace: number, H: number): void
 /**
  * Post, cables and mesh on top of a block. A post stands at the start of every 2 m, so pieces tile. Posts
  * and cables are two voxels thick: a single layer can drop out of the picture at some view angles. The mesh
- * is a single layer of wires 3/16 m apart, open enough to see the track through.
+ * is one plane of wires 1/4 m apart, open enough to see the track through.
  */
 function debrisFence(v: Vox, L: number, y: number, H: number): void {
   const top = v.sz;
@@ -136,8 +137,8 @@ function debrisFence(v: Vox, L: number, y: number, H: number): void {
         v.set(x, yz, z, c).set(x, yz + 1, z, c);
       } else if (cables.includes(z)) {
         v.set(x, yz, z, STEEL, VoxKind.Flat).set(x, yz + 1, z, STEEL_DARK, VoxKind.Flat);
-      } else if (m % 3 === 0 || (z - H) % 3 === 0) {
-        v.set(x, yz + 1, z, MESH, VoxKind.Flat);
+      } else if (m % 4 === 0 || (z - H) % 4 === 0) {
+        v.set(x, yz, z, MESH, VoxKind.Flat).set(x, yz + 1, z, MESH, VoxKind.Flat);
       }
     }
   }

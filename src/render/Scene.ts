@@ -71,7 +71,10 @@ export class Scene {
     for (const it of items) it.draw(ctx, cam);
   }
 
-  /** For every item that asks (`covered` defined), whether a later item in draw order may paint over it. */
+  /**
+   * For every item that asks (`covered` defined), whether a later item in draw order that does not ask
+   * itself may paint over it.
+   */
   static markCovered(items: readonly SceneItem[]): void {
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
@@ -79,7 +82,10 @@ export class Scene {
       const box = it.box;
       let covered = false;
       for (let j = i + 1; j < items.length && !covered; j++) {
-        const other = items[j]?.box;
+        const later = items[j];
+        // things that ask are see-through themselves (cars): they never count as cover
+        if (!later || later.covered !== undefined) continue;
+        const other = later.box;
         covered = !box || !other || boxesOverlap(box, other);
       }
       it.covered = covered;

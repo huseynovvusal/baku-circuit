@@ -1,7 +1,7 @@
 import { CarEffects } from '@/fx/CarEffects';
 import { Game, type GameOptions } from '@/game/Game';
 import { Scenery } from '@/game/Scenery';
-import { bakuTrack, bakuWorld } from '@/world/baku';
+import { bakuCorners, bakuPitLane, bakuTrack, bakuWorld } from '@/world/baku';
 
 /** Where the Maiden Tower stands, metres. The default drive starts a little before it. */
 const MAIDEN_TOWER = [-491, 317] as const;
@@ -31,7 +31,10 @@ export function runGame(
     photo: photoView(num('px'), num('py'), num('pa')),
     viewHeight: num('h'),
   });
-  const scenery = new Scenery(bakuTrack, game.walls, bakuWorld, game.sim.cars);
+  const scenery = new Scenery(bakuTrack, game.walls, bakuWorld, game.sim.cars, {
+    corners: bakuCorners,
+    pitLane: bakuPitLane,
+  });
   for (const layer of scenery.layers) game.addLayer(layer);
   const effects = new CarEffects({
     seed: 1,

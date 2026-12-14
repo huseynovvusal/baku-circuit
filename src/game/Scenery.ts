@@ -2,24 +2,66 @@ import { MAIDEN_TOWER } from '@/models/maidenTower';
 import { PropCatalog, type PropId } from '@/models/PropCatalog';
 import { PropLayer, type PropPlacement } from '@/render/PropLayer';
 import { BuildingRenderer, DEFAULT_SKIP_NAMES, type RevealPoint } from '@/render/buildings';
-import type { SceneLayer } from '@/render/Scene';
+import type { FollowCamera } from '@/render/FollowCamera';
+import type { SceneItem, SceneLayer } from '@/render/Scene';
 import type { Track } from '@/world/track';
-import { TrackDressing, type DressingKind, type Placement } from '@/world/TrackDressing';
+import {
+  TrackDressing,
+  type DressingKind,
+  type DressingOptions,
+  type Placement,
+} from '@/world/TrackDressing';
 import type { TrackWalls } from '@/world/TrackWalls';
 import type { WorldFile } from '@/world/types';
 
+/** Banner models in the order of SPONSORS (yellow, green, navy, maroon, red, white). */
+const AD_BARRIERS: readonly PropId[] = [
+  'adBarrierYellow',
+  'adBarrierGreen',
+  'adBarrierNavy',
+  'adBarrierMaroon',
+  'adBarrierRed',
+  'adBarrierWhite',
+];
+/** Banner gantries exist in three of the sponsor colours; the others fall back to yellow. */
+const BANNER_GANTRIES: readonly PropId[] = [
+  'bannerGantryYellow',
+  'bannerGantryYellow',
+  'bannerGantryNavy',
+  'bannerGantryMaroon',
+  'bannerGantryMaroon',
+  'bannerGantryNavy',
+];
+
 /** Which models a kind of track-side object may use; the placement's variant picks one. */
 const MODELS: Readonly<Record<DressingKind, readonly PropId[]>> = {
-  barrier: ['fenceBarrier'],
-  lamp: ['streetLamp'],
+  adBarrier: AD_BARRIERS,
+  barrierOpen: ['concreteBarrier'],
+  fence: ['fenceBarrier'],
+  tecpro: ['tecproBarrier'],
+  grandstand: ['grandstand'],
+  grandstandRoof: ['grandstandRoof'],
+  crowdStand: ['grandstandCrowd'],
+  crowd: ['crowd0', 'crowd1', 'crowd2'],
+  bigScreen: ['bigScreen'],
+  marshalPost: ['marshalPost'],
+  marshal: ['marshal0'],
+  flagMarshal: ['marshal2'],
+  photographer: ['photographer'],
   board150: ['brakeBoard150'],
   board100: ['brakeBoard100'],
   board50: ['brakeBoard50'],
-  marshal: ['marshalPost'],
-  gantry: ['startGantry0'],
+  startLights: ['startGantry0'],
+  bannerGantry: BANNER_GANTRIES,
+  pitBuilding: ['pitBuilding'],
+  tent: ['tent'],
+  parasol: ['parasol'],
+  lamp: ['streetLamp'],
   palm: ['palm0', 'palm1', 'palm2'],
-  broadleaf: ['plane0', 'plane1', 'plane2'],
+  plane: ['plane0', 'plane1', 'plane2'],
+  pine: ['pine0', 'pine1', 'pine2'],
   cypress: ['cypress0', 'cypress1', 'cypress2'],
+  olive: ['olive0', 'olive1'],
   bush: ['bush0', 'bush1', 'bush2'],
 };
 
@@ -45,10 +87,23 @@ const BAKU_LANDMARKS: readonly Landmark[] = [
 const BAKU_SKIP_NAMES: readonly string[] = [...DEFAULT_SKIP_NAMES];
 const BAKU_SKIP_IDS: readonly string[] = [];
 
+/** Big props baked while the game loads, before the first frame needs them. */
+const PRELOAD: readonly PropId[] = [
+  'maidenTower',
+  'pitBuilding',
+  'grandstand',
+  'grandstandRoof',
+  'grandstandCrowd',
+  'startGantry0',
+  'bigScreen',
+];
+
 /** Builds the scene layers of everything that stands around the Baku track. */
 export class Scenery {
   readonly layers: SceneLayer[];
   readonly buildings: BuildingRenderer;
+  readonly dressing: TrackDressing;
+  readonly catalog = new PropCatalog();
 
   /**
    * @param cars positions (metres) the buildings must never hide, usually the simulation's car list. The
@@ -59,16 +114,19 @@ export class Scenery {
     walls: TrackWalls,
     world: WorldFile,
     cars: readonly RevealPoint[] = [],
+    options: DressingOptions = {},
   ) {
-    const catalog = new PropCatalog();
-    const dressing = new TrackDressing(track, walls, world);
+    const catalog = this.catalog;
+    this.dressing = new TrackDressing(track, walls, world, options);
     this.buildings = new BuildingRenderer(world.buildings, {
       skipNames: BAKU_SKIP_NAMES,
       skipIds: BAKU_SKIP_IDS,
     });
     this.buildings.setReveal(cars);
+    catalog.preload([...PRELOAD, ...BAKU_LANDMARKS.map((l) => l.prop)]);
     this.layers = [
-      new PropLayer(dressing.placements, (p) => catalog.get(modelFor(p))),
+      new PropWarmer(catalog, this.dressing.placements),
+      new PropLayer(this.dressing.placements, (p) => catalog.get(modelFor(p))),
       new PropLayer(BAKU_LANDMARKS, (p) => catalog.get(p.prop)),
       this.buildings,
     ];
@@ -78,4 +136,62 @@ export class Scenery {
   reveal(points: readonly RevealPoint[]): void {
     this.buildings.setReveal(points);
   }
+}
+
+/** Cell size of the warm-up grid, metres. */
+const WARM_CELL = 64;
+/** Props this far around the point the camera looks at are baked ahead, metres. */
+const WARM_REACH = 3;
+/** Milliseconds of baking per frame while something is waiting. */
+const WARM_BUDGET_MS = 3;
+
+/**
+ * Bakes the props around the camera a few milliseconds per frame, before they come into view, so that a
+ * new model never stalls a frame. It draws nothing: it is a scene layer only to see the camera every frame.
+ * The work per frame is a cell lookup unless the camera has moved into a new cell.
+ */
+class PropWarmer implements SceneLayer {
+  private readonly cells = new Map<number, PropId[]>();
+  private lastKey = Number.NaN;
+
+  constructor(
+    private readonly catalog: PropCatalog,
+    placements: readonly Placement[],
+  ) {
+    const sets = new Map<number, Set<PropId>>();
+    for (const p of placements) {
+      const key = cellKey(Math.floor(p.x / WARM_CELL), Math.floor(p.y / WARM_CELL));
+      let set = sets.get(key);
+      if (!set) sets.set(key, (set = new Set()));
+      set.add(modelFor(p));
+    }
+    for (const [key, set] of sets) this.cells.set(key, [...set]);
+  }
+
+  collect(cam: FollowCamera, _width: number, _height: number, _out: SceneItem[]): void {
+    const cx = Math.floor(cam.x / WARM_CELL);
+    const cy = Math.floor(cam.y / WARM_CELL);
+    const key = cellKey(cx, cy);
+    if (key !== this.lastKey) {
+      this.lastKey = key;
+      // nearest cells first: the queue is baked in order
+      for (const [i, j] of RING_ORDER) {
+        const ids = this.cells.get(cellKey(cx + i, cy + j));
+        if (ids) this.catalog.warm(ids, 0);
+      }
+    }
+    if (this.catalog.waiting > 0) this.catalog.warm(NONE, WARM_BUDGET_MS);
+  }
+}
+
+const NONE: readonly PropId[] = [];
+const RING_ORDER: readonly (readonly [number, number])[] = (() => {
+  const out: [number, number][] = [];
+  for (let j = -WARM_REACH; j <= WARM_REACH; j++)
+    for (let i = -WARM_REACH; i <= WARM_REACH; i++) out.push([i, j]);
+  return out.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]));
+})();
+
+function cellKey(cx: number, cy: number): number {
+  return (cx + 32768) * 65536 + (cy + 32768);
 }

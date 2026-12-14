@@ -40,7 +40,13 @@ import {
   TENT_HEIGHT_M,
   TENT_SIZE_M,
 } from './paddock';
-import { buildMarshal, buildPhotographer, buildSpectators, type MarshalPose } from './people';
+import {
+  buildMarshal,
+  buildPhotographer,
+  buildSpectators,
+  PERSON_HEIGHT,
+  type MarshalPose,
+} from './people';
 import { buildMaidenTower, MAIDEN_TOWER } from './maidenTower';
 import {
   BASTION_LENGTH_M,
@@ -55,6 +61,7 @@ import {
   AD_BRANDS,
   BRAKE_BOARD_HEIGHT_M,
   BRAKE_BOARD_WIDTH_M,
+  type BrakeDistance,
   buildAdBoard,
   buildBannerGantry,
   buildBrakeBoard,
@@ -64,6 +71,7 @@ import {
   GANTRY_DEPTH_M,
   GANTRY_HEIGHT_M,
   GANTRY_SPAN_M,
+  LAMP_ARM_M,
   LAMP_HEIGHT_M,
   MARSHAL_POST_DEPTH_M,
   MARSHAL_POST_HEIGHT_M,
@@ -106,6 +114,7 @@ export const PROP_IDS = [
   'plasticBarrier',
   'plasticBarrierShort',
   'streetLamp',
+  'brakeBoard200',
   'brakeBoard150',
   'brakeBoard100',
   'brakeBoard50',
@@ -248,12 +257,15 @@ function aligned(
   };
 }
 
+/** Full detail: 16 voxels per metre, one game pixel per voxel. */
+const FULL = { scale: 1 } as const;
+
 const concrete = (lengthM: number, fence: boolean, banner?: Brand): PropSpec =>
   aligned(
     { length: lengthM, width: BLOCK_WIDTH_M, height: fence ? FENCE_TOP_M : BLOCK_HEIGHT_M },
     'track',
     () => buildConcreteBarrier({ lengthM, fence, banner }),
-    { tiles: true, grain: 0.03, outline: fence ? 'none' : 'hard' },
+    { ...FULL, tiles: true, outline: fence ? 'none' : 'hard' },
   );
 
 const adBarrier = (colour: BannerColour): PropSpec => concrete(4, true, BRANDS[colour]);
@@ -263,7 +275,7 @@ const plastic = (lengthM: number): PropSpec =>
     { length: lengthM, width: PLASTIC_WIDTH_M, height: PLASTIC_HEIGHT_M },
     'track',
     () => buildPlasticBarrier(lengthM),
-    { tiles: true },
+    { ...FULL, tiles: true },
   );
 
 const wall = (lengthM: number): PropSpec =>
@@ -274,12 +286,12 @@ const wall = (lengthM: number): PropSpec =>
     { tiles: true, grain: 0.04 },
   );
 
-const brakeBoard = (distance: 50 | 100 | 150): PropSpec =>
+const brakeBoard = (distance: BrakeDistance): PropSpec =>
   aligned(
     { length: BRAKE_BOARD_WIDTH_M, width: 0.25, height: BRAKE_BOARD_HEIGHT_M },
     'oncoming',
     () => buildBrakeBoard(distance),
-    { angles: 32 },
+    { ...FULL, angles: 32 },
   );
 
 const marshalPost = (signal: Parameters<typeof buildMarshalPost>[0]): PropSpec =>
@@ -287,7 +299,7 @@ const marshalPost = (signal: Parameters<typeof buildMarshalPost>[0]): PropSpec =
     { length: MARSHAL_POST_WIDTH_M, width: MARSHAL_POST_DEPTH_M, height: MARSHAL_POST_HEIGHT_M },
     'oncoming',
     () => buildMarshalPost(signal),
-    { angles: 32 },
+    { ...FULL, angles: 32 },
   );
 
 const startGantry = (lit: number): PropSpec =>
@@ -308,10 +320,10 @@ const bannerGantry = (colour: BannerColour): PropSpec =>
 
 const adBoard = (brand: Brand | undefined): PropSpec =>
   aligned(
-    { length: AD_BOARD_LENGTH_M, width: 0.5, height: AD_BOARD_HEIGHT_M },
+    { length: AD_BOARD_LENGTH_M, width: 0.375, height: AD_BOARD_HEIGHT_M },
     'track',
     () => buildAdBoard(brand ?? BRANDS.white),
-    { tiles: true },
+    { ...FULL, tiles: true },
   );
 
 const grandstand = (lengthM: number, depthM: number, more: GrandstandOptions = {}): PropSpec => {
@@ -324,19 +336,24 @@ const grandstand = (lengthM: number, depthM: number, more: GrandstandOptions = {
   );
 };
 
-/** A single standing person. `length` includes a flag held out to the side. */
-const person = (length: number, height: number, build: () => Vox): PropSpec =>
-  aligned({ length, width: 0.25, height }, 'track', build, { angles: 16 });
+/** metres of a full-detail size given in voxels */
+const m16 = (voxels: number): number => voxels / 16;
+
+/** A single standing person, full detail. Sizes in voxels; `length` includes a flag held out to the side. */
+const person = (length: number, width: number, height: number, build: () => Vox): PropSpec =>
+  aligned({ length: m16(length), width: m16(width), height: m16(height) }, 'track', build, {
+    ...FULL,
+    angles: 16,
+  });
 
 const marshal = (pose: MarshalPose): PropSpec =>
   pose === 'watching'
-    ? person(0.625, 1.75, () => buildMarshal(pose))
-    : person(1.375, 2.875, () => buildMarshal(pose));
+    ? person(9, 6, PERSON_HEIGHT, () => buildMarshal(pose))
+    : person(31, 6, PERSON_HEIGHT + 13, () => buildMarshal(pose));
 
+/** A group of standing people; one of them holds a flag up, which sets the height. */
 const spectators = (variant: number, length: number): PropSpec =>
-  aligned({ length, width: 1.125, height: 2 }, 'track', () => buildSpectators(variant), {
-    angles: 16,
-  });
+  person(length, 16, PERSON_HEIGHT + 13, () => buildSpectators(variant));
 
 /** Every track-side prop: how to build it, how to bake it and how big it is. */
 export const PROP_SPECS: Readonly<Record<PropId, PropSpec>> = {
@@ -381,13 +398,12 @@ export const PROP_SPECS: Readonly<Record<PropId, PropSpec>> = {
   plasticBarrier: plastic(4),
   plasticBarrierShort: plastic(2),
   streetLamp: aligned(
-    { length: 4.5, width: 0.5, height: LAMP_HEIGHT_M + 0.25 },
+    { length: 2 * LAMP_ARM_M + 0.5, width: 0.5625, height: LAMP_HEIGHT_M },
     'none',
     buildStreetLamp,
-    {
-      angles: 32,
-    },
+    { ...FULL, angles: 32 },
   ),
+  brakeBoard200: brakeBoard(200),
   brakeBoard150: brakeBoard(150),
   brakeBoard100: brakeBoard(100),
   brakeBoard50: brakeBoard(50),
@@ -421,16 +437,16 @@ export const PROP_SPECS: Readonly<Record<PropId, PropSpec>> = {
     { length: 2 * ABSORBER_LENGTH_M, width: ABSORBER_WIDTH_M, height: ABSORBER_HEIGHT_M },
     'track',
     buildAbsorberBarrier,
-    { tiles: true },
+    { ...FULL, tiles: true },
   ),
   grandstandCrowd: grandstand(CROWD_STAND_LENGTH_M, CROWD_STAND_DEPTH_M, { fill: 0.95, seed: 211 }),
   marshal0: marshal('watching'),
   marshal1: marshal('yellowFlag'),
   marshal2: marshal('greenFlag'),
-  photographer: person(0.625, 1.75, buildPhotographer),
-  crowd0: spectators(0, 2.125),
-  crowd1: spectators(1, 2.125),
-  crowd2: spectators(2, 2.875),
+  photographer: person(9, 14, PERSON_HEIGHT, buildPhotographer),
+  crowd0: spectators(0, 28),
+  crowd1: spectators(1, 26),
+  crowd2: spectators(2, 34),
   bigScreen: aligned(
     { length: SCREEN_WIDTH_M + 1.25, width: SCREEN_TOWER_DEPTH_M, height: SCREEN_TOWER_HEIGHT_M },
     'track',
@@ -452,7 +468,7 @@ export const PROP_SPECS: Readonly<Record<PropId, PropSpec>> = {
     buildTent,
     { angles: 32 },
   ),
-  parasol: round(PARASOL_HEIGHT_M, PARASOL_DIAMETER_M, buildParasol, { grain: 0 }),
+  parasol: round(PARASOL_HEIGHT_M, PARASOL_DIAMETER_M, buildParasol, { ...FULL, grain: 0 }),
 };
 
 export function isPropId(value: string): value is PropId {

@@ -102,6 +102,8 @@ export const PEDAL_LEAD = 0.25;
 /** Wheelspin at a standing start smokes above this throttle. */
 const LAUNCH_THROTTLE = 0.8;
 const LAUNCH_SPEED = 21;
+/** Throttle per m/s below the target: enough to use full power while chasing the acceleration curve. */
+const THROTTLE_GAIN = Number(process.env.TG ?? 1.5);
 
 export interface PedalInput {
   readonly v: number;
@@ -135,5 +137,5 @@ export function pedals(p: PedalInput): Pedals {
   const err = p.target - v;
   if (err <= 0) return { throttle: 0, brake: 0 };
   const launch = v < LAUNCH_SPEED ? LAUNCH_THROTTLE : 1;
-  return { throttle: clamp(err * 0.6, 0.15, launch), brake: 0 };
+  return { throttle: clamp(err * THROTTLE_GAIN, 0.15, launch), brake: 0 };
 }
