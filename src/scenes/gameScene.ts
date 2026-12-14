@@ -4,6 +4,7 @@ import { castleSpan, SoundscapeMap } from '@/audio/soundscape';
 import { KerbMap } from '@/audio/surfaces';
 import { CarEffects } from '@/fx/CarEffects';
 import { Game, type GameOptions } from '@/game/Game';
+import { startWhenLoaded } from '@/game/Preload';
 import { Scenery } from '@/game/Scenery';
 import { bakuCorners, bakuPitLane, bakuTrack, bakuWorld } from '@/world/baku';
 
@@ -93,7 +94,8 @@ export function runGame(
       effects.draw(ctx, cam);
     },
   });
-  game.start(onFrame);
+  // a loading screen prepares the map first (not for frozen screenshots); warm=<metres> prepares more lap
+  startWhenLoaded(game, scenery, bakuTrack, { frozen: num('t') !== null, warmMetres: num('warm') }, onFrame);
   return game;
 }
 

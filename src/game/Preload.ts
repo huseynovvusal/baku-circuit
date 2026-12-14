@@ -77,27 +77,28 @@ export function startWhenLoaded(
   }
   const player = game.entries[0]?.car;
   const screen = new LoadingScreen();
-  void preload(game, scenery, track, options.warmMetres ?? LOAD_METRES, screen).then(
-    (report) => {
-      document.documentElement.dataset.load = JSON.stringify(report);
-      screen.close();
-      const route: number[] = [];
-      let frames = 0;
-      game.start(() => {
-        if (player) {
-          const d = player.lapDistance;
-          game.ground.want(lapRoute(track, d - ROUTE_STEP, d + aheadMetres(player.speed), route), GROUND_REACH);
-        }
-        if (++frames % 30 === 0)
-          document.documentElement.dataset.mapStats = JSON.stringify({
-            ...game.ground.stats,
-            lateBuildings: scenery.buildings.lateBakes,
-            propsWaiting: scenery.catalog.waiting,
-          });
-        onFrame();
-      });
-    },
-  );
+  void preload(game, scenery, track, options.warmMetres ?? LOAD_METRES, screen).then((report) => {
+    document.documentElement.dataset.load = JSON.stringify(report);
+    screen.close();
+    const route: number[] = [];
+    let frames = 0;
+    game.start(() => {
+      if (player) {
+        const d = player.lapDistance;
+        game.ground.want(
+          lapRoute(track, d - ROUTE_STEP, d + aheadMetres(player.speed), route),
+          GROUND_REACH,
+        );
+      }
+      if (++frames % 30 === 0)
+        document.documentElement.dataset.mapStats = JSON.stringify({
+          ...game.ground.stats,
+          lateBuildings: scenery.buildings.lateBakes,
+          propsWaiting: scenery.catalog.waiting,
+        });
+      onFrame();
+    });
+  });
 }
 
 async function preload(
