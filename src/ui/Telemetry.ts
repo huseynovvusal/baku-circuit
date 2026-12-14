@@ -1,6 +1,7 @@
 import { G, GForce } from '@/render/camera/GForce';
 import type { Car } from '@/sim/Car';
 import { gearAt, hex, revShare, shiftLightsLit } from './format';
+import { TyrePanel } from './TyrePanel';
 
 const SHIFT_LIGHTS = 15;
 
@@ -140,6 +141,8 @@ export class Telemetry {
   private readonly drs = document.createElement('div');
   private readonly lights: HTMLSpanElement[] = [];
   private readonly gMeter = new GMeter();
+  /** the tyre graphic over the box; null while the race runs without tyre wear */
+  private readonly tyres: TyrePanel | null;
   private shown = {
     place: '',
     speed: '',
@@ -155,7 +158,12 @@ export class Telemetry {
   private placeFlashUntil = 0;
   private lastPlace = 0;
 
-  constructor(parent: HTMLElement, plate: Plate | null = null) {
+  constructor(
+    parent: HTMLElement,
+    plate: Plate | null = null,
+    /** lap length in metres for the tyre graphic (age of the set); null: no tyre graphic */
+    lapLength: number | null = null,
+  ) {
     this.root.className = 'telemetry';
     const head = document.createElement('div');
     head.className = 'tm-plate';
@@ -233,6 +241,7 @@ export class Telemetry {
     foot.className = 'tm-foot';
     foot.append(leds, this.drs);
     this.root.append(head, body, foot, this.gMeter.root);
+    this.tyres = lapLength === null ? null : new TyrePanel(this.root, lapLength);
     parent.append(this.root);
   }
 
@@ -276,6 +285,7 @@ export class Telemetry {
     if (brk !== s.brk) this.brake.style.transform = `scaleY(${String((s.brk = brk) / 20)})`;
     if (this.drsOpen !== s.drs) this.drs.classList.toggle('on', (s.drs = this.drsOpen));
     this.gMeter.update();
+    this.tyres?.update(car.tyres);
     this.showPlace(position, field, time);
   }
 

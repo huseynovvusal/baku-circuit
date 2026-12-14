@@ -18,7 +18,7 @@ import type { LimitsCheck } from './TrackLimits';
  */
 export type RacePhase = 'formation' | 'grid' | 'lights' | 'racing' | 'finishing' | 'classified';
 
-export type PenaltyReason = 'jumpStart' | 'trackLimits' | 'stewards';
+export type PenaltyReason = 'jumpStart' | 'trackLimits' | 'stewards' | 'pitSpeeding';
 
 /** What race control announces. `tick` is the simulation tick after the step that made it happen. */
 export type RaceEvent =
@@ -379,6 +379,18 @@ export class RaceControl {
     if (!r || this.final) return;
     r.penalty += seconds;
     this.pending.push({ type: 'penalty', carId, seconds, reason, tick: this.tick });
+  }
+
+  /**
+   * Time penalties served at a pit stop (the car was held in its box for them): up to `seconds` come off the
+   * car's total. Returns the seconds taken off.
+   */
+  servePenalty(carId: number, seconds: number): number {
+    const r = this.byId.get(carId);
+    if (!r || this.final) return 0;
+    const taken = Math.min(r.penalty, Math.max(0, seconds));
+    r.penalty -= taken;
+    return taken;
   }
 
   /** Retire a car (damage, black flag): it keeps its laps and is classified only if it covered enough. */

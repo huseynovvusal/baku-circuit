@@ -9,6 +9,12 @@ export interface TowerEntry {
   readonly tyre: 'S' | 'M' | 'H';
 }
 
+/** The set a car runs now: compound letter and laps on it. */
+export interface TowerTyre {
+  readonly letter: 'S' | 'M' | 'H';
+  readonly age: number;
+}
+
 /** A line of the tower: the running order, plus what race control knows once the flag is out. */
 export interface TowerStanding extends Standing {
   /** took the chequered flag */
@@ -27,6 +33,9 @@ interface Row {
   readonly el: HTMLDivElement;
   readonly pos: HTMLSpanElement;
   readonly gap: HTMLSpanElement;
+  readonly tyre: HTMLSpanElement;
+  readonly age: HTMLSpanElement;
+  tyreText: string;
   /** the mini-sector bars under the code and gap */
   readonly secs: HTMLElement[];
   secText: string;
@@ -100,16 +109,21 @@ export class TimingTower {
       const tyre = document.createElement('span');
       tyre.className = `tyre ${e.tyre}`;
       tyre.textContent = e.tyre;
+      const age = document.createElement('span');
+      age.className = 'age';
       const sectors = document.createElement('div');
       sectors.className = 'secs';
       const secs = Array.from({ length: SECTORS }, () => document.createElement('i'));
       sectors.append(...secs);
-      el.append(pos, arrow, stripe, code, gap, badge, tyre, sectors);
+      el.append(pos, arrow, stripe, code, gap, badge, tyre, age, sectors);
       body.append(el);
       this.rows.set(e.id, {
         el,
         pos,
         gap,
+        tyre,
+        age,
+        tyreText: e.tyre,
         secs,
         secText: '',
         slot: -1,
@@ -141,6 +155,8 @@ export class TimingTower {
     final = false,
     /** colour of each car's latest time in every sector (purple, green, yellow), null before the first */
     sectors: (id: number) => readonly (SectorColour | null)[] = () => [],
+    /** the set each car runs now; left out: the compounds the tower was made with, no age */
+    tyres?: (id: number) => TowerTyre | null,
   ): void {
     // slide only once the first order is on screen: a still screenshot shows rows in place
     if (++this.updates === 2) this.root.classList.add('live');
@@ -186,6 +202,16 @@ export class TimingTower {
             ? formatGap(s.interval, s.lapsDownAhead)
             : formatGap(s.gap, s.lapsDown);
       if (text !== r.gapText) r.gap.textContent = r.gapText = text;
+      const set = tyres?.(s.id);
+      if (set) {
+        const tyreText = `${set.letter}${String(set.age)}`;
+        if (tyreText !== r.tyreText) {
+          r.tyreText = tyreText;
+          r.tyre.className = `tyre ${set.letter}`;
+          r.tyre.textContent = set.letter;
+          r.age.textContent = String(set.age);
+        }
+      }
       const colours = sectors(s.id);
       const secText = colours.join();
       if (secText !== r.secText) {
