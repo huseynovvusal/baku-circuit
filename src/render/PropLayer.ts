@@ -9,10 +9,28 @@ export interface PropPlacement {
   readonly angle: number;
 }
 
+/** A prop that reaches this far above its foot (pixels) can hide a car: it fades when it stands in front of one. */
+const FADE_TALLER_THAN = 28;
+/** Opacity of a faded prop, and the seconds it takes to fade out or back in. */
+const FADED_ALPHA = 0.4;
+const FADE_SECONDS = 0.15;
+/** A prop not drawn for this long starts at its target opacity when it is seen again: no fade on arrival. */
+const FADE_STALE = 0.25;
+
+/** Opacity eased from `alpha` towards `target` over `dt` seconds. Pure. */
+export function easeFade(alpha: number, target: number, dt: number): number {
+  const step = ((1 - FADED_ALPHA) * dt) / FADE_SECONDS;
+  return alpha < target ? Math.min(target, alpha + step) : Math.max(target, alpha - step);
+}
+
 /** One placed object and the sprite it is drawn with. */
 class Prop<T extends PropPlacement> implements SceneItem {
   depth = 0;
   readonly box: ScreenBox = { x0: 0, y0: 0, x1: 0, y1: 0 };
+  fade: boolean | undefined = undefined;
+  private alpha = 1;
+  /** when it was last drawn, seconds */
+  private drawnAt = -1;
   private sprite: BakedSprite | null = null;
 
   constructor(
@@ -28,12 +46,25 @@ class Prop<T extends PropPlacement> implements SceneItem {
 
   draw(ctx: CanvasRenderingContext2D, cam: FollowCamera): void {
     const { x, y } = this.at;
+    const alpha = this.opacity();
+    if (alpha < 1) ctx.globalAlpha = alpha;
     this.look.draw(
       ctx,
       Math.round(cam.screenX(x, y)),
       Math.round(cam.screenY(x, y)),
       this.screenAngle(cam),
     );
+    if (alpha < 1) ctx.globalAlpha = 1;
+  }
+
+  /** Eases towards faded or solid, by the time since the last draw (the scene has no frame clock). */
+  private opacity(): number {
+    const target = this.fade === true ? FADED_ALPHA : 1;
+    const now = performance.now() / 1000;
+    const dt = now - this.drawnAt;
+    this.drawnAt = now;
+    this.alpha = this.drawnAt < 0 || dt > FADE_STALE ? target : easeFade(this.alpha, target, dt);
+    return this.alpha;
   }
 
   drawShadow(ctx: CanvasRenderingContext2D, cam: FollowCamera): void {
@@ -110,6 +141,7 @@ export class PropLayer<T extends PropPlacement> implements SceneLayer {
           )
             continue;
           prop.depth = sy;
+          prop.fade = look.reachUp > FADE_TALLER_THAN ? false : undefined;
           const b = prop.box;
           b.x0 = sx - look.reachX;
           b.x1 = sx + look.reachX;

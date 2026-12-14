@@ -32,6 +32,12 @@ export interface SceneItem {
    * scene sets it to true when a later item may cover them.
    */
   covered?: boolean;
+  /**
+   * Items that may be drawn see-through (tall props: fences, trees) set this to false when collected; the
+   * scene sets it to true when they stand in front of an item that asks about cover (a car). A faded item
+   * does not count as cover, so the car needs no ghost there.
+   */
+  fade?: boolean;
 }
 
 /** A source of scene items (buildings, track-side props, cars...). */
@@ -73,7 +79,7 @@ export class Scene {
 
   /**
    * For every item that asks (`covered` defined), whether a later item in draw order that does not ask
-   * itself may paint over it.
+   * itself may paint over it. A later item that can fade and overlaps it is marked to fade instead.
    */
   static markCovered(items: readonly SceneItem[]): void {
     for (let i = 0; i < items.length; i++) {
@@ -81,12 +87,15 @@ export class Scene {
       if (it?.covered === undefined) continue;
       const box = it.box;
       let covered = false;
-      for (let j = i + 1; j < items.length && !covered; j++) {
+      for (let j = i + 1; j < items.length; j++) {
         const later = items[j];
         // things that ask are see-through themselves (cars): they never count as cover
         if (!later || later.covered !== undefined) continue;
         const other = later.box;
-        covered = !box || !other || boxesOverlap(box, other);
+        const over = !box || !other || boxesOverlap(box, other);
+        if (!over) continue;
+        if (later.fade !== undefined) later.fade = true;
+        else covered = true;
       }
       it.covered = covered;
     }
