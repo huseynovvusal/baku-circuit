@@ -228,11 +228,7 @@ export class Telemetry {
     this.drs.textContent = 'DRS';
     const body = document.createElement('div');
     body.className = 'tm-body';
-    body.append(
-      pedal(this.brake, 'brk', 'ƏYL'),
-      dial,
-      pedal(this.throttle, 'thr', 'GAZ'),
-    );
+    body.append(pedal(this.brake, 'brk', 'ƏYL'), dial, pedal(this.throttle, 'thr', 'GAZ'));
     const foot = document.createElement('div');
     foot.className = 'tm-foot';
     foot.append(leds, this.drs);

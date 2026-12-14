@@ -1,3 +1,24 @@
+/* Saira (SIL Open Font License 1.1, assets/fonts/saira/OFL.txt): the broadcast graphics' typeface. */
+@font-face {
+  font-family: 'Saira';
+  src: url('../../assets/fonts/saira/saira-latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-stretch: 50% 125%;
+  font-display: block;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Saira';
+  src: url('../../assets/fonts/saira/saira-latin-ext.woff2') format('woff2');
+  font-weight: 100 900;
+  font-stretch: 50% 125%;
+  font-display: block;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB;
+}
+
 html,
 body {
   margin: 0;
@@ -40,36 +61,34 @@ html:not([data-scene='map']) #hud {
   display: none;
 }
 
-/* Broadcast graphics. Sizes are in em of #race-hud, which follows the window height. */
+/*
+ * Broadcast graphics, after the world-feed package: near-black glass panels, white type, team colour only as a
+ * thin stripe, purple / green / yellow for times. Sizes are in em of #race-hud, which follows the window height.
+ */
 #race-hud {
-  --bg: rgba(13, 14, 20, 0.88);
+  --panel: rgba(10, 10, 15, 0.9);
+  --panel-2: rgba(28, 28, 36, 0.92);
   --line: rgba(255, 255, 255, 0.08);
-  --dim: #8f95a3;
-  --purple: #b06cff;
-  --green: #2fd466;
-  --yellow: #f2c62e;
-  --red: #e5303a;
-  --gap: 1.1em;
-  --stripe: linear-gradient(90deg, #00b5e2 0 33.3%, #ef3340 33.3% 66.6%, #509e2f 66.6%);
+  --dim: #9c9ca8;
+  --purple: #a347ff;
+  --green: #12d26b;
+  --yellow: #ffd21f;
+  --red: #ff2b2b;
+  --gap: 1.5em;
+  --flag-az: linear-gradient(180deg, #00b5e2 0 33.3%, #ef3340 33.3% 66.6%, #509e2f 66.6%);
   position: fixed;
   inset: 0;
   pointer-events: none;
-  font-family: 'Roboto Condensed', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif;
-  font-stretch: condensed;
-  font-weight: 700;
-  font-size: clamp(11px, 1.75vh, 18px);
-  line-height: 1.2;
-  color: #f3f1ea;
+  font-family: 'Saira', 'Arial Narrow', Arial, sans-serif;
+  font-weight: 600;
+  font-size: clamp(11px, 1.6vh, 18px);
+  line-height: 1.15;
+  color: #fff;
   font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
 }
-#race-hud .tower,
-#race-hud .session,
-#race-hud .minimap,
-#race-hud .telemetry,
-#race-hud .lapbox {
-  background: var(--bg);
-  border-radius: 0.35em;
-  box-shadow: 0 0.2em 0.6em rgba(0, 0, 0, 0.35);
+#race-hud b {
+  font-weight: 800;
 }
 
 /* timing tower */
@@ -77,123 +96,171 @@ html:not([data-scene='map']) #hud {
   position: absolute;
   left: var(--gap);
   top: var(--gap);
-  width: 13.6em;
-  overflow: hidden;
+  width: 13.4em;
+  filter: drop-shadow(0 0.2em 0.5em rgba(0, 0, 0, 0.35));
 }
-#race-hud .tower-head,
-#race-hud .sess-top {
-  background:
-    var(--stripe) top / 100% 0.2em no-repeat,
-    #090a0f;
+#race-hud .tw-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  height: 2.1em;
+  padding: 0 0.7em;
+  background: #000;
+  border-radius: 0.25em 0.25em 0 0;
+  font-size: 1em;
+  font-weight: 800;
+  font-stretch: 118%;
+  letter-spacing: 0.16em;
 }
-#race-hud .tower-head {
+#race-hud .mark {
+  width: 1.5em;
+  height: 0.95em;
+  background: var(--flag-az);
+  transform: skewX(-20deg);
+  border-radius: 0.1em;
+}
+#race-hud .tw-lap {
   display: flex;
   align-items: baseline;
   gap: 0.45em;
-  padding: 0.45em 0.7em 0.3em;
+  padding: 0.35em 0.7em 0.3em;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  font-size: 1.1em;
 }
-#race-hud .label,
-#race-hud .tower-mode {
-  font-size: 0.7em;
-  letter-spacing: 0.14em;
+#race-hud .tw-lap span {
+  font-size: 0.72em;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: #d8d8de;
+}
+#race-hud .tw-lap b {
+  font-stretch: 110%;
+}
+#race-hud .tw-mode {
+  padding: 0.3em 0.85em 0.25em;
+  background: var(--panel);
+  text-align: right;
+  font-size: 0.62em;
+  font-weight: 600;
+  letter-spacing: 0.16em;
   color: var(--dim);
 }
-#race-hud .laps {
-  font-size: 1.35em;
-}
-#race-hud .tower-mode {
-  padding: 0.25em 1em 0.3em;
-  text-align: right;
-  border-bottom: 1px solid var(--line);
-}
-#race-hud .tower-rows {
-  --row: 1.62em;
+#race-hud .tw-rows {
+  --row: 1.95em;
   position: relative;
   height: calc(var(--rows, 0) * var(--row));
-  margin-bottom: 0.2em;
+  background: var(--panel);
+  border-radius: 0 0 0.25em 0.25em;
+  overflow: hidden;
 }
 #race-hud .row {
   position: absolute;
   inset: 0 0 auto;
   height: var(--row);
   display: grid;
-  grid-template-columns: 1.75em 0.24em 2.9em 1fr 0.6em 1.15em;
+  grid-template-columns: 1.65em 0.55em 0.2em 1fr auto 0.9em 1.3em;
   align-items: center;
-  column-gap: 0.4em;
-  padding: 0 0.5em 0 0.2em;
+  column-gap: 0.35em;
+  padding: 0 0.45em 0 0.15em;
+  box-shadow: inset 0 -1px 0 var(--line);
   transform: translateY(calc(var(--slot, 0) * var(--row)));
 }
-#race-hud .live .row {
-  transition:
-    transform 0.45s cubic-bezier(0.3, 0.7, 0.2, 1),
-    background-color 0.6s;
+#race-hud .tower.live .row {
+  transition: transform 0.55s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 #race-hud .row.off {
   visibility: hidden;
 }
 #race-hud .row .pos {
-  text-align: center;
-  border-radius: 0.15em;
-  transition: background-color 0.6s;
-}
-#race-hud .row.gain .pos {
-  background: var(--green);
-  color: #06140b;
-}
-#race-hud .row.loss .pos {
-  background: var(--red);
-}
-#race-hud .bar {
-  height: 1.05em;
-  border-radius: 1px;
-}
-#race-hud .code {
-  letter-spacing: 0.05em;
-}
-#race-hud .gap {
   text-align: right;
+  font-weight: 700;
+  font-size: 1.02em;
+}
+#race-hud .row .stripe {
+  height: 1.15em;
+  border-radius: 0.05em;
+}
+#race-hud .row .code {
+  font-weight: 800;
+  font-stretch: 112%;
+  letter-spacing: 0.03em;
+}
+#race-hud .row .gap {
   font-size: 0.86em;
-  font-weight: 600;
-  color: #d9d6cd;
+  font-weight: 500;
+  color: #ececf1;
   white-space: nowrap;
 }
-#race-hud .best.on {
-  width: 0.6em;
-  height: 0.6em;
+#race-hud .row.p1 .gap,
+#race-hud .row.out .gap {
+  font-size: 0.68em;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--dim);
+}
+#race-hud .row.out {
+  color: #6f6f7a;
+}
+/* place won or lost: a small triangle for a few seconds */
+#race-hud .row .arrow {
+  width: 0;
+  height: 0;
+  justify-self: center;
+  border-left: 0.27em solid transparent;
+  border-right: 0.27em solid transparent;
+}
+#race-hud .row.gain .arrow {
+  border-bottom: 0.4em solid var(--green);
+}
+#race-hud .row.loss .arrow {
+  border-top: 0.4em solid var(--red);
+}
+/* fastest lap: purple watch; finished: chequered square */
+#race-hud .row .badge {
+  width: 0.85em;
+  height: 0.85em;
   border-radius: 0.15em;
-  background: var(--purple);
-  box-shadow: 0 0 0.4em var(--purple);
+}
+#race-hud .row.fastest .badge {
+  background:
+    linear-gradient(#fff, #fff) 50% 30% / 0.09em 0.26em no-repeat,
+    radial-gradient(circle, transparent 0.21em, #fff 0.22em 0.29em, transparent 0.3em),
+    var(--purple);
+}
+#race-hud .row.done .badge {
+  background: repeating-conic-gradient(#fff 0 25%, #111 0 50%) 0 0 / 0.425em 0.425em;
 }
 #race-hud .tyre {
-  width: 1.5em;
-  height: 1.5em;
+  width: 1.55em;
+  height: 1.55em;
   box-sizing: border-box;
   font-size: 0.72em;
+  font-weight: 800;
   line-height: 1;
   border-radius: 50%;
-  border: 0.22em solid;
+  border: 0.2em solid;
   display: grid;
   place-items: center;
   justify-self: end;
+  background: #000;
 }
 #race-hud .tyre.S {
-  color: #ff4a50;
+  color: #ff3341;
 }
 #race-hud .tyre.M {
   color: var(--yellow);
 }
 #race-hud .tyre.H {
-  color: #f0eee6;
+  color: #f4f4f4;
 }
 #race-hud .row.me {
-  background: rgba(243, 241, 234, 0.95);
-  color: #101116;
+  background: #fff;
+  color: #0b0b10;
+  box-shadow: none;
 }
 #race-hud .row.me .gap {
-  color: #2a2c33;
-}
-#race-hud .row.me .tyre {
-  background: #15161c;
+  color: #1c1c24;
 }
 
 /* session box and map, top right */
@@ -201,47 +268,75 @@ html:not([data-scene='map']) #hud {
   position: absolute;
   right: var(--gap);
   top: var(--gap);
-  width: 13.6em;
+  width: 13.4em;
   display: flex;
   flex-direction: column;
-  gap: 0.4em;
+  gap: 0.35em;
+  filter: drop-shadow(0 0.2em 0.5em rgba(0, 0, 0, 0.35));
 }
 #race-hud .session {
+  border-radius: 0.25em;
   overflow: hidden;
 }
 #race-hud .sess-top {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
-  padding: 0.45em 0.7em 0.3em;
+  align-items: center;
+  height: 2.1em;
+  padding: 0 0.7em;
+  background: #000;
 }
 #race-hud .track {
-  font-size: 1.25em;
-  letter-spacing: 0.12em;
+  font-size: 1em;
+  font-weight: 800;
+  font-stretch: 118%;
+  letter-spacing: 0.16em;
 }
 #race-hud .sess-lap {
-  font-size: 0.85em;
-  color: #cfccc3;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #d8d8de;
 }
 #race-hud .flag {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  height: 1.7em;
+  padding: 0 0.7em;
   font-size: 0.72em;
+  font-weight: 800;
   letter-spacing: 0.14em;
-  padding: 0.3em 0.95em;
+  background: var(--panel);
 }
-#race-hud .flag.green {
-  background: #13a04e;
+#race-hud .flag::before {
+  content: '';
+  width: 1.5em;
+  height: 1em;
+  border-radius: 0.1em;
+  background: currentColor;
+}
+#race-hud .flag.green::before {
+  background: var(--green);
 }
 #race-hud .flag.yellow {
   background: var(--yellow);
-  color: #15140c;
+  color: #111;
 }
-#race-hud .flag.start {
-  background: #b8212a;
+#race-hud .flag.yellow::before {
+  background: #111;
+}
+#race-hud .flag.start::before {
+  background: var(--red);
+}
+#race-hud .flag.chequered::before {
+  background: repeating-conic-gradient(#fff 0 25%, #111 0 50%) 0 0 / 0.5em 0.5em;
 }
 #race-hud .minimap {
   display: block;
   width: 100%;
   aspect-ratio: 1;
+  background: var(--panel);
+  border-radius: 0.25em;
 }
 
 /* start lights, top centre */
@@ -251,11 +346,11 @@ html:not([data-scene='map']) #hud {
   left: 50%;
   transform: translateX(-50%);
   display: none;
-  gap: 0.45em;
-  padding: 0.5em 0.6em;
-  background: rgba(9, 10, 15, 0.92);
-  border-radius: 0.4em;
-  box-shadow: 0 0.2em 0.6em rgba(0, 0, 0, 0.4);
+  gap: 0.35em;
+  padding: 0.45em;
+  background: #000;
+  border-radius: 0.3em;
+  box-shadow: 0 0.25em 0.8em rgba(0, 0, 0, 0.45);
 }
 #race-hud .start-lights.on {
   display: flex;
@@ -263,113 +358,148 @@ html:not([data-scene='map']) #hud {
 #race-hud .start-lights .col {
   display: flex;
   flex-direction: column;
-  gap: 0.35em;
-  padding: 0.35em;
-  background: #1c1e25;
-  border-radius: 0.6em;
+  gap: 0.3em;
+  padding: 0.35em 0.4em;
+  background: linear-gradient(#24242c, #121217);
+  border-radius: 0.25em;
 }
 #race-hud .start-lights span {
   width: 1.9em;
   height: 1.9em;
   border-radius: 50%;
-  background: #34121a;
-  box-shadow: inset 0 0 0.3em rgba(0, 0, 0, 0.8);
+  background: radial-gradient(circle at 45% 40%, #3a1418, #1a080a 70%);
+  box-shadow: inset 0 0 0.25em #000;
 }
 #race-hud .start-lights .lit span {
-  background: radial-gradient(circle at 40% 35%, #ffb0a8, #f01b25 50%, #8c0a12);
-  box-shadow: 0 0 0.9em rgba(255, 40, 40, 0.85);
+  background: radial-gradient(circle at 42% 38%, #ffd0c8, #ff2a2a 42%, #a00008 80%);
+  box-shadow:
+    0 0 0.7em rgba(255, 30, 30, 0.9),
+    0 0 1.6em rgba(255, 30, 30, 0.45);
 }
 
 /* onboard telemetry, bottom right */
 #race-hud .telemetry {
   position: absolute;
   right: var(--gap);
-  bottom: 2.3em;
-  width: 16.5em;
-  padding: 0.5em 0.6em 0.55em;
+  bottom: 2.4em;
+  width: 15em;
+  filter: drop-shadow(0 0.2em 0.5em rgba(0, 0, 0, 0.35));
 }
-#race-hud .leds {
+#race-hud .tm-plate {
   display: grid;
-  grid-template-columns: repeat(15, 1fr);
-  gap: 0.18em;
-  margin-bottom: 0.45em;
-}
-#race-hud .leds span {
-  height: 0.42em;
-  border-radius: 0.2em;
-  background: #282b34;
-}
-#race-hud .leds .g.on {
-  background: #2bdc5c;
-}
-#race-hud .leds .r.on {
-  background: #ff3434;
-}
-#race-hud .leds .b.on {
-  background: #5a7cff;
-}
-#race-hud .tm-main {
-  display: grid;
-  grid-template-columns: auto 1fr auto auto;
+  grid-template-columns: 2em 0.22em 1fr auto;
   align-items: center;
-  gap: 0.55em;
+  column-gap: 0.45em;
+  height: 2em;
+  padding-right: 0.6em;
+  background: #000;
+  border-radius: 0.25em 0.25em 0 0;
+  overflow: hidden;
 }
-#race-hud .place {
-  font-size: 1.3em;
-  min-width: 2em;
-  padding: 0.05em 0.25em;
-  text-align: center;
-  background: #f3f1ea;
-  color: #101116;
-  border-radius: 0.15em;
+#race-hud .tm-plate .place {
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  color: #000;
+  font-size: 1.15em;
+  font-weight: 800;
   transition: background-color 0.6s;
 }
-#race-hud .place:empty {
-  visibility: hidden;
-}
-#race-hud .place.gain {
+#race-hud .tm-plate .place.gain {
   background: var(--green);
 }
-#race-hud .place.loss {
+#race-hud .tm-plate .place.loss {
   background: var(--red);
   color: #fff;
 }
-#race-hud .speedbox {
+#race-hud .tm-plate .stripe {
+  height: 1.2em;
+}
+#race-hud .tm-plate .who {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+#race-hud .tm-plate .who b {
+  font-stretch: 110%;
+}
+#race-hud .tm-plate .num {
+  font-weight: 800;
+  font-style: italic;
+  font-stretch: 112%;
+  font-size: 1.05em;
+}
+#race-hud .tm-body {
+  display: grid;
+  grid-template-columns: 1fr 7.4em 1fr;
+  align-items: center;
+  padding: 0.45em 0.4em 0.2em;
+  background: var(--panel);
+}
+#race-hud .dial {
+  position: relative;
+  width: 7.4em;
+  height: 7.4em;
+}
+#race-hud .dial svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+#race-hud .dial circle {
+  fill: none;
+  stroke-width: 6;
+  transform: rotate(135deg);
+  transform-origin: 50px 50px;
+}
+#race-hud .dial .track {
+  stroke: rgba(255, 255, 255, 0.13);
+}
+#race-hud .dial .revs {
+  stroke: #fff;
+}
+#race-hud .dial .revs.limit {
+  stroke: var(--red);
+}
+#race-hud .dial .centre {
+  position: absolute;
+  inset: 0;
   display: flex;
-  align-items: baseline;
-  justify-content: flex-end;
-  gap: 0.3em;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-top: 0.4em;
 }
-#race-hud .kmh {
-  font-size: 2.4em;
+#race-hud .dial .gear {
+  font-size: 2.5em;
+  font-weight: 800;
   line-height: 1;
-  min-width: 2.7ch;
-  text-align: right;
 }
-#race-hud .unit {
-  font-size: 0.68em;
-  letter-spacing: 0.08em;
+#race-hud .dial .kmh {
+  font-size: 1.15em;
+  font-weight: 700;
+  line-height: 1.1;
+}
+#race-hud .dial .unit {
+  font-size: 0.52em;
+  font-weight: 600;
+  letter-spacing: 0.14em;
   color: var(--dim);
 }
-#race-hud .gearbox {
-  font-size: 1.75em;
-  width: 1.3em;
-  line-height: 1.3em;
-  text-align: center;
-  color: var(--yellow);
-  border: 0.09em solid var(--yellow);
-  border-radius: 0.18em;
-}
-#race-hud .pedals {
-  display: flex;
-  gap: 0.25em;
-  height: 2.5em;
-}
 #race-hud .pedal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25em;
+}
+#race-hud .pedal .track {
   position: relative;
-  width: 0.5em;
-  background: #282b34;
-  border-radius: 0.15em;
+  width: 0.55em;
+  height: 5.2em;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 0.1em;
   overflow: hidden;
 }
 #race-hud .pedal .fill {
@@ -378,80 +508,99 @@ html:not([data-scene='map']) #hud {
   transform-origin: bottom;
   transform: scaleY(0);
 }
+#race-hud .pedal span {
+  font-size: 0.52em;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--dim);
+}
 #race-hud .thr .fill {
-  background: #2bdc5c;
+  background: var(--green);
 }
 #race-hud .brk .fill {
-  background: #ff3434;
+  background: var(--red);
 }
 #race-hud .tm-foot {
   display: flex;
   align-items: center;
-  gap: 0.5em;
-  margin-top: 0.45em;
+  gap: 0.6em;
+  padding: 0.25em 0.6em 0.45em;
+  background: var(--panel);
+  border-radius: 0 0 0.25em 0.25em;
 }
-#race-hud .rev {
+#race-hud .leds {
   flex: 1;
-  height: 0.45em;
-  background: #282b34;
-  border-radius: 0.25em;
-  overflow: hidden;
+  display: grid;
+  grid-template-columns: repeat(15, 1fr);
+  gap: 0.15em;
 }
-#race-hud .rev .fill {
-  height: 100%;
-  transform-origin: left;
-  transform: scaleX(0);
-  background: linear-gradient(90deg, #00b5e2, #2bdc5c 70%, #f2c62e 88%, #ff3434);
+#race-hud .leds span {
+  height: 0.38em;
+  border-radius: 0.19em;
+  background: rgba(255, 255, 255, 0.1);
+}
+#race-hud .leds .g.on {
+  background: #22e05a;
+}
+#race-hud .leds .r.on {
+  background: #ff2b2b;
+}
+#race-hud .leds .b.on {
+  background: #4f6dff;
 }
 #race-hud .drs {
-  font-size: 0.72em;
+  font-size: 0.66em;
+  font-weight: 800;
+  letter-spacing: 0.12em;
   padding: 0.1em 0.5em;
-  letter-spacing: 0.1em;
-  color: #5d6271;
-  border: 1px solid #3f4350;
-  border-radius: 0.2em;
+  color: #5d5d68;
+  border: 1px solid #3b3b45;
+  border-radius: 0.15em;
 }
 #race-hud .drs.on {
-  color: #07140b;
-  background: #2bdc5c;
-  border-color: #2bdc5c;
+  color: #04150b;
+  background: var(--green);
+  border-color: var(--green);
 }
 
 /* lap box and banners, bottom left */
 #race-hud .left-col {
   position: absolute;
   left: var(--gap);
-  bottom: 2.3em;
+  bottom: 2.4em;
   width: 15.5em;
   display: flex;
   flex-direction: column;
-  gap: 0.4em;
+  gap: 0.35em;
+  filter: drop-shadow(0 0.2em 0.5em rgba(0, 0, 0, 0.35));
 }
 #race-hud .lapbox {
-  padding: 0.4em 0.6em 0.45em;
+  border-radius: 0.25em;
+  overflow: hidden;
 }
 #race-hud .lb-head {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
-  gap: 0.5em;
-  white-space: nowrap;
+  align-items: center;
+  height: 2.1em;
+  padding: 0 0.7em;
+  background: #000;
 }
 #race-hud .lb-lap {
   font-size: 0.72em;
-  letter-spacing: 0.14em;
-  color: var(--dim);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: #d8d8de;
+  white-space: nowrap;
 }
 #race-hud .lb-time {
-  font-size: 1.55em;
+  font-size: 1.35em;
+  font-weight: 800;
   white-space: nowrap;
 }
 #race-hud .lb-time.out {
-  font-size: 1em;
-  letter-spacing: 0.06em;
-}
-#race-hud .lb-lap {
-  white-space: nowrap;
+  font-size: 0.8em;
+  letter-spacing: 0.14em;
 }
 #race-hud .lb-time.purple {
   color: var(--purple);
@@ -465,174 +614,210 @@ html:not([data-scene='map']) #hud {
 #race-hud .lb-sectors {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 0.25em;
-  margin: 0.3em 0 0.35em;
+  gap: 0.2em;
+  padding: 0.35em 0.45em 0.3em;
+  background: var(--panel);
 }
 #race-hud .chip {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  gap: 0.2em;
+  padding: 0.35em 0.3em 0.15em;
   font-size: 0.78em;
-  padding: 0.2em 0.35em 0.15em;
-  background: #22252e;
-  border-radius: 0.2em;
-  border-bottom: 0.24em solid #3a3e4a;
+  font-weight: 700;
+  background:
+    linear-gradient(
+        var(--sector, rgba(255, 255, 255, 0.16)),
+        var(--sector, rgba(255, 255, 255, 0.16))
+      )
+      top / 100% 0.28em no-repeat,
+    rgba(255, 255, 255, 0.05);
 }
 #race-hud .chip .sn {
-  font-size: 0.85em;
+  font-size: 0.8em;
   color: var(--dim);
 }
 #race-hud .chip.purple {
-  border-color: var(--purple);
-  color: #d5b3ff;
+  --sector: var(--purple);
 }
 #race-hud .chip.green {
-  border-color: var(--green);
-  color: #9af0b6;
+  --sector: var(--green);
 }
 #race-hud .chip.yellow {
-  border-color: var(--yellow);
-  color: #f8e08a;
+  --sector: var(--yellow);
 }
 #race-hud .lb-foot {
-  font-size: 0.72em;
+  padding: 0 0.85em 0.45em;
+  background: var(--panel);
+  font-size: 0.7em;
   font-weight: 600;
-  color: #bdbab1;
+  letter-spacing: 0.04em;
+  color: #bdbdc6;
   white-space: pre;
 }
 #race-hud .banner {
   display: none;
-  grid-template-columns: 0.24em 1fr auto;
+  grid-template-columns: 1.6em 0.2em 1fr auto;
+  grid-template-areas:
+    'w t t t'
+    'w s n m';
   align-items: center;
   column-gap: 0.45em;
-  row-gap: 0.15em;
-  padding: 0.35em 0.6em 0.4em;
-  background: linear-gradient(90deg, #5b1d99, #8b3fe0);
-  border-radius: 0.3em;
-  box-shadow: 0 0.2em 0.6em rgba(0, 0, 0, 0.35);
+  padding: 0.35em 0.7em 0.4em 0.5em;
+  background: linear-gradient(100deg, #5d14b8, #9a3cff);
+  border-radius: 0.25em;
 }
 #race-hud .banner.on {
   display: grid;
 }
+#race-hud .banner .watch {
+  grid-area: w;
+  width: 1.5em;
+  height: 1.5em;
+  border-radius: 50%;
+  background:
+    linear-gradient(#fff, #fff) 50% 32% / 0.14em 0.45em no-repeat,
+    linear-gradient(#fff, #fff) 50% 0 / 0.4em 0.16em no-repeat,
+    radial-gradient(circle, transparent 0.5em, #fff 0.51em 0.62em, transparent 0.63em);
+}
 #race-hud .bn-title {
-  grid-column: 1 / -1;
-  font-size: 0.68em;
-  letter-spacing: 0.14em;
-  color: #e6d4ff;
+  grid-area: t;
+  font-size: 0.62em;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: #ead9ff;
 }
 #race-hud .banner .bar {
-  align-self: stretch;
+  grid-area: s;
+  height: 1.1em;
 }
 #race-hud .bn-code {
+  grid-area: n;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-weight: 500;
+}
+#race-hud .bn-time {
+  grid-area: m;
+  font-weight: 800;
 }
 
 #race-hud .note {
   position: absolute;
   left: var(--gap);
   bottom: 0.45em;
-  font-size: 0.75em;
-  font-weight: 400;
-  background: rgba(17, 19, 26, 0.7);
-  border-radius: 0.2em;
-  padding: 0.15em 0.5em;
+  font-size: 0.72em;
+  font-weight: 500;
+  background: rgba(0, 0, 0, 0.6);
+  border-radius: 0.15em;
+  padding: 0.1em 0.5em;
 }
 
-/* race control: chequered flag, notices, final classification */
-#race-hud .flag.chequered {
-  position: relative;
-  padding-left: 3em;
-  background: #15161c;
-}
-#race-hud .flag.chequered::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 2.3em;
-  background: repeating-conic-gradient(#f3f1ea 0 25%, #15161c 0 50%) 0 0 / 0.6em 0.6em;
-}
+/* race control: notices and the final classification */
 #race-hud .rc-notice {
   position: absolute;
   left: 50%;
-  top: 7.5em;
+  top: 6.5em;
   transform: translateX(-50%);
-  padding: 0.4em 1em;
-  border-radius: 0.3em;
-  background: var(--bg);
-  border-left: 0.35em solid var(--red);
-  font-size: 1em;
-  letter-spacing: 0.08em;
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  height: 2.2em;
+  padding: 0 1em 0 0;
+  background: #000;
+  border-radius: 0.25em;
+  font-weight: 700;
+  letter-spacing: 0.1em;
   white-space: nowrap;
+  overflow: hidden;
   opacity: 0;
   transition: opacity 0.25s;
+}
+#race-hud .rc-notice::before {
+  content: '';
+  align-self: stretch;
+  width: 2.2em;
+  background: var(--red);
 }
 #race-hud .rc-notice.on {
   opacity: 1;
 }
-#race-hud .rc-notice.chequered {
-  border-left: 0.35em solid #f3f1ea;
+#race-hud .rc-notice.chequered::before {
+  background: repeating-conic-gradient(#fff 0 25%, #111 0 50%) 0 0 / 0.55em 0.55em;
 }
 #race-hud .result {
   position: absolute;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  width: 27em;
-  background: var(--bg);
-  border-radius: 0.35em;
-  box-shadow: 0 0.3em 1.2em rgba(0, 0, 0, 0.5);
+  width: 36em;
+  border-radius: 0.3em;
   overflow: hidden;
+  box-shadow: 0 0.4em 1.6em rgba(0, 0, 0, 0.55);
   display: none;
 }
 #race-hud .result.on {
   display: block;
 }
 #race-hud .res-head {
+  position: relative;
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
-  padding: 0.6em 0.9em 0.45em;
-  font-size: 1.1em;
-  letter-spacing: 0.12em;
-  background:
-    repeating-conic-gradient(#f3f1ea 0 25%, #15161c 0 50%) top / 0.5em 0.5em repeat-x,
-    #090a0f;
-  background-size:
-    0.5em 0.5em,
-    100% 100%;
-  padding-top: 0.9em;
+  align-items: center;
+  height: 2.6em;
+  padding: 0 1em 0 3.4em;
+  background: #000;
+  font-size: 1.05em;
+  font-weight: 800;
+  font-stretch: 112%;
+  letter-spacing: 0.1em;
+}
+#race-hud .res-head::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2.6em;
+  background: repeating-conic-gradient(#fff 0 25%, #111 0 50%) 0 0 / 0.65em 0.65em;
 }
 #race-hud .res-sub {
-  font-size: 0.65em;
+  font-size: 0.62em;
+  font-weight: 600;
+  letter-spacing: 0.14em;
   color: var(--dim);
 }
 #race-hud .res-rows {
-  padding: 0.25em 0 0.4em;
+  background: var(--panel);
+  padding-bottom: 0.3em;
 }
 #race-hud .res-row {
   display: grid;
-  grid-template-columns: 1.8em 0.25em 1fr 2.2em 5.6em 3.4em 2em;
-  gap: 0.45em;
+  grid-template-columns: 1.9em 0.2em 1fr 6.2em 2.2em 5.8em 3.6em 2.6em;
+  column-gap: 0.5em;
   align-items: center;
-  padding: 0.12em 0.9em;
-  font-size: 0.85em;
+  height: 1.9em;
+  padding: 0 0.9em 0 0.3em;
+  font-size: 0.86em;
   white-space: nowrap;
-}
-#race-hud .res-row:nth-child(odd):not(.res-labels) {
-  background: rgba(255, 255, 255, 0.035);
+  box-shadow: inset 0 -1px 0 var(--line);
 }
 #race-hud .res-row.out {
-  color: var(--dim);
+  color: #73737e;
+}
+#race-hud .res-labels {
+  height: 1.7em;
+  background: var(--panel-2);
 }
 #race-hud .res-labels span {
-  font-size: 0.72em;
-  letter-spacing: 0.1em;
+  font-size: 0.68em;
+  font-weight: 700;
+  letter-spacing: 0.14em;
   color: var(--dim);
+}
+#race-hud .res-row .pos {
+  font-weight: 800;
 }
 #race-hud .res-row .pos,
 #race-hud .res-row .laps,
@@ -642,17 +827,56 @@ html:not([data-scene='map']) #hud {
   text-align: right;
 }
 #race-hud .res-row .bar {
-  align-self: stretch;
+  height: 1.15em;
 }
 #race-hud .res-row .name {
   overflow: hidden;
   text-overflow: ellipsis;
+  font-weight: 500;
+}
+#race-hud .res-row .name b {
+  font-stretch: 110%;
+}
+#race-hud .res-row .team {
+  font-size: 0.72em;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#race-hud .res-row .time {
+  font-weight: 600;
 }
 #race-hud .res-row .pen {
   color: var(--yellow);
 }
 #race-hud .res-row .pts {
-  color: #fff;
+  font-weight: 800;
+}
+#race-hud .res-row:not(.res-labels):nth-child(-n + 4) .pos {
+  justify-self: end;
+  min-width: 1.4em;
+  text-align: center;
+  background: #fff;
+  color: #000;
+  border-radius: 0.12em;
+}
+
+/* motion, only once the race is live (a frozen screenshot shows everything in place) */
+@keyframes hud-wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+#race-hud.live .banner.on,
+#race-hud.live .rc-notice.on,
+#race-hud.live .result.on,
+#race-hud.live .start-lights.on {
+  animation: hud-wipe 0.4s cubic-bezier(0.3, 0.7, 0.2, 1);
 }
 
 /* phones and short screens: the tower keeps the top three and the cars around the player */
@@ -662,44 +886,68 @@ html:not([data-scene='map']) #hud {
     font-size: 11px;
   }
   #race-hud .tower {
-    width: 7.6em;
+    width: 7.8em;
   }
   #race-hud .row {
-    grid-template-columns: 1.5em 0.24em 2.7em 1.15em;
+    grid-template-columns: 1.5em 0.2em 1fr 1.3em;
   }
-  #race-hud .tower-mode,
+  #race-hud .tw-mode,
+  #race-hud .row .arrow,
   #race-hud .row .gap,
-  #race-hud .row .best {
+  #race-hud .row .badge {
     display: none;
   }
   #race-hud .right-col {
     width: 9em;
   }
-  #race-hud .telemetry {
-    width: 14em;
+  #race-hud .sess-lap {
+    display: none;
   }
   #race-hud .left-col {
-    width: 12.5em;
+    width: 12em;
   }
   #race-hud .lb-foot {
+    display: none;
+  }
+  #race-hud .result {
+    width: 94vw;
+  }
+  #race-hud .res-row {
+    grid-template-columns: 1.9em 0.2em 1fr 5.8em 2.6em;
+  }
+  #race-hud .res-row .team,
+  #race-hud .res-row .laps,
+  #race-hud .res-row .pen {
     display: none;
   }
 }
 @media (max-width: 420px) {
   #race-hud .telemetry {
-    width: auto;
+    width: 11.5em;
   }
-  #race-hud .pedals,
-  #race-hud .sess-lap {
+  #race-hud .tm-plate .who {
     display: none;
   }
-  #race-hud .kmh {
+  #race-hud .tm-plate {
+    grid-template-columns: 2em 0.22em 1fr;
+  }
+  #race-hud .tm-plate .num {
+    justify-self: end;
+  }
+  #race-hud .pedal .track {
+    height: 4em;
+  }
+  #race-hud .tm-body {
+    grid-template-columns: 1fr 6em 1fr;
+  }
+  #race-hud .dial {
+    width: 6em;
+    height: 6em;
+  }
+  #race-hud .dial .gear {
     font-size: 2em;
   }
-  #race-hud .gearbox {
-    font-size: 1.5em;
-  }
   #race-hud .left-col {
-    width: 11em;
+    width: 10.5em;
   }
 }

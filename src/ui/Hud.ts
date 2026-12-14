@@ -44,6 +44,9 @@ export interface HudEntry {
  * right), onboard telemetry (bottom right), lap box and banners (bottom left), start lights (top centre).
  */
 export class Hud {
+  private readonly root = document.createElement('div');
+  /** frames drawn; from the second one the graphics animate (a frozen screenshot shows them at rest) */
+  private frames = 0;
   private readonly board: RaceBoard;
   private readonly tower: TimingTower;
   private readonly session: SessionInfo;
@@ -69,7 +72,7 @@ export class Hud {
     private readonly race: RaceControl | null = null,
   ) {
     this.totalLaps = race?.laps ?? RACE_LAPS;
-    const root = document.createElement('div');
+    const root = this.root;
     root.id = 'race-hud';
     const towerEntries: TowerEntry[] = [];
     const tags = new Map<number, Tag>();
@@ -136,12 +139,14 @@ export class Hud {
 
   /** Draw the graphics for this frame. `time` and `tick` are the simulation's. */
   update(player: Car, times: LapTimes, time: number, tick: number): void {
+    if (++this.frames === 2) this.root.classList.add('live');
     const holding = this.start?.holding(tick) ?? false;
     if (time - this.towerAt >= TOWER_EVERY || time < this.towerAt) {
       this.towerAt = time;
       const phase = this.race?.phase;
       const final = phase === 'finishing' || phase === 'classified';
-      this.standings = final && this.race ? classificationOrder(this.race.provisional()) : this.board.standings();
+      this.standings =
+        final && this.race ? classificationOrder(this.race.provisional()) : this.board.standings();
       this.tower.update(
         this.standings,
         this.race?.leaderLap ?? this.board.leaderLap(),
