@@ -67,7 +67,7 @@ export class TimingTower {
     const mark = document.createElement('i');
     mark.className = 'mark';
     const name = document.createElement('span');
-    name.textContent = 'BAKI';
+    name.textContent = 'QRAN PRİ';
     brand.append(mark, name);
     const head = document.createElement('div');
     head.className = 'tw-lap';

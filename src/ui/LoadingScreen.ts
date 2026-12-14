@@ -18,26 +18,57 @@ export class LoadingScreen {
       flexDirection: 'column',
       alignItems: 'center',
       justifyContent: 'center',
-      gap: '14px',
-      background: '#17181c',
-      color: '#eeede6',
-      font: "600 14px 'Arial Narrow', 'Roboto Condensed', Arial, sans-serif",
+      gap: '16px',
+      background: 'radial-gradient(ellipse at 50% 40%, #1a1a22, #050507 70%)',
+      color: '#ffffff',
+      font: "600 14px 'Saira', 'Arial Narrow', Arial, sans-serif",
       letterSpacing: '0.08em',
       transition: 'opacity 0.25s',
     });
-    const title = el('div', { fontSize: '26px', fontWeight: '800', letterSpacing: '0.04em' });
-    title.textContent = 'Bakı Şəhər Halqası';
+    // the same head as the timing tower: the flag mark and the series name
+    const brand = el('div', {
+      display: 'flex',
+      alignItems: 'center',
+      gap: '10px',
+      fontSize: '13px',
+      fontWeight: '800',
+      fontStretch: '118%',
+      letterSpacing: '0.2em',
+      color: '#d8d8de',
+    });
+    const mark = el('div', {
+      width: '26px',
+      height: '16px',
+      borderRadius: '2px',
+      transform: 'skewX(-20deg)',
+      background: 'linear-gradient(180deg, #00b5e2 0 33.3%, #ef3340 33.3% 66.6%, #509e2f 66.6%)',
+    });
+    const series = el('div', {});
+    series.textContent = 'QRAN PRİ';
+    brand.append(mark, series);
+    const title = el('div', {
+      fontSize: '30px',
+      fontWeight: '800',
+      fontStretch: '112%',
+      letterSpacing: '0.06em',
+    });
+    title.textContent = 'BAKI ŞƏHƏR HALQASI';
     const track = el('div', {
-      width: 'min(60vw, 360px)',
-      height: '6px',
-      background: '#33353d',
-      borderRadius: '3px',
+      width: 'min(60vw, 380px)',
+      height: '4px',
+      background: 'rgba(255, 255, 255, 0.12)',
       overflow: 'hidden',
     });
-    this.bar = el('div', { width: '0%', height: '100%', background: '#e8b21c' });
+    this.bar = el('div', { width: '0%', height: '100%', background: '#ffffff' });
     track.append(this.bar);
-    this.label = el('div', { opacity: '0.7', textTransform: 'uppercase', fontSize: '12px' });
-    this.root.append(title, track, this.label);
+    this.label = el('div', {
+      color: '#9c9ca8',
+      textTransform: 'uppercase',
+      fontSize: '11px',
+      fontWeight: '700',
+      letterSpacing: '0.16em',
+    });
+    this.root.append(brand, title, track, this.label);
     parent.append(this.root);
     this.set(0, 'yüklənir');
   }

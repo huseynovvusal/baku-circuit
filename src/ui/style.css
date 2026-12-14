@@ -67,6 +67,8 @@ html:not([data-scene='map']) #hud {
  */
 #race-hud {
   --panel: rgba(10, 10, 15, 0.9);
+  /* the G-meter (Telemetry) paints with --bg */
+  --bg: var(--panel);
   --panel-2: rgba(28, 28, 36, 0.92);
   --line: rgba(255, 255, 255, 0.08);
   --dim: #9c9ca8;
