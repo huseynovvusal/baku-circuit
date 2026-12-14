@@ -1,0 +1,27 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #11131a;
+  color: #f3f0e6;
+  font:
+    14px system-ui,
+    sans-serif;
+}
+#game {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  image-rendering: pixelated;
+  touch-action: none;
+}
+#hud {
+  position: fixed;
+  left: 12px;
+  top: 12px;
+  background: rgba(17, 19, 26, 0.8);
+  padding: 8px 12px;
+  border-radius: 4px;
+  pointer-events: none;
+}
