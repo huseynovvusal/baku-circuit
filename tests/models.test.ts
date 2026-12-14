@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fx, vx } from '@/core/units';
+import { fx } from '@/core/units';
 import { buildConcreteBarrier, buildPlasticBarrier } from '@/models/barriers';
 import { BANNER_COLOURS, BRANDS } from '@/models/brands';
 import { MAIDEN_TOWER } from '@/models/maidenTower';

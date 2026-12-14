@@ -42,17 +42,19 @@ const WELL_ALONGSIDE = 0.5;
 const START_HOLD = 700;
 const GRID_LINE = 2.6;
 /** How much of the gap between `pace` and 1 a driver really gives away. */
-const PACE_SPREAD = Number(process.env.PS ?? 0.55);
+const PACE_SPREAD = 0.55;
 /** About the top speed of the car on the longest straight, m/s; `pace` scales it. */
 const TOP_SPEED = 94;
+/** A slower driver gives away more on the straights than in the corners: that is where passes happen. */
+const TOP_SPREAD = 1.5;
 /** Lift a little where the barriers close in. */
 const NARROW_WIDTH = 9;
 const NARROW_PACE = 0.97;
 /** Below this room either side of the centre, the home line closes up to the middle, metres. */
 const NARROW_LIMIT = 2.3;
 /** Air a follower keeps to the car in front: metres plus seconds of travel. */
-const FOLLOW_AIR = Number(process.env.FA ?? 1.5);
-const FOLLOW_TIME = Number(process.env.FT ?? 0.12);
+const FOLLOW_AIR = 1.2;
+const FOLLOW_TIME = 0.1;
 /** Sampling of the plan up the road, metres. */
 const PLAN_STEP = 4;
 const MAX_HORIZON = 260;
@@ -92,8 +94,8 @@ export class RaceDriver implements Driver {
   ) {
     this.offset = style.line;
     this.pace = 1 - (1 - style.pace) * PACE_SPREAD;
-    this.topSpeed = style.pace >= 1 ? Infinity : (1 - (1 - style.pace) * Number(process.env.TT ?? 1)) * TOP_SPEED;
-    this.power = 1 - (1 - style.pace) * Number(process.env.TS ?? 1);
+    this.topSpeed = style.pace >= 1 ? Infinity : (1 - (1 - style.pace) * TOP_SPREAD) * TOP_SPEED;
+    this.power = style.pace;
   }
 
   /** What the driver is up to, for tests and debugging. */
@@ -210,8 +212,11 @@ export class RaceDriver implements Driver {
   private followLimit(car: Car, lead: Neighbour, brakes: BrakeModel, horizon: number): number {
     const at = lead.car.lapDistance;
     const here = Math.max(1, this.profile.at(at));
-    const leadPace = clamp(lead.speed / here, Number(process.env.LP ?? 0.85), 1);
-    const room = lead.gap - (car.spec.length + lead.car.spec.length) / 2 - (FOLLOW_AIR + FOLLOW_TIME * car.speed);
+    const leadPace = clamp(lead.speed / here, 0.85, 1);
+    const room =
+      lead.gap -
+      (car.spec.length + lead.car.spec.length) / 2 -
+      (FOLLOW_AIR + FOLLOW_TIME * car.speed);
     return followSpeed(
       {
         room,

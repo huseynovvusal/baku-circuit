@@ -75,8 +75,10 @@ export function claimGantryLegs(ctx: DressingContext, d: number): boolean {
   const reach = SIZE.gantry.length / 2 - 0.5;
   const legs = ([1, -1] as const).map((side) => ctx.track.pointBeside(d, side * reach));
   for (const [x, y] of legs) if (ctx.space.inBuilding(x, y) || ctx.space.inWater(x, y)) return false;
-  for (const [x, y] of legs)
-    ctx.space.occupied.add({ x, y, angle: ctx.track.headingAt(d), length: 1.2, depth: 1.2 });
+  for (const [x, y] of legs) {
+    const leg = { x, y, angle: ctx.track.headingAt(d), length: 1.2, depth: 1.2 };
+    if (!ctx.space.onPitLane(x, y)) ctx.space.occupied.add(leg);
+  }
   return true;
 }
 
@@ -99,7 +101,7 @@ export function mappedPitBuildings(track: Track, world: WorldFile): Building[] {
     let near = 0;
     let span = 0;
     for (const [x, y] of b.poly) {
-      if (distanceToPolyline(x, y, lane) < PIT_LANE_HALF_WIDTH + SIZE.pitBuilding.depth + 6) near++;
+      if (distanceToPolyline(x, y, lane) < PIT_LANE_HALF_WIDTH + 40) near++;
       for (const [u, v] of b.poly) span = Math.max(span, Math.hypot(u - x, v - y));
     }
     return span > 60 && near >= b.poly.length * 0.7;

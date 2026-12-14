@@ -47,7 +47,13 @@ import {
   PERSON_HEIGHT,
   type MarshalPose,
 } from './people';
-import { buildMaidenTower, MAIDEN_TOWER } from './maidenTower';
+import {
+  buildMaidenTower,
+  buildMaidenTowerBody,
+  buildMaidenTowerButtress,
+  MAIDEN_TOWER,
+  MAIDEN_TOWER_PARTS,
+} from './maidenTower';
 import {
   BASTION_LENGTH_M,
   BASTION_RADIUS_M,
@@ -91,6 +97,8 @@ import {
 
 export const PROP_IDS = [
   'maidenTower',
+  'maidenTowerBody',
+  'maidenTowerButtress',
   'cityWall',
   'cityWallShort',
   'cityWallTower',
@@ -362,6 +370,23 @@ export const PROP_SPECS: Readonly<Record<PropId, PropSpec>> = {
     'none',
     buildMaidenTower,
     { angles: 16, grain: 0.05, origin: MAIDEN_TOWER.cylinderOffset },
+  ),
+  // the tower in two pieces: a round body that never turns with the view, and a slim buttress
+  maidenTowerBody: round(
+    MAIDEN_TOWER.height,
+    MAIDEN_TOWER_PARTS.bodySize.across,
+    buildMaidenTowerBody,
+    { angles: 1, grain: 0.05 },
+  ),
+  maidenTowerButtress: aligned(
+    {
+      length: MAIDEN_TOWER_PARTS.buttressSize.length,
+      width: MAIDEN_TOWER_PARTS.buttressSize.width,
+      height: MAIDEN_TOWER.height,
+    },
+    'none',
+    buildMaidenTowerButtress,
+    { angles: 128, grain: 0.05 },
   ),
   cityWall: wall(8),
   cityWallShort: wall(4),

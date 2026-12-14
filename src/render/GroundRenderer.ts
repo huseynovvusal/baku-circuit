@@ -90,7 +90,7 @@ export class GroundRenderer {
     let left = budget;
     let built = 0;
     const mayBuild = (): boolean =>
-      left > 0 && (unlimited || built < 1 || performance.now() - started < FRAME_MS);
+      left > 0 && (unlimited || built < 2 || performance.now() - started < FRAME_MS);
     // position of the screen centre in ground pixels, and a radius that covers the whole screen
     const [cxm, cym] = cam.toWorld(W / 2, H / 2);
     const wcx = cxm * GROUND_PX_PER_M;

@@ -103,7 +103,7 @@ export const PEDAL_LEAD = 0.25;
 const LAUNCH_THROTTLE = 0.8;
 const LAUNCH_SPEED = 21;
 /** Throttle per m/s below the target: enough to use full power while chasing the acceleration curve. */
-const THROTTLE_GAIN = Number(process.env.TG ?? 1.5);
+const THROTTLE_GAIN = 1.5;
 
 export interface PedalInput {
   readonly v: number;

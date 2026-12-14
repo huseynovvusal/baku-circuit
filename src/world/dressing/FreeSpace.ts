@@ -1,4 +1,4 @@
-import { PolygonIndex } from '../PolygonIndex';
+import { distanceToPolyline, PolygonIndex } from '../PolygonIndex';
 import type { Track } from '../track';
 import { BARRIER_SETBACK } from '../TrackWalls';
 import type { Building, Pt, WorldFile } from '../types';
@@ -96,6 +96,9 @@ export class Occupancy {
   }
 }
 
+/** Two footprints may share this much of an edge (rounding, pieces laid end to end round a bend), metres. */
+const TOUCH = 0.15;
+
 /** Separating-axis test of two oriented rectangles. */
 export function rectsOverlap(a: Rect, b: Rect): boolean {
   for (const r of [a, b])
@@ -104,7 +107,7 @@ export function rectsOverlap(a: Rect, b: Rect): boolean {
       const uy = Math.sin(axis);
       const [a0, a1] = project(a, ux, uy);
       const [b0, b1] = project(b, ux, uy);
-      if (a1 <= b0 || b1 <= a0) return false;
+      if (a1 <= b0 + TOUCH || b1 <= a0 + TOUCH) return false;
     }
   return true;
 }
@@ -139,6 +142,10 @@ const ROAD_HALF_WIDTH: Readonly<Record<string, number>> = {
   service: 2.5,
 };
 
+/** Trees keep this far from the edge of the asphalt, metres. */
+const VERGE = 2.6;
+const COAST_CELL = 10;
+
 /** Half width of the pit lane, metres (fast lane and working lane). */
 export const PIT_LANE_HALF_WIDTH = 5;
 
@@ -155,6 +162,9 @@ export class FreeSpace {
   private readonly trackStrip = new StripIndex();
   private readonly pitStrip = new StripIndex();
   private readonly roadStrip = new StripIndex();
+  /** the asphalt and a wider margin: where tree trunks do not stand */
+  private readonly verge = new StripIndex();
+  private readonly coastCache = new Map<number, number>();
 
   /**
    * @param replaced map buildings that a dressing model stands in place of (the mapped pit building): they
@@ -173,7 +183,10 @@ export class FreeSpace {
     for (let i = 0; i < n; i++) {
       const a = track.points[i];
       const b = track.points[(i + 1) % n];
-      if (a && b) this.trackStrip.add(a, b, track.widthAt(i * track.step) / 2 + BARRIER_SETBACK + 0.6);
+      if (!a || !b) continue;
+      const half = track.widthAt(i * track.step) / 2;
+      this.trackStrip.add(a, b, half + BARRIER_SETBACK + 0.6);
+      this.verge.add(a, b, half + VERGE);
     }
     this.pitStrip.addLine(track.pitLane, PIT_LANE_HALF_WIDTH + 0.5);
     for (const road of world.roads) {
@@ -194,6 +207,30 @@ export class FreeSpace {
   /** True on the asphalt of the lap or its barriers. */
   onTrack(x: number, y: number): boolean {
     return this.trackStrip.contains(x, y);
+  }
+
+  /** True within VERGE metres of the asphalt: the barrier, the fence and the pavement right behind it. */
+  onVerge(x: number, y: number): boolean {
+    return this.verge.contains(x, y);
+  }
+
+  /**
+   * Distance to the shore, metres, measured from the middle of a 10 m cell (good to about 7 m). Cached:
+   * the coastline is long and many points ask.
+   */
+  coastDistance(x: number, y: number): number {
+    const cx = Math.floor(x / COAST_CELL);
+    const cy = Math.floor(y / COAST_CELL);
+    const key = cellKey(cx, cy);
+    let dist = this.coastCache.get(key);
+    if (dist === undefined) {
+      const px = (cx + 0.5) * COAST_CELL;
+      const py = (cy + 0.5) * COAST_CELL;
+      dist = Infinity;
+      for (const line of this.world.coastline) dist = Math.min(dist, distanceToPolyline(px, py, line));
+      this.coastCache.set(key, dist);
+    }
+    return dist;
   }
 
   onPitLane(x: number, y: number): boolean {

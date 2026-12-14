@@ -239,3 +239,96 @@ function roof(v: Vox, plan: Section, face: FaceMap, stone: (u: number, z: number
   v.box(CX - 34, CY - 10, ROOF + 1, CX - 20, CY + 6, ROOF + 9, shade(STONE, 0.95));
   v.box(CX - 20, CY - 6, ROOF + 1, CX - 19, CY + 2, ROOF + 7, DARK);
 }
+
+/**
+ * The tower in two props, so turning the camera does not make it jump between baked angles: a round body
+ * (the cylinder, drawn from the same side whatever way the camera faces) and the buttress alone, turned so
+ * it runs along model x, which keeps its sprite small enough for many angles.
+ */
+const BUTTRESS_ANGLE = Math.atan2(AXIS.y, AXIS.x);
+
+/** Buttress cells in its own frame: u along the axis from the cylinder centre, w across, voxels. */
+function buttressFrame(): { u0: number; u1: number; w0: number; w1: number } {
+  let u0 = Infinity;
+  let u1 = -Infinity;
+  let w0 = Infinity;
+  let w1 = -Infinity;
+  for (let y = 0; y < SY; y++)
+    for (let x = 0; x < SX; x++) {
+      const px = x + 0.5 - CX;
+      const py = y + 0.5 - CY;
+      // the buttress outside the cylinder; its root is added below
+      if (Math.hypot(px, py) <= RADIUS + 1 || !inPlan(px, py, 1)) continue;
+      const u = px * AXIS.x + py * AXIS.y;
+      const w = -px * AXIS.y + py * AXIS.x;
+      u0 = Math.min(u0, u);
+      u1 = Math.max(u1, u);
+      w0 = Math.min(w0, w);
+      w1 = Math.max(w1, w);
+    }
+  return {
+    u0: Math.min(Math.floor(u0), RADIUS - 3) - 1,
+    u1: Math.ceil(u1) + 1,
+    w0: Math.floor(w0) - 1,
+    w1: Math.ceil(w1) + 1,
+  };
+}
+
+const FRAME = buttressFrame();
+const FRAME_U = (FRAME.u0 + FRAME.u1) / 2;
+const FRAME_W = (FRAME.w0 + FRAME.w1) / 2;
+
+/** World anchors (metres) and angles of the two-piece tower. */
+export const MAIDEN_TOWER_PARTS = {
+  body: { x: CENTRE_WORLD.x, y: CENTRE_WORLD.y, angle: 0 },
+  buttress: {
+    x: CENTRE_WORLD.x + (FRAME_U * AXIS.x - FRAME_W * AXIS.y) * M_PER_VOX,
+    y: CENTRE_WORLD.y + (FRAME_U * AXIS.y + FRAME_W * AXIS.x) * M_PER_VOX,
+    /** model x of the buttress prop runs along the buttress, east-south-east */
+    angle: BUTTRESS_ANGLE,
+  },
+  bodySize: { across: (2 * CX) * M_PER_VOX },
+  buttressSize: {
+    length: (FRAME.u1 - FRAME.u0) * M_PER_VOX,
+    width: (FRAME.w1 - FRAME.w0) * M_PER_VOX,
+  },
+} as const;
+
+/** The cylinder, parapet and roof without the buttress, centred on the cylinder. */
+export function buildMaidenTowerBody(): Vox {
+  const full = buildMaidenTower();
+  const S = 2 * CX;
+  const v = new Vox(S, S, full.sz);
+  for (let z = 0; z < full.sz; z++)
+    for (let y = 0; y < S; y++)
+      for (let x = 0; x < S; x++) {
+        if (!full.kindAt(x, y, z)) continue;
+        if (Math.hypot(x + 0.5 - CX, y + 0.5 - CY) > RADIUS + 1.5) continue;
+        v.set(x, y, z, full.colourAt(x, y, z), full.kindAt(x, y, z));
+      }
+  return v;
+}
+
+/** The buttress alone, turned to run along model x and centred on its own box. */
+export function buildMaidenTowerButtress(): Vox {
+  const full = buildMaidenTower();
+  const L = FRAME.u1 - FRAME.u0;
+  const W = FRAME.w1 - FRAME.w0;
+  const v = new Vox(L, W, full.sz);
+  for (let j = 0; j < W; j++)
+    for (let i = 0; i < L; i++) {
+      const u = FRAME.u0 + i + 0.5;
+      const w = FRAME.w0 + j + 0.5;
+      const px = u * AXIS.x - w * AXIS.y;
+      const py = u * AXIS.y + w * AXIS.x;
+      // the part inside the cylinder belongs to the body
+      if (Math.hypot(px, py) < RADIUS - 1) continue;
+      const sx = Math.floor(px + CX);
+      const sy = Math.floor(py + CY);
+      for (let z = 0; z < full.sz; z++) {
+        const kind = full.kindAt(sx, sy, z);
+        if (kind) v.set(i, j, z, full.colourAt(sx, sy, z), kind);
+      }
+    }
+  return v;
+}

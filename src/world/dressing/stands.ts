@@ -1,5 +1,4 @@
 import { hashf } from '@/core/rng';
-import { distanceToPolyline } from '../PolygonIndex';
 import type { DressingContext } from './context';
 import { inLapRange } from './lap';
 import { SIZE } from './types';
@@ -41,19 +40,13 @@ export function spectatorZones(ctx: DressingContext): SpectatorZone[] {
     if (STAND_CORNERS.includes(c.number))
       zones.push({ side: c.outside, from: c.at - 110, to: c.at + 60, roofed: false, name: `T${String(c.number)}` });
   // seafront: runs of the lap where one side is close to the shore
-  const coast = ctx.space.world.coastline;
   for (const side of [1, -1] as const) {
     let start = -1;
     for (let d = 0; d <= track.length; d += 10) {
       const p = ctx.beside(d, side, 20);
-      const near = d < track.length && coast.some((line) => distanceToPolyline(p[0], p[1], line) < SEAFRONT_REACH);
-      const otherSide = ctx.beside(d, side === 1 ? -1 : 1, 20);
-      const seaward =
-        near &&
-        coast.some(
-          (line) =>
-            distanceToPolyline(p[0], p[1], line) < distanceToPolyline(otherSide[0], otherSide[1], line),
-        );
+      const other = ctx.beside(d, side === 1 ? -1 : 1, 20);
+      const here = ctx.space.coastDistance(p[0], p[1]);
+      const seaward = d < track.length && here < SEAFRONT_REACH && here < ctx.space.coastDistance(other[0], other[1]);
       if (seaward && start < 0) start = d;
       if (!seaward && start >= 0) {
         for (let g = start + 40; g + 60 <= d; g += SEAFRONT_PERIOD)

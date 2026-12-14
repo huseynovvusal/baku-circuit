@@ -71,9 +71,9 @@ function species(
   setting: Setting,
   salt: number,
 ): DressingKind {
-  const h = hashf(Math.round(x * 3), Math.round(y * 3), ctx.seed + 21 + salt * 0);
+  const h = hashf(Math.round(x * 3) + salt, Math.round(y * 3), ctx.seed + 21);
   if (heritage.near(x, y)) return h < 0.75 ? 'cypress' : 'olive';
-  const seafront = ctx.space.world.coastline.some((line) => distanceToPolyline(x, y, line) < PALM_BELT);
+  const seafront = ctx.space.coastDistance(x, y) < PALM_BELT;
   if (seafront && setting !== 'avenue') {
     // the boulevard: pines, planes and olives, a few palms
     if (h < 0.14) return 'palm';
@@ -95,11 +95,9 @@ function species(
 }
 
 function plantIfFree(ctx: DressingContext, kind: DressingKind, x: number, y: number): void {
-  const { space, track } = ctx;
-  if (!space.freeAt(x, y, { roads: false })) return;
+  const { space } = ctx;
   // trees keep clear of the barrier so their trunks never stand in the fence
-  const at = track.locate(x, y);
-  if (Math.abs(at.offset) < track.widthAt(at.d) / 2 + 2.6) return;
+  if (space.onVerge(x, y) || !space.freeAt(x, y, { roads: false })) return;
   const r: Rect = { x, y, angle: 0, length: TRUNK, depth: TRUNK };
   if (!space.claim(r, { roads: false })) return;
   const v = Math.floor(hashf(Math.round(x), Math.round(y), ctx.seed + 5) * 1000);

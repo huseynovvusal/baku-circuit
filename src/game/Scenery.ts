@@ -3,7 +3,7 @@ import { PropCatalog, type PropId } from '@/models/PropCatalog';
 import { PropLayer, type PropPlacement } from '@/render/PropLayer';
 import { BuildingRenderer, DEFAULT_SKIP_NAMES, type RevealPoint } from '@/render/buildings';
 import type { FollowCamera } from '@/render/FollowCamera';
-import type { SceneItem, SceneLayer } from '@/render/Scene';
+import type { SceneLayer } from '@/render/Scene';
 import type { Track } from '@/world/track';
 import {
   TrackDressing,
@@ -169,7 +169,7 @@ class PropWarmer implements SceneLayer {
     for (const [key, set] of sets) this.cells.set(key, [...set]);
   }
 
-  collect(cam: FollowCamera, _width: number, _height: number, _out: SceneItem[]): void {
+  collect(cam: FollowCamera): void {
     const cx = Math.floor(cam.x / WARM_CELL);
     const cy = Math.floor(cam.y / WARM_CELL);
     const key = cellKey(cx, cy);
