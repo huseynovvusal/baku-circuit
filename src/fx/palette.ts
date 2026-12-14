@@ -1,0 +1,26 @@
+import type { Rgb } from '@/core/color';
+
+/** The few colours the effects use. Particles pick from these, they never blend their own. */
+
+/** Tyre smoke: white with a cool grey shade. */
+export const SMOKE: readonly Rgb[] = [0xf4f4ee, 0xdcdcd8, 0xbfc0c4];
+/** Smoke from a hard hit: dust and burnt carbon mixed in. */
+export const CRASH_SMOKE: readonly Rgb[] = [0xc9c6bd, 0x9d9a94, 0x6e6c6c];
+/** A spark cools from white through yellow and orange to dull red over its life. */
+export const SPARK_HEAT: readonly Rgb[] = [0xfff8d6, 0xffdc4a, 0xff9a1f, 0xd9481c];
+/** Bare carbon fibre, for the chips that are not painted. */
+export const CARBON: readonly Rgb[] = [0x26262e, 0x34343e, 0x17171c];
+/** Rubber crumbs and grit swept off the racing line. */
+export const MARBLES: readonly Rgb[] = [0x1d1d22, 0x2a2a30, 0x6a655c];
+
+/** Tyre marks, light to heavy. Stamps overlap, so each alpha is low. */
+export const RUBBER_MARK: readonly string[] = [
+  'rgba(14,14,18,0.07)',
+  'rgba(14,14,18,0.13)',
+  'rgba(14,14,18,0.2)',
+];
+/** Where bodywork ground along a barrier or the road. */
+export const SCRAPE_MARK = 'rgba(16,15,20,0.3)';
+export const SCORCH_MARK = 'rgba(10,10,12,0.22)';
+/** Pale scratch a skid plank leaves when it touches the road. */
+export const PLANK_MARK = 'rgba(188,184,170,0.1)';

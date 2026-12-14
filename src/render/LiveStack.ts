@@ -65,7 +65,7 @@ export class LiveStack {
         this.cx + lx * c - ly * s,
         this.cy - k * spread + (lx * s + ly * c) * SQUASH,
       );
-      g.drawImage(strip, k * sw, 0, sw, sh, -sw / 2, -sh / 2, sw, sh);
+      g.drawImage(strip, m.sliceX(k), m.sliceY(k), sw, sh, -sw / 2, -sh / 2, sw, sh);
     }
     const X = Math.round(sx - this.cx);
     const Y = Math.round(sy - this.cy);
@@ -105,7 +105,7 @@ export class LiveStack {
         Math.round(sx + (k + lift) * SHADOW_DX),
         Math.round(sy + (k + lift) * SHADOW_DY),
       );
-      ctx.drawImage(silhouette, k * sw, 0, sw, sh, -sw / 2, -sh / 2, sw, sh);
+      ctx.drawImage(silhouette, m.sliceX(k), m.sliceY(k), sw, sh, -sw / 2, -sh / 2, sw, sh);
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   }

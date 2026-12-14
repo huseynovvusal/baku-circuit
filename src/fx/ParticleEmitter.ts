@@ -1,0 +1,138 @@
+import type { Rgb } from '@/core/color';
+import { TAU } from '@/core/math';
+import type { Rng } from '@/core/rng';
+import { M_PER_PX } from '@/core/units';
+import { CRASH_SMOKE, MARBLES, SMOKE } from './palette';
+import { ParticleKind } from './ParticleKind';
+import type { ParticleSystem } from './ParticleSystem';
+
+/**
+ * The recipes: how big, how fast and how long-lived each kind of particle starts out.
+ * Every random choice comes from the generator handed in, so a seed gives the same show every time.
+ */
+export class ParticleEmitter {
+  constructor(
+    private readonly particles: ParticleSystem,
+    private readonly rng: Rng,
+  ) {}
+
+  /** Uniform in [lo, hi). */
+  range(lo: number, hi: number): number {
+    return lo + (hi - lo) * this.rng();
+  }
+
+  chance(p: number): boolean {
+    return this.rng() < p;
+  }
+
+  pick<T>(list: readonly T[], fallback: T): T {
+    return list[Math.floor(this.rng() * list.length)] ?? fallback;
+  }
+
+  /**
+   * A puff of tyre smoke at road level. (vx, vy) is the drift it starts with.
+   * @param strength 0..1: a wisp from a brief lock-up up to the cloud of a full slide
+   */
+  tyreSmoke(x: number, y: number, vx: number, vy: number, strength: number): void {
+    const a = this.rng() * TAU;
+    const spread = this.range(0, 0.9);
+    this.particles.spawn(
+      ParticleKind.Smoke,
+      x + this.range(-0.2, 0.2),
+      y + this.range(-0.2, 0.2),
+      this.range(0.15, 0.4),
+      vx + Math.cos(a) * spread,
+      vy + Math.sin(a) * spread,
+      this.range(0.5, 1.3),
+      this.range(0.45, 0.7) + 0.5 * strength,
+      this.range(0.2, 0.3) + 0.12 * strength,
+      this.range(0.7, 1.0) + 0.7 * strength,
+      this.pick(SMOKE, 0xdcdcd8),
+      this.byte(),
+    );
+  }
+
+  /** The grey burst of dust and smoke where a car meets a barrier. */
+  crashSmoke(x: number, y: number, vx: number, vy: number, strength: number): void {
+    const a = this.rng() * TAU;
+    const spread = this.range(0.5, 2.5 + 3 * strength);
+    this.particles.spawn(
+      ParticleKind.Smoke,
+      x,
+      y,
+      this.range(0.2, 0.9),
+      vx + Math.cos(a) * spread,
+      vy + Math.sin(a) * spread,
+      this.range(0.6, 2.2),
+      this.range(0.6, 1.0) + 0.5 * strength,
+      this.range(0.3, 0.5),
+      this.range(0.8, 1.3) + 0.8 * strength,
+      this.pick(CRASH_SMOKE, 0x9d9a94),
+      this.byte(),
+    );
+  }
+
+  spark(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    life = this.range(0.16, 0.45),
+  ): void {
+    this.particles.spawn(ParticleKind.Spark, x, y, z, vx, vy, vz, life, M_PER_PX, 0, 0, 0);
+  }
+
+  /**
+   * A piece of bodywork.
+   * @param sizePx edge in game pixels, 1 for a splinter up to 4 for a piece of wing
+   */
+  chip(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    colour: Rgb,
+    sizePx: number,
+  ): void {
+    this.particles.spawn(
+      ParticleKind.Chip,
+      x,
+      y,
+      z,
+      vx,
+      vy,
+      vz,
+      this.range(4.5, 7.5) + sizePx * 0.6,
+      sizePx * M_PER_PX,
+      0,
+      colour,
+      this.byte(),
+    );
+  }
+
+  /** Rubber crumbs or grit thrown up by a tyre. */
+  dust(x: number, y: number, vx: number, vy: number): void {
+    this.particles.spawn(
+      ParticleKind.Dust,
+      x,
+      y,
+      0.05,
+      vx + this.range(-1.5, 1.5),
+      vy + this.range(-1.5, 1.5),
+      this.range(0.8, 2.6),
+      this.range(0.25, 0.5),
+      M_PER_PX,
+      0,
+      this.pick(MARBLES, 0x2a2a30),
+      0,
+    );
+  }
+
+  private byte(): number {
+    return Math.floor(this.rng() * 256);
+  }
+}

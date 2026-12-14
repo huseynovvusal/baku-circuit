@@ -70,7 +70,8 @@ export class BakedSprite {
   }
 
   private bakeBody(): Atlas {
-    const { sw, sh, n, strip, radius: R } = this.model;
+    const model = this.model;
+    const { sw, sh, n, strip, radius: R } = model;
     const cw = 2 * R + 2;
     const ch = Math.ceil(2 * R * SQUASH) + n + 3;
     const ax = R + 1;
@@ -85,7 +86,7 @@ export class BakedSprite {
       const oy = Math.floor(i / cols) * ch + ay;
       for (let k = 0; k < n; k++) {
         ctx.setTransform(c, s * SQUASH, -s, c * SQUASH, ox, oy - k);
-        ctx.drawImage(strip, k * sw, 0, sw, sh, -sw / 2, -sh / 2, sw, sh);
+        ctx.drawImage(strip, model.sliceX(k), model.sliceY(k), sw, sh, -sw / 2, -sh / 2, sw, sh);
       }
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -122,7 +123,8 @@ export class BakedSprite {
 
   /** The black slices pushed sideways as they rise: a cast shadow on flat ground. */
   private bakeShadow(): Atlas {
-    const { sw, sh, n, radius: R, silhouette } = this.model;
+    const model = this.model;
+    const { sw, sh, n, radius: R, silhouette } = model;
     const cw = 2 * R + 2 + Math.ceil(n * SHADOW_DX) + 1;
     const ch = Math.ceil(2 * R * SQUASH) + 2 + Math.ceil(n * SHADOW_DY) + 1;
     const ax = R + 1;
@@ -145,7 +147,17 @@ export class BakedSprite {
           ox + Math.round(k * SHADOW_DX),
           oy + Math.round(k * SHADOW_DY),
         );
-        ctx.drawImage(silhouette, k * sw, 0, sw, sh, -sw / 2, -sh / 2, sw, sh);
+        ctx.drawImage(
+          silhouette,
+          model.sliceX(k),
+          model.sliceY(k),
+          sw,
+          sh,
+          -sw / 2,
+          -sh / 2,
+          sw,
+          sh,
+        );
       }
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);

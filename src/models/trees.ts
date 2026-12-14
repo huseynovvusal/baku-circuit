@@ -1,0 +1,198 @@
+import { mix } from '@/core/color';
+import { TAU } from '@/core/math';
+import { hashf, mulberry32, type Rng } from '@/core/rng';
+import { vx } from '@/core/units';
+import { Vox } from '@/voxel/Vox';
+import { leaves, speck, type VoxelPaint } from './paint';
+
+/**
+ * Street and park trees of Baku at real size. Every builder takes a variant number: the same number always
+ * gives the same tree. Trees are round props: the trunk stands on the model centre.
+ */
+
+export const TREE_VARIANTS = 3;
+
+const between = (rnd: Rng, lo: number, hi: number): number => lo + rnd() * (hi - lo);
+
+/** Date palm of the seaside boulevard: a slim ringed trunk and a crown of arching feather fronds. */
+export function buildDatePalm(variant: number): Vox {
+  const rnd = mulberry32(1301 + variant * 97);
+  const h = vx(between(rnd, 6.2, 8.2));
+  const reach = vx(3.4);
+  const S = 2 * reach + 6;
+  const c = S / 2;
+  const v = new Vox(S, S, h + vx(1.9));
+  const lean = between(rnd, 0, 5);
+  const leanDir = rnd() * TAU;
+  const at = (z: number): { x: number; y: number } => {
+    const t = z / h;
+    return { x: c + Math.cos(leanDir) * lean * t * t, y: c + Math.sin(leanDir) * lean * t * t };
+  };
+  for (let z = 0; z < h; z++) {
+    const p = at(z);
+    // old leaf bases leave a diamond pattern of rings
+    const bark = z % 3 === 0 ? 0x6f5334 : hashf(z, variant, 3) < 0.5 ? 0x94744a : 0x86683f;
+    v.cylinder(p.x, p.y, z, z + 1, z < 3 ? 2.6 : 1.9, bark);
+  }
+  const head = at(h);
+  v.ellipsoid(head.x, head.y, h - 1, 3.2, 3.2, 4, 0x7a5a36);
+  const fronds = 15 + Math.floor(rnd() * 4);
+  for (let i = 0; i < fronds; i++) {
+    const upper = i % 3 === 0;
+    frond(v, head.x, head.y, h, {
+      dir: (i / fronds) * TAU + between(rnd, -0.15, 0.15),
+      length: reach * between(rnd, 0.78, 1) * (upper ? 0.8 : 1),
+      rise: upper ? between(rnd, 9, 13) : between(rnd, 3, 7),
+      droop: upper ? 0.02 : between(rnd, 0.035, 0.055),
+      dead: !upper && rnd() < 0.14,
+    });
+  }
+  // clusters of dates under the crown
+  for (let i = 0; i < 3; i++) {
+    const a = rnd() * TAU;
+    v.ellipsoid(head.x + Math.cos(a) * 3.5, head.y + Math.sin(a) * 3.5, h - 4, 1.5, 1.5, 2, 0xc9822a);
+  }
+  return v;
+}
+
+interface Frond {
+  dir: number;
+  length: number;
+  /** how far the frond climbs before it bends over, voxels */
+  rise: number;
+  /** how fast it falls with the square of the distance */
+  droop: number;
+  dead: boolean;
+}
+
+/** One feather frond: a curved midrib with leaflets on both sides, wider in the middle. */
+function frond(v: Vox, x0: number, y0: number, z0: number, f: Frond): void {
+  const cx = Math.cos(f.dir);
+  const cy = Math.sin(f.dir);
+  for (let k = 0; k <= f.length * 2; k++) {
+    const d = k / 2;
+    const t = d / f.length;
+    const z = z0 + f.rise * Math.sin(Math.min(1, t * 1.6) * (Math.PI / 2)) - f.droop * d * d;
+    const green = f.dead ? 0x9a8450 : t > 0.8 ? 0x7fa046 : hashf(k, Math.round(f.dir * 9), 4) < 0.5 ? 0x3d7a3c : 0x4c8f44;
+    const x = x0 + cx * d;
+    const y = y0 + cy * d;
+    v.set(x, y, z, f.dead ? 0x8a7444 : 0x356c36);
+    const half = t < 0.15 ? 0 : t > 0.9 ? 1 : 2;
+    for (let w = 1; w <= half; w++) {
+      // leaflets hang a little below the midrib
+      v.set(x - cy * w, y + cx * w, z - (w - 1), green);
+      v.set(x + cy * w, y - cx * w, z - (w - 1), green);
+    }
+  }
+}
+
+/** Oriental plane, the big street tree of Baku: mottled pale bark, heavy limbs, a wide domed crown. */
+export function buildPlaneTree(variant: number): Vox {
+  const rnd = mulberry32(2203 + variant * 131);
+  const h = vx(between(rnd, 10, 12.5));
+  const r = vx(between(rnd, 3.6, 4.4));
+  const S = 2 * r + 10;
+  const c = S / 2;
+  const v = new Vox(S, S, h + 2);
+  const trunkTop = vx(between(rnd, 3.2, 4));
+  const bark = speck(
+    [
+      [0xa39a82, 4],
+      [0xc6bfa6, 3],
+      [0x7d7a60, 2],
+      [0x8d8468, 2],
+    ],
+    17 + variant,
+  );
+  v.cylinder(c, c, 0, trunkTop + 6, (t) => 3.4 - t * 1, bark);
+  v.cylinder(c, c, 0, 2, 4.4, bark);
+  const crown = h - trunkTop;
+  const foliage = planeFoliage(variant, trunkTop, h);
+  const limbs = 5;
+  for (let i = 0; i < limbs; i++) {
+    const a = (i / limbs) * TAU + between(rnd, -0.3, 0.3);
+    const d = r * between(rnd, 0.45, 0.65);
+    const bx = c + Math.cos(a) * d;
+    const by = c + Math.sin(a) * d;
+    const bz = trunkTop + crown * between(rnd, 0.3, 0.5);
+    for (const o of [0, 1]) v.line(c + o, c, trunkTop, bx + o, by, bz, 0x8d8468);
+    const rr = r * between(rnd, 0.5, 0.62);
+    v.ellipsoid(bx, by, bz + 2, rr, rr, crown * between(rnd, 0.3, 0.4), foliage);
+  }
+  v.ellipsoid(c, c, h - crown * 0.42, r * 0.78, r * 0.78, crown * 0.42, foliage);
+  for (let i = 0; i < 4; i++) {
+    const a = rnd() * TAU;
+    const d = r * between(rnd, 0.2, 0.5);
+    const rr = r * between(rnd, 0.35, 0.5);
+    v.ellipsoid(c + Math.cos(a) * d, c + Math.sin(a) * d, h - rr * 0.8, rr, rr, rr * 0.8, foliage);
+  }
+  return v;
+}
+
+/** Plane leaves: lighter and yellower towards the top of the crown where the sun reaches. */
+function planeFoliage(variant: number, z0: number, z1: number): VoxelPaint {
+  const base = leaves(0x3c6b2e, 0x4f8638, 0x6ea045, 31 + variant);
+  return (x, y, z) => {
+    const t = (z - z0) / (z1 - z0);
+    return mix(mix(base(x, y, z), 0x24451f, 0.35 * (1 - t)), 0x9dbb55, t > 0.7 ? (t - 0.7) * 0.5 : 0);
+  };
+}
+
+/** Mediterranean cypress: a dark, narrow flame on a short trunk. */
+export function buildCypress(variant: number): Vox {
+  const rnd = mulberry32(3307 + variant * 59);
+  const h = vx(between(rnd, 8, 11.5));
+  const r = vx(between(rnd, 0.85, 1.15));
+  const S = 2 * r + 6;
+  const c = S / 2;
+  const v = new Vox(S, S, h + 1);
+  v.cylinder(c, c, 0, 6, 1.6, 0x5c4630);
+  const foliage = leaves(0x1c3a26, 0x27502f, 0x366a3b, 53 + variant);
+  const skew = between(rnd, -0.8, 0.8);
+  for (let z = 4; z < h; z++) {
+    const t = (z - 4) / (h - 4);
+    // widest a quarter of the way up, then a long taper to the tip
+    const profile = t < 0.25 ? 0.7 + 1.2 * t : Math.pow(1 - (t - 0.25) / 0.75, 0.75);
+    const wobble = 1 + 0.12 * (hashf(z >> 2, variant, 6) - 0.5);
+    const rz = Math.max(0.8, r * profile * wobble);
+    v.cylinder(c + skew * t, c, z, z + 1, rz, (x, y, zz) => mix(foliage(x, y, zz), 0x4c7f43, t * 0.25));
+  }
+  return v;
+}
+
+/** Clipped evergreen shrub, about a metre high. */
+export function buildBush(variant: number): Vox {
+  const rnd = mulberry32(4409 + variant * 71);
+  const r = vx(between(rnd, 0.55, 0.8));
+  const h = vx(between(rnd, 0.8, 1.15));
+  const S = 2 * r + 6;
+  const c = S / 2;
+  const v = new Vox(S, S, h + 2);
+  const foliage = leaves(0x2c5a2a, 0x3d7434, 0x57923f, 71 + variant);
+  v.ellipsoid(c, c, h * 0.45, r, r, h * 0.6, foliage);
+  for (let i = 0; i < 3; i++) {
+    const a = rnd() * TAU;
+    v.ellipsoid(c + Math.cos(a) * r * 0.45, c + Math.sin(a) * r * 0.45, h * 0.5, r * 0.6, r * 0.6, h * 0.5, foliage);
+  }
+  if (variant % 2 === 1)
+    v.repaint((x, y, z, _c, top) => (top && hashf(x, y, z + 3) < 0.12 ? 0xe9e2f0 : null));
+  return v;
+}
+
+export const HEDGE_WIDTH_M = 0.875;
+export const HEDGE_HEIGHT_M = 1;
+
+/** A straight piece of clipped hedge along model x. Pieces tile end to end. */
+export function buildHedge(lengthM = 2): Vox {
+  const L = vx(lengthM);
+  const W = vx(HEDGE_WIDTH_M);
+  const H = vx(HEDGE_HEIGHT_M);
+  const v = new Vox(L, W, H);
+  const side = leaves(0x2a5628, 0x386e31, 0x4c8a3a, 83);
+  const topPaint = leaves(0x386e31, 0x4c8a3a, 0x65a245, 84);
+  v.box(0, 0, 0, L, W, H - 1, side);
+  v.box(0, 1, H - 1, L, W - 1, H, topPaint);
+  // bare stems show at the foot
+  v.repaint((x, y, z) => (z === 0 && hashf(x, y, 5) < 0.3 ? 0x4a3a26 : null));
+  return v;
+}
