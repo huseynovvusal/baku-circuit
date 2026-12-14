@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FrameCapture } from '@/audio/capture';
 import { EngineModel, type EngineInput } from '@/audio/EngineModel';
 import {
   cycleHz,
@@ -24,9 +25,20 @@ import {
   panOf,
   tyreTone,
 } from '@/audio/mapping';
+import { drain } from '@/audio/Mixer';
 import { assignVoices, opponentRpm } from '@/audio/OpponentVoices';
+import { buildingBank } from '@/audio/soundBank';
 import { castleSpan, newZones, SoundscapeMap } from '@/audio/soundscape';
+import {
+  clutchBog,
+  heldRpm,
+  heldThrottle,
+  LAUNCH_SECONDS,
+  launchChirp,
+  StartPhase,
+} from '@/audio/StartSounds';
 import { KerbMap, ScrapeWatch } from '@/audio/surfaces';
+import { encodeWav } from '@/audio/wav';
 import { engineHarmonics } from '@/audio/waves';
 import { QUIET_TYRES } from '@/fx/TyreSignals';
 import { Car } from '@/sim/Car';
@@ -319,5 +331,138 @@ describe('Baku soundscape', () => {
       }
       prev = z;
     }
+  });
+});
+
+describe('the start', () => {
+  it('follows the cues: grid, five lights, lights out, then racing', () => {
+    const p = new StartPhase();
+    expect(p.stage).toBe('race');
+    p.cue({ type: 'grid' }, 0);
+    expect(p.held).toBe(true);
+    for (let k = 1; k <= 5; k++) p.cue({ type: 'lightOn', index: k }, k);
+    expect(p.stage).toBe('lights');
+    expect(p.lit).toBe(5);
+    p.cue({ type: 'lightsOut' }, 6);
+    expect(p.held).toBe(false);
+    p.update(6 + LAUNCH_SECONDS / 2);
+    expect(p.stage).toBe('launch');
+    expect(p.sinceOut(7)).toBeCloseTo(1, 9);
+    p.update(6 + LAUNCH_SECONDS + 0.1);
+    expect(p.stage).toBe('race');
+  });
+
+  it('holds 10,000 to 11,000 rpm under the lights and blips now and then on the grid', () => {
+    for (let id = 0; id < 20; id++)
+      for (let t = 0; t < 5; t += 0.05) {
+        const rpm = heldRpm(heldThrottle('lights', t, id));
+        expect(rpm).toBeGreaterThan(9900);
+        expect(rpm).toBeLessThanOrEqual(11000);
+      }
+    let blips = 0;
+    let frames = 0;
+    for (let t = 0; t < 30; t += 1 / 60, frames++) if (heldThrottle('grid', t, 3) > 0) blips++;
+    expect(blips).toBeGreaterThan(0);
+    expect(blips / frames).toBeLessThan(0.15);
+    expect(heldThrottle('race', 1, 3)).toBe(0);
+  });
+
+  it('bogs as the clutch bites, recovers, and chirps the tyres only just after lights out', () => {
+    expect(clutchBog(-1)).toBe(1);
+    expect(clutchBog(0.06)).toBeCloseTo(0.8, 6);
+    expect(clutchBog(1.2)).toBeGreaterThan(0.99);
+    expect(launchChirp(0)).toBe(1);
+    expect(launchChirp(0.35)).toBeCloseTo(0.5, 6);
+    expect(launchChirp(1)).toBe(0);
+    expect(launchChirp(-0.1)).toBe(0);
+  });
+
+  it('revs a held engine to the grid revs, not into the limiter', () => {
+    const m = new EngineModel();
+    for (let i = 0; i < 120; i++)
+      m.update({ kmh: 0, reversing: false, throttle: 0.9, brake: 0, spin: 0, held: true }, 1 / 60);
+    expect(m.limiter).toBe(false);
+    expect(m.rpm).toBeGreaterThan(9900);
+    expect(m.rpm).toBeLessThan(11000);
+    expect(m.gear).toBe(0);
+    m.update({ kmh: 2, reversing: false, throttle: 1, brake: 0, spin: 1, bog: 0.8 }, 1 / 60);
+    expect(m.gear).toBe(1);
+  });
+});
+
+describe('recording', () => {
+  /** Just enough of a window for the frame clock. */
+  function fakeWindow(): Window {
+    const style = { display: '', cssText: '' };
+    const win = {
+      performance: { now: () => 1000 },
+      requestAnimationFrame: (): number => 0,
+      cancelAnimationFrame: (): void => {},
+      document: { createElement: () => ({ style }), body: { append: (): void => {} } },
+    };
+    return win as unknown as Window;
+  }
+
+  it('runs frames on its own clock and dates the marker to its frame', () => {
+    const win = fakeWindow();
+    const cap = new FrameCapture(win, 5);
+    const seen: number[] = [];
+    const frame = (now: number): void => {
+      seen.push(now);
+      win.requestAnimationFrame(frame);
+    };
+    win.requestAnimationFrame(frame);
+    let begun = 0;
+    cap.onBegin(() => begun++);
+    cap.step(0);
+    cap.step(0);
+    expect(cap.time).toBeNull();
+    cap.begin();
+    cap.step(1000 / 30);
+    expect(begun).toBe(1);
+    expect(cap.time).toBe(0);
+    for (let k = 1; k <= 30; k++) {
+      if (k === 15) cap.marker();
+      cap.step(1000 / 30);
+    }
+    expect(cap.time).toBeCloseTo(1, 9);
+    expect(cap.takeMarker()).toBeCloseTo(0.5, 9);
+    expect(cap.takeMarker()).toBeNull();
+    expect(seen).toHaveLength(33);
+    expect((seen[2] ?? 0) - (seen[1] ?? 0)).toBeCloseTo(1000 / 30, 9);
+  });
+
+  it('writes a 16-bit stereo WAV', () => {
+    const l = Float32Array.from([0, 0.5, -1, 2]);
+    const r = Float32Array.from([1, -0.5, 0, 0]);
+    const bytes = encodeWav([l, r], 48000);
+    const v = new DataView(bytes.buffer);
+    expect(String.fromCharCode(...bytes.subarray(0, 4))).toBe('RIFF');
+    expect(v.getUint16(22, true)).toBe(2);
+    expect(v.getUint32(24, true)).toBe(48000);
+    expect(v.getUint32(40, true)).toBe(16);
+    expect(v.getInt16(44 + 4, true)).toBe(16384);
+    expect(v.getInt16(44 + 8, true)).toBe(-32767);
+    // clipped, not wrapped
+    expect(v.getInt16(44 + 12, true)).toBe(32767);
+  });
+
+  it('makes the same noise bank in slices as in one go, within range', () => {
+    const bank = drain(buildingBank(8000, 3));
+    expect(drain(buildingBank(8000, 3))).toEqual(bank);
+    expect(bank.white.length).toBe(24000);
+    for (const data of [bank.white, bank.brown, bank.wander, bank.applause])
+      for (const v of data) expect(Math.abs(v)).toBeLessThanOrEqual(1);
+  });
+
+  it('builds the soundscape the same in steps as at once', () => {
+    const opts = { stone: castleSpan(bakuCorners), step: 50 };
+    const steps = SoundscapeMap.building(bakuTrack, bakuWorld, opts);
+    let n = 0;
+    let r = steps.next();
+    for (; !r.done; r = steps.next()) n++;
+    const whole = SoundscapeMap.build(bakuTrack, bakuWorld, opts);
+    expect(n).toBe(whole.size);
+    expect(r.value.at(2687, newZones())).toEqual(whole.at(2687, newZones()));
   });
 });

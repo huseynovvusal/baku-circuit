@@ -59,7 +59,7 @@ export class StartPhase {
 export function heldThrottle(stage: StartStage, time: number, carId: number): number {
   if (stage === 'lights') {
     const wobble = Math.sin(time * (4 + (carId % 3)) + carId * 1.7);
-    return clamp(0.86 + 0.05 * wobble, 0, 1);
+    return clamp(0.92 + 0.06 * wobble, 0, 1);
   }
   if (stage !== 'grid') return 0;
   const period = 1.6 + (carId % 4) * 0.35;
