@@ -95,7 +95,13 @@ export function runGame(
     },
   });
   // a loading screen prepares the map first (not for frozen screenshots); warm=<metres> prepares more lap
-  startWhenLoaded(game, scenery, bakuTrack, { frozen: num('t') !== null, warmMetres: num('warm') }, onFrame);
+  startWhenLoaded(
+    game,
+    scenery,
+    bakuTrack,
+    { frozen: num('t') !== null, warmMetres: num('warm') },
+    onFrame,
+  );
   return game;
 }
 
