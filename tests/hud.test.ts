@@ -67,8 +67,11 @@ describe('timing formats', () => {
 
   it('names compounds and picks a visible team colour', () => {
     expect([0, 1, 2].map(compoundLetter)).toEqual(['S', 'M', 'H']);
-    expect(teamColour(0xb3191f, 0xeeece6)).toBe(0xb3191f);
-    expect(teamColour(0x131417, 0x52e33c)).toBe(0x52e33c);
+    // Xəzər: bright enough as it is; Naftalan: near-black body, its orange trim stands for it
+    expect(teamColour(0x10889a, 0xa8ead8)).toBe(0x10889a);
+    expect(teamColour(0x17161b, 0xd4692c)).toBe(0xd4692c);
+    // Alov: the dark maroon is brightened (same hue) so its stripe reads on the tower
+    expect(teamColour(0x9a1b2f, 0xff7a1a)).toBe(0xc8233d);
   });
 });
 

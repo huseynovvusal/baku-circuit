@@ -18,8 +18,8 @@ const DRIVE_OUT = 20;
 /**
  * A driver with race control's red flag on top: while the field must go to the pit lane (or wait in it) the
  * car drives into the lane, does not stop at its box (a stop already begun is finished) and queues in the
- * fast lane behind the pit exit; at the restart it leaves in queue order. Any other time the driver inside
- * drives. Reads the car, the lane and race control's state after the last step: lockstep.
+ * fast lane behind the pit exit; at the restart it leaves in queue order, and after the lap behind the safety
+ * car it drives to its box on the grid for the standing start. Any other time the driver inside drives. Reads the car, the lane and race control's state after the last step: lockstep.
  */
 export class NeutralDriver implements Driver {
   private hint: number | undefined;
@@ -37,9 +37,13 @@ export class NeutralDriver implements Driver {
     private readonly dt: number,
     /** the set wanted in the queue (CarInput.tyre code), sent with the input in the lane; null: none */
     private readonly tyre: ((car: Car) => number | null) | null = null,
+    /** a red flag's standing restart: the drive to the car's grid box while the field lines up, else null */
+    private readonly lineUp: ((car: Car) => CarInput | null) | null = null,
   ) {}
 
   control(car: Car): CarInput {
+    const lined = this.lineUp?.(car) ?? null;
+    if (lined) return lined;
     const hold = this.holdAt();
     if (hold === null) {
       this.entryLine = null;

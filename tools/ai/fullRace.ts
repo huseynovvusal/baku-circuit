@@ -194,6 +194,8 @@ export function runFullRace(track: Track, setup: FullRaceSetup): FullRaceLog {
   const maxTicks = Math.round((setup.laps * 200 + 900) / SIM_DT);
   const t = (): string => `${sim.time.toFixed(1)}s`;
   let scPlace = 'garage';
+  let liningUp = false;
+  const lineErr: number[] = [];
   let leaderQueued = false;
   while (race.phase !== 'classified' && sim.tick < maxTicks) {
     const hold = race.holding(sim.tick);
@@ -237,6 +239,15 @@ export function runFullRace(track: Track, setup: FullRaceSetup): FullRaceLog {
     neutral.afterStep(events);
     for (const c of neutral.contacts)
       if (c.impact >= minImpact) hits.push(`${t()} safety car touched by car ${String(c.carId)} ${c.impact.toFixed(1)} m/s`);
+    if (race.liningUp !== liningUp) {
+      liningUp = race.liningUp;
+      log.push(
+        liningUp
+          ? `${t()} lining up for the standing restart: ${sim.cars.map((c) => `${String(c.id)}@${String(race.restartPlace(c.id))}`).join(' ')}`
+          : `${t()} restart grid stands, box errors ${lineErr.map((e) => e.toFixed(2)).join(' ')}`,
+      );
+    }
+    if (liningUp) sim.cars.forEach((c, i) => (lineErr[i] = race.formationRemaining(c.id) ?? NaN));
     const scNow = race.flags?.safetyCar ?? null;
     if (scNow && scNow.place !== scPlace) {
       scPlace = scNow.place;

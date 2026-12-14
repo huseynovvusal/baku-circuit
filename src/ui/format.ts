@@ -66,9 +66,24 @@ export function hex(rgb: number): string {
   return `#${(rgb & 0xffffff).toString(16).padStart(6, '0')}`;
 }
 
-/** The colour that stands for a team on dark graphics: its body colour, or the trim if the body is near black. */
+/** Below this luma a body colour is near black: the trim stands for the team instead. */
+const NEAR_BLACK_LUMA = 40;
+/** The least luma a team stripe needs to read on the near-black panels; darker colours are brightened. */
+const STRIPE_LUMA = 72;
+
+function luma(c: number): number {
+  return 0.2126 * ((c >> 16) & 255) + 0.7152 * ((c >> 8) & 255) + 0.0722 * (c & 255);
+}
+
+/**
+ * The colour that stands for a team on dark graphics: its body colour, or the trim if the body is near black,
+ * brightened (same hue, every channel scaled) until it reads as a thin stripe on the tower's black.
+ */
 export function teamColour(body: number, trim: number): number {
-  const luma = (c: number): number =>
-    0.2126 * ((c >> 16) & 255) + 0.7152 * ((c >> 8) & 255) + 0.0722 * (c & 255);
-  return luma(body) < 40 && luma(trim) > luma(body) ? trim : body;
+  const base = luma(body) < NEAR_BLACK_LUMA && luma(trim) > luma(body) ? trim : body;
+  const l = luma(base);
+  if (l >= STRIPE_LUMA || l === 0) return base;
+  const k = STRIPE_LUMA / l;
+  const ch = (shift: number): number => Math.min(255, Math.round(((base >> shift) & 255) * k));
+  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
 }

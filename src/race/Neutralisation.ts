@@ -281,6 +281,8 @@ export class Neutralisation {
   private unlapSince: number | null = null;
   /** the red-flag queue may leave the pit lane */
   private released = false;
+  /** a red flag's restart: the safety car is in, the field lines up on the grid for a standing start */
+  private gridCalled = false;
   /** forced incidents already opened, by index */
   private readonly forcedDone = new Set<number>();
   /** release points set for the restart after the safety car */
@@ -324,6 +326,24 @@ export class Neutralisation {
   /** The red flag's restart behind the safety car is under way. */
   get resuming(): boolean {
     return this.resumption;
+  }
+
+  /**
+   * A red flag's restart is a standing start: after the lap behind the safety car (which then goes in) the
+   * field lines up on the grid; race control runs the start lights and calls `standingStart` at lights out.
+   */
+  get standingRestart(): boolean {
+    return this.gridCalled;
+  }
+
+  /** Lights out of the standing restart: green, every car may race at once. */
+  standingStart(tick: number): FlagEvent[] {
+    const events: FlagEvent[] = [];
+    if (!this.gridCalled) return events;
+    this.gridCalled = false;
+    for (const w of this.watch.values()) w.releaseAt = -Infinity;
+    this.enter('green', tick, events);
+    return events;
   }
 
   /** Marshal sectors on the lap. */
@@ -750,6 +770,7 @@ export class Neutralisation {
     }
     if (state === 'red') {
       this.released = false;
+      this.gridCalled = false;
       if (sc && sc.place === 'out') sc.park();
       else sc?.callInThisLap();
       for (const w of this.watch.values()) w.unlap = 'no';
@@ -784,9 +805,10 @@ export class Neutralisation {
     else if (s === 'vscEnding' && age >= VSC_ENDING) this.enter('green', tick, events);
     else if (s === 'sc') this.runSafetyCar(runners, tick, ctx, serious, events);
     else if (s === 'scIn') {
-      // the safety car is in the lane: the cars race again from the line on
+      // the safety car is in the lane: the cars race again from the line on (after a red flag: the grid)
       if (!this.scLeads()) {
-        if (!this.releaseSet) {
+        if (this.resumption) this.gridCalled = true;
+        else if (!this.releaseSet) {
           this.releaseSet = true;
           this.setRelease(runners);
         }
@@ -875,7 +897,8 @@ export class Neutralisation {
     const ready =
       lastLap || (!serious && onTrack >= SC_MIN_TRACK && (formed || onTrack >= SC_QUEUE_TIMEOUT));
     if (!ready) return;
-    if (!lastLap && this.unlapAllowed && this.unlapSince === null) {
+    // (a standing restart keeps the queue's order: no unlapping)
+    if (!lastLap && this.unlapAllowed && !this.resumption && this.unlapSince === null) {
       this.unlapSince = tick;
       const lapped = this.lappedInQueue(runners);
       if (lapped.length > 0) {

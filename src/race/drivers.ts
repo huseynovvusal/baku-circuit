@@ -19,8 +19,9 @@ export function driverCode(surname: string): string {
 
 /**
  * [first name, surname, race number], in the order of the liveries: each team's first car, then its second.
- * Team pairings follow a modern grid mapped onto our ten teams by colour family; the numbers nod to the real
- * ones (mirrored digits and the like) without copying the pair.
+ * Each pair belongs to its team's slot in the livery list; the liveries take their colours from the teams'
+ * namesakes, so no pairing points to a real team. The numbers nod to the real ones (mirrored digits and the
+ * like) without copying the pair.
  */
 const ROSTER: readonly (readonly [string, string, number])[] = [
   // first cars: Alov, Qobustan, Naftalan, Şirvan, Xəzər, Abşeron, Qəbələ, Lənkəran, Gəncə, Şuşa

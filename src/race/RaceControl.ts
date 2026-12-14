@@ -142,7 +142,7 @@ export const JUMP_PENALTY = 5;
 export const FORMATION_GREEN_AT = 1;
 /** The green lights stay on this long, seconds. */
 export const GREEN_SECONDS = 5;
-/** Speed cap on the formation lap, m/s (270 km/h). */
+/** Speed cap on the formation lap, m/s (288 km/h). */
 export const FORMATION_SPEED = 80;
 /** A car counts as parked within this many metres of its box centre and below PARKED_SPEED. */
 export const PARK_TOLERANCE = 1;
@@ -157,6 +157,8 @@ export const FORMATION_CLOSE = 9;
  */
 export const FORMATION_GIVE_BACK = 8;
 export const FORMATION_PASS_PENALTY = 5;
+/** Standing restart: a car takes the grid box up the road, or one at most this far behind it, metres. */
+const RESTART_REACH = 30;
 /** Passing a car slower than this (delayed off the grid, stopped) on the formation lap is allowed, m/s. */
 export const FORMATION_DELAYED = 6;
 /** Track-limits offences that are only warnings; the next one costs LIMITS_PENALTY. */
@@ -226,6 +228,19 @@ export class RaceControl {
   private formationEnd: number | null = null;
   private firstParked: number | null = null;
   private fastest: { carId: number; time: number } | null = null;
+  /**
+   * A red flag's standing restart: none; forming (the field drives to its grid boxes after the lap behind
+   * the safety car, with the formation lap's rules); lights (the start lights run again).
+   */
+  private restart: 'none' | 'forming' | 'lights' = 'none';
+  /** restarts begun so far (drivers that line the field up rebuild their plan when it changes) */
+  private restarts = 0;
+  /** the restart grid, car ids from the front */
+  private restartIds: number[] = [];
+  /** the first lights out: race time counts from it, whatever restart lights follow */
+  private raceZero: number | null = null;
+  /** the grid boxes as race distance from the line, from the front (pole first) */
+  private readonly boxes: number[];
   /** formation-lap passes of a car that started ahead, by `passer:passed` car ids */
   private readonly formationPasses = new Map<string, FormationPass>();
   /** speed of every car after the latest formation-lap step, m/s */
@@ -295,6 +310,7 @@ export class RaceControl {
       r.ahead = grid[i - 1] ?? null;
       r.place = i;
     });
+    this.boxes = grid.map((r) => r.grid);
   }
 
   /**
@@ -307,13 +323,45 @@ export class RaceControl {
 
   /** Tick of lights out; without lights the race started at the tick RaceControl was made. */
   get startTick(): number {
-    if (this.forming) return Infinity;
+    if (this.lining) return Infinity;
     return this.lightsNow?.lightsOutTick ?? this.formationEnd ?? 0;
   }
 
   /** The formation lap is on (or about to be: cars wait for the green lights). */
   get forming(): boolean {
     return this.greenTick !== null && this.formationEnd === null;
+  }
+
+  /** The formation lap, or the field driving to its boxes for a standing restart: the formation rules. */
+  private get lining(): boolean {
+    return this.forming || this.restart === 'forming';
+  }
+
+  /** A red flag's standing restart is under way: the field lines up on the grid, or the lights run. */
+  get restarting(): boolean {
+    return this.restart !== 'none';
+  }
+
+  /** The field drives to its grid boxes for a standing restart (before the lights). */
+  get liningUp(): boolean {
+    return this.restart === 'forming';
+  }
+
+  /** Standing restarts begun so far. */
+  get restartCount(): number {
+    return this.restarts;
+  }
+
+  /** A car's box on the restart grid, 0 = pole; null when it has none (no restart, or retired). */
+  restartPlace(carId: number): number | null {
+    const k = this.restartIds.indexOf(carId);
+    return k < 0 ? null : k;
+  }
+
+  /** The car one box ahead on the restart grid; null on pole. */
+  restartAhead(carId: number): number | null {
+    const k = this.restartIds.indexOf(carId);
+    return k > 0 ? (this.restartIds[k - 1] ?? null) : null;
   }
 
   get phase(): RacePhase {
@@ -329,7 +377,7 @@ export class RaceControl {
   /** Must the cars stand still in the step that starts at this tick? */
   holding(tick: number): boolean {
     if (this.greenTick !== null && tick < this.greenTick) return true;
-    if (this.forming) return false;
+    if (this.lining) return false;
     return this.lightsNow?.holding(tick) ?? false;
   }
 
@@ -346,7 +394,7 @@ export class RaceControl {
    */
   formationRemaining(carId: number): number | null {
     const r = this.byId.get(carId);
-    if (!r || !this.forming) return null;
+    if (!r || !this.lining) return null;
     return r.grid + this.length - r.progress;
   }
 
@@ -363,7 +411,7 @@ export class RaceControl {
   limit(car: Car, input: CarInput): CarInput {
     const r = this.byId.get(car.id);
     if (!r) return input;
-    if (!this.forming) {
+    if (!this.lining) {
       // flags: the delta, yellow sectors, the gap to the safety car
       const flags = this.flags;
       return flags && r.status === 'running' ? flags.limit(car, input, r.progress) : input;
@@ -371,7 +419,7 @@ export class RaceControl {
     const v = car.speed;
     let { throttle, brake } = input;
     const ahead = r.ahead;
-    const close = ahead !== null && ahead.progress - r.progress < FORMATION_CLOSE;
+    const close = ahead !== null && this.roadGap(ahead.progress - r.progress) < FORMATION_CLOSE;
     if (r.parked || v > FORMATION_SPEED || close) throttle = 0;
     if (v > FORMATION_SPEED + 4) brake = Math.max(brake, 0.4);
     return throttle === input.throttle && brake === input.brake
@@ -381,7 +429,7 @@ export class RaceControl {
 
   /** Race time at a tick, seconds from lights out (negative before). */
   raceTime(tick = this.tick): number {
-    return (tick - this.startTick) * this.dt;
+    return (tick - (this.raceZero ?? this.startTick)) * this.dt;
   }
 
   /** The leader's lap, 1-based, at most the race distance. */
@@ -480,9 +528,16 @@ export class RaceControl {
     if (this.final) return events;
     if (this.greenTick !== null && before < this.greenTick && tick >= this.greenTick)
       events.push({ type: 'formation', tick });
-    const forming = this.forming;
+    const forming = this.lining;
     const start = this.startTick;
-    if (this.lightsNow && before < start && tick >= start) events.push({ type: 'lightsOut', tick });
+    if (this.lightsNow && before < start && tick >= start) {
+      events.push({ type: 'lightsOut', tick });
+      // the standing restart's lights: green flag, racing again
+      if (this.restart === 'lights') {
+        this.restart = 'none';
+        for (const e of this.flags?.standingStart(tick) ?? []) events.push(e);
+      }
+    }
     const racing = tick > start;
     const crossings: { runner: Runner; at: number }[] = [];
     for (const car of cars) {
@@ -562,8 +617,12 @@ export class RaceControl {
     if (forming) {
       this.policeFormation(tick, events);
       this.endFormation(tick, events);
+      // lining up for a standing restart: the safety car goes on to its garage
+      if (this.restart === 'forming') this.stepFlags(cars, tick, false, simEvents, events);
+    } else if (this.flags) {
+      this.stepFlags(cars, tick, racing, simEvents, events);
+      if (this.restart === 'none' && this.flags.standingRestart) this.lineUp(cars);
     }
-    else if (this.flags) this.stepFlags(cars, tick, racing, simEvents, events);
     if (this.chequerTick !== null) {
       const running = this.runners.some((r) => r.status === 'running');
       if (!running || tick >= this.closeTick) {
@@ -640,14 +699,15 @@ export class RaceControl {
    * boxes do not count (every car parks in its own box, which puts the grid order back).
    */
   private policeFormation(tick: number, events: RaceEvent[]): void {
-    if (this.greenTick === null || tick < this.greenTick) return;
+    if (this.restart !== 'forming' && (this.greenTick === null || tick < this.greenTick)) return;
     const grace = Math.round(FORMATION_GIVE_BACK / this.dt);
     const seen = new Set<string>();
     for (const a of this.runners) {
       if (a.status !== 'running' || a.parked) continue;
       for (const b of this.runners) {
         if (b === a || b.place >= a.place || b.status !== 'running' || b.parked) continue;
-        if (a.progress <= b.progress) continue;
+        // on the road (a lapped car on the restart grid is a lap behind in distance, not on the road)
+        if (this.roadGap(a.progress - b.progress) <= 0) continue;
         const key = `${String(a.carId)}:${String(b.carId)}`;
         seen.add(key);
         let pass = this.formationPasses.get(key);
@@ -707,6 +767,17 @@ export class RaceControl {
     const waited =
       this.firstParked !== null && tick - this.firstParked >= Math.round(FORMATION_WAIT / this.dt);
     if (!all && !waited) return;
+    if (this.restart === 'forming') {
+      // the restart grid stands: the boxes are where the cars are now (the jump-start check); the laps count
+      for (const r of this.runners) r.grid = r.progress;
+      this.lightsNow = this.pendingLights?.startingAt(tick) ?? null;
+      this.restart = 'lights';
+      if (!this.lightsNow) {
+        this.restart = 'none';
+        for (const e of this.flags?.standingStart(tick) ?? []) events.push(e);
+      }
+      return;
+    }
     this.formationEnd = tick;
     for (const r of this.runners) {
       r.progress -= this.length;
@@ -714,6 +785,42 @@ export class RaceControl {
     }
     this.lightsNow = this.pendingLights?.startingAt(tick) ?? null;
     events.push({ type: 'gridReady', tick });
+  }
+
+  /**
+   * After the lap behind the safety car of a red flag's restart: the field lines up in the boxes of the
+   * start grid, in the order it runs on the road (the race order: the queue kept it), for a standing start.
+   * Each car's box is the next one up the road from it; the formation lap's rules hold until it stands.
+   */
+  private lineUp(cars: readonly Car[]): void {
+    const L = this.length;
+    const lead = this.standings().find((s) => s.status === 'running');
+    const leadCar = lead ? cars.find((c) => c.id === lead.carId) : undefined;
+    if (!leadCar) return;
+    // road order behind the leader
+    const behind = (c: Car): number => (((leadCar.lapDistance - c.lapDistance) % L) + L) % L;
+    const field = cars
+      .filter((c) => this.byId.get(c.id)?.status === 'running')
+      .sort((a, b) => behind(a) - behind(b) || a.id - b.id);
+    this.raceZero ??= this.startTick;
+    this.restart = 'forming';
+    this.restarts++;
+    this.restartIds = field.map((c) => c.id);
+    this.firstParked = null;
+    this.formationPasses.clear();
+    let ahead: Runner | null = null;
+    field.forEach((car, k) => {
+      const r = this.byId.get(car.id);
+      if (!r) return;
+      // the box is RESTART_REACH behind the car at most, else the one a lap on
+      const box = this.boxes[k] ?? this.boxes.at(-1) ?? 0;
+      const target = box + L * Math.ceil((r.progress - RESTART_REACH - box) / L);
+      r.grid = target - L;
+      r.parked = false;
+      r.place = k;
+      r.ahead = ahead;
+      ahead = r;
+    });
   }
 
   /**
@@ -755,6 +862,13 @@ export class RaceControl {
       progress: r.progress,
       deleted: r.deleted,
     };
+  }
+
+  /** A difference in race distance as metres on the road, in (-length/2, length/2]. */
+  private roadGap(d: number): number {
+    const L = this.length;
+    const m = ((d % L) + L) % L;
+    return m > L / 2 ? m - L : m;
   }
 
   /** Lap metres from the line to a lap distance, in (-length/2, length/2]: the grid is just behind it. */

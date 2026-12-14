@@ -1,13 +1,17 @@
+import { FormationDriver } from '@/ai/FormationDriver';
 import { NeutralDriver } from '@/ai/NeutralDriver';
 import type { DriverRules } from '@/ai/RaceDriver';
 import type { Driver } from '@/drivers/Driver';
 import { tyreCode, type Compound, type PitStrategy } from '@/race/PitTypes';
-import type { RaceControl, RaceEvent } from '@/race/RaceControl';
+import { FORMATION_SPEED, type RaceControl, type RaceEvent } from '@/race/RaceControl';
 import { Car } from '@/sim/Car';
 import { FORMULA_SPEC, type CarSpec } from '@/sim/CarSpec';
 import type { AidSettings } from '@/sim/DriverAids';
 import { fitTyres } from '@/sim/Tyres';
 import { pushOutOf } from '@/race/solidBody';
+import { startGrid } from '@/race/StartGrid';
+import { SpeedProfile } from '@/ai/SpeedProfile';
+import type { CarInput } from '@/sim/types';
 import type { PitLane } from '@/world/PitLane';
 import type { Track } from '@/world/track';
 import type { PitStops } from './PitStops';
@@ -18,6 +22,8 @@ export const SAFETY_CAR_ID = 1000;
 const SAFETY_CAR_SPEC: CarSpec = { ...FORMULA_SPEC, length: 4.7, width: 1.95 };
 /** The pit lane's ends run beside the track for about this far, metres. */
 const LANE_BESIDE = 140;
+/** Lining up for a standing restart, the person drives until this close to the box, metres (then parked). */
+const LINE_UP_HAND_OVER = 60;
 
 export interface RaceNeutralOptions {
   readonly race: RaceControl;
@@ -40,6 +46,10 @@ export interface RaceNeutralOptions {
    * switched off under the VSC, the safety car and the red flag, and back to what they were at green.
    */
   readonly aids?: () => AidSettings;
+  /** the car a person drives (null or left out: none); it drives itself to its restart box only at the end */
+  readonly human?: number | null;
+  /** the computer drivers' speed profile (for the drive to the restart grid); left out: made when needed */
+  readonly profile?: SpeedProfile;
 }
 
 /**
@@ -53,6 +63,10 @@ export class RaceNeutral {
   readonly rules: DriverRules;
   /** The cars that touched the safety car in the last step and how hard, m/s (it is solid to every car). */
   readonly contacts: { carId: number; impact: number }[] = [];
+  /** the drivers to the restart grid boxes, by car id, for restart number `lineUpOf` */
+  private readonly lineUpDrivers = new Map<number, FormationDriver>();
+  private lineUpOf = 0;
+  private profile: SpeedProfile | null = null;
   /** Overtake Mode and Straight Mode as they were before the neutralisation; null at green */
   private aidsBefore: { overtake: boolean; straight: boolean } | null = null;
 
@@ -82,7 +96,49 @@ export class RaceNeutral {
       () => flags.holdAt,
       this.o.dt,
       strategy ? (car) => tyreCode(strategy.nextCompound(car.id)) : null,
+      (car) => this.lineUpInput(car),
     );
+  }
+
+  /**
+   * Lining up for a red flag's standing restart: the computer cars (and the person's, near its box) are
+   * driven to their boxes by a formation driver; null when the field is not lining up or the person drives.
+   */
+  private lineUpInput(car: Car): CarInput | null {
+    const race = this.o.race;
+    if (!race.liningUp) return null;
+    const remaining = race.formationRemaining(car.id);
+    if (remaining === null) return null;
+    if (car.id === (this.o.human ?? null) && remaining > LINE_UP_HAND_OVER) return null;
+    return this.lineUpDriver(car)?.control(car) ?? null;
+  }
+
+  private lineUpDriver(car: Car): FormationDriver | null {
+    const race = this.o.race;
+    if (this.lineUpOf !== race.restartCount) {
+      this.lineUpOf = race.restartCount;
+      this.lineUpDrivers.clear();
+    }
+    const known = this.lineUpDrivers.get(car.id);
+    if (known) return known;
+    const place = race.restartPlace(car.id);
+    if (place === null) return null;
+    const cars = this.o.cars;
+    const aheadId = race.restartAhead(car.id);
+    const ahead = aheadId === null ? null : (cars.find((c) => c.id === aheadId) ?? null);
+    const slot = startGrid(cars.length)[place];
+    this.profile ??= this.o.profile ?? new SpeedProfile(this.o.track, FORMULA_SPEC);
+    const driver = new FormationDriver(
+      this.o.track,
+      this.profile,
+      ahead,
+      { offset: slot?.offset ?? 0, remaining: (c) => race.formationRemaining(c.id) },
+      FORMATION_SPEED,
+      car.spec,
+      cars,
+    );
+    this.lineUpDrivers.set(car.id, driver);
+    return driver;
   }
 
   /**
