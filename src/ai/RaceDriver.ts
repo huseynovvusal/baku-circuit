@@ -136,6 +136,14 @@ export class RaceDriver implements Driver {
     if (yielded && Math.abs(yielded.offset - car.trackOffset) < SIDE_GAP + 1)
       lead = !lead || yielded.gap < lead.gap ? yielded : lead;
     else this.yieldTo = null;
+    // two abreast where the road narrows: the car behind gives way and drops in line
+    if (this.narrowest(d, Math.max(40, v * 2.5)) < PASS_WIDTH) {
+      const abreast = around.find(
+        (n) =>
+          n.gap > 0 && n.gap < len + 2 && Math.abs(n.offset - car.trackOffset) < SIDE_GAP + 1.5,
+      );
+      if (abreast && (!lead || abreast.gap < lead.gap)) lead = abreast;
+    }
     const follow = lead ? this.followLimit(car, lead, brakes, horizon) : Infinity;
 
     const passing = this.planPass(car, around, lead, free, follow, soon, room);

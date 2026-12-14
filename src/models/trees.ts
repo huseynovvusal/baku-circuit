@@ -512,7 +512,7 @@ export function buildOleander(variant: number): Vox {
 export function buildFanPalm(variant: number): Vox {
   const rnd = mulberry32(2711 + variant * 61);
   const h = vx(between(rnd, 9, 11));
-  const reach = vx(2.2);
+  const reach = vx(2.7);
   const S = 2 * reach + 8;
   const c = S / 2;
   const v = new Vox(S, S, h + vx(1.6));
