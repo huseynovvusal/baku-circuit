@@ -22,6 +22,8 @@ export function drawMap(
   cam: Camera,
   world: WorldFile,
   track: Track,
+  /** device pixels per CSS pixel, keeps labels readable on dense screens */
+  uiScale = 1,
 ): void {
   const { width: w, height: h } = ctx.canvas;
   const P = (p: Pt) => cam.toScreen(p[0], p[1], w, h);
@@ -39,6 +41,11 @@ export function drawMap(
   ctx.fillStyle = C.ground;
   ctx.fillRect(0, 0, w, h);
 
+  for (const poly of world.sea) {
+    path(poly, true);
+    ctx.fillStyle = C.sea;
+    ctx.fill();
+  }
   for (const poly of world.water) {
     path(poly, true);
     ctx.fillStyle = C.sea;
@@ -83,21 +90,21 @@ export function drawMap(
   ctx.lineWidth = Math.max(1.5, 5 * cam.zoom);
   ctx.stroke();
 
-  ctx.font = 'bold 12px system-ui';
+  ctx.font = `bold ${String(12 * uiScale)}px system-ui`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (const c of track.corners) {
     const [x, y] = P(track.pointAt(c.at));
     ctx.beginPath();
-    ctx.arc(x, y, 9, 0, Math.PI * 2);
+    ctx.arc(x, y, 9 * uiScale, 0, Math.PI * 2);
     ctx.fillStyle = C.corner;
     ctx.fill();
     ctx.fillStyle = '#fff';
-    ctx.fillText(String(c.number), x, y + 0.5);
+    ctx.fillText(String(c.number), x, y + 0.5 * uiScale);
   }
 
   // start/finish
   const [sx, sy] = P(track.pointAt(0));
   ctx.fillStyle = '#fff';
-  ctx.fillRect(sx - 4, sy - 4, 8, 8);
+  ctx.fillRect(sx - 4 * uiScale, sy - 4 * uiScale, 8 * uiScale, 8 * uiScale);
 }

@@ -25,3 +25,13 @@ body {
   border-radius: 4px;
   pointer-events: none;
 }
+#credit {
+  position: fixed;
+  right: 8px;
+  bottom: 6px;
+  font-size: 11px;
+  background: rgba(17, 19, 26, 0.7);
+  padding: 2px 6px;
+  border-radius: 3px;
+  pointer-events: none;
+}

@@ -31,4 +31,6 @@ export interface WorldFile {
   water: Pt[][];
   roads: { kind: string; name: string | null; pts: Pt[] }[];
   coastline: Pt[][];
+  /** open water, closed polygons built from the coastline */
+  sea: Pt[][];
 }

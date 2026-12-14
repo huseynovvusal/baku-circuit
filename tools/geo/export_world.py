@@ -19,7 +19,7 @@ def height(p):
     lv = num(p.get("building:levels"))
     return lv * 3.2 if lv else None
 
-out = {"origin": {"lat": LAT0, "lon": LON0}, "buildings": [], "trees": [], "treeRows": [], "parks": [], "water": [], "roads": [], "coastline": []}
+out = {"origin": {"lat": LAT0, "lon": LON0}, "buildings": [], "trees": [], "treeRows": [], "parks": [], "water": [], "roads": [], "coastline": [], "sea": []}
 for f in osm:
     p, g = f["properties"], f["geometry"]
     t = g["type"]
@@ -38,5 +38,24 @@ for f in osm:
         out["coastline"].append([xy(c) for c in g["coordinates"]])
     elif "highway" in p and t == "LineString" and p["highway"] not in ("footway", "steps", "path", "cycleway"):
         out["roads"].append({"kind": p["highway"], "name": p.get("name"), "pts": [xy(c) for c in g["coordinates"]]})
+
+def sea_polygon(lines, x_max=4000.0, y_far=6000.0):
+    """Join the coastline ways into one chain and close it over open water.
+    OSM coastlines keep land on the left, so on our y-down plane the sea is south-east of the chain.
+    The chain is cut at x_max (the bay runs on for 10 km) and closed along y_far."""
+    todo = [list(l) for l in lines]
+    if not todo: return []
+    chain = todo.pop(0)
+    while todo:
+        for k, l in enumerate(todo):
+            if l[0] == chain[-1]: chain += l[1:]; break
+            if l[-1] == chain[0]: chain = l[:-1] + chain; break
+        else: break
+        todo.pop(k)
+    cut = next((i for i, c in enumerate(chain) if c[0] > x_max), len(chain))
+    chain = chain[:cut]
+    return [chain + [[chain[-1][0], y_far], [chain[0][0], y_far]]]
+
+out["sea"] = sea_polygon(out["coastline"])
 json.dump(out, open(sys.argv[3], "w"), separators=(",", ":"), ensure_ascii=False)
 print({k: len(v) for k, v in out.items() if isinstance(v, list)})

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bakuTrack } from '@/world/baku';
+import { bakuTrack, bakuWorld } from '@/world/baku';
 import { Track } from '@/world/track';
 
 describe('Track', () => {
@@ -31,5 +31,15 @@ describe('Baku City Circuit data', () => {
 
   it('opens with three lefts and a right (T1-T4)', () => {
     expect(bakuTrack.corners.slice(0, 4).map((c) => c.dir)).toEqual(['L', 'L', 'L', 'R']);
+  });
+});
+
+describe('Baku world data', () => {
+  it('has one closed sea polygon that covers the bay south-east of the start line', () => {
+    expect(bakuWorld.sea).toHaveLength(1);
+    const xs = bakuWorld.sea.flat().map((p) => p[0]);
+    const ys = bakuWorld.sea.flat().map((p) => p[1]);
+    expect(Math.max(...xs)).toBeGreaterThan(1500);
+    expect(Math.max(...ys)).toBeGreaterThan(1500);
   });
 });
