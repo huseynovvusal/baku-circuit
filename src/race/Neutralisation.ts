@@ -65,7 +65,8 @@ export interface NeutralConfig {
   readonly posts?: readonly number[];
   /** where a car is in the pit lane (metres along it), or null on the track */
   readonly pitPosition?: (carId: number) => { readonly s: number } | null;
-  readonly forced?: ForcedIncident | null;
+  /** incidents set up in advance: one, or several at different times */
+  readonly forced?: ForcedIncident | readonly ForcedIncident[] | null;
   /** lapped cars may unlap themselves behind the safety car (default true) */
   readonly unlap?: boolean;
 }
@@ -151,9 +152,15 @@ const QUEUE_AIR = 9;
 const SC_MIN_TRACK = 20;
 const SC_QUEUE_TIMEOUT = 150;
 const UNLAP_TIMEOUT = 90;
-/** The safety car leaves the pit lane when the leader is this far before the lane's end, metres. */
-const EMERGE_FROM = 650;
-const EMERGE_TO = 350;
+/**
+ * The safety car leaves its spot this long after it is called, seconds, unless a car would reach the pit
+ * exit while it joins: then it waits for a gap, at most until the latest time.
+ */
+const SC_DEPLOY_DELAY = 3;
+const SC_DEPLOY_LATEST = 12;
+/** A car that would reach the pit exit this many seconds from now meets the joining safety car there. */
+const MERGE_EARLY = 2;
+const MERGE_LATE = 6;
 /** The pit lane leaves the track's side this far along it: a safety car beyond it no longer leads, metres. */
 const LANE_APART = 140;
 /** Red flag: the field stands in the pit lane this long, and goes there for at most this long, seconds. */
@@ -169,6 +176,15 @@ const GHOST_GAIN = 0.5;
 const GHOST_FLOOR = 0.35;
 /** A car may be this far behind its delta reference at most, metres (it can catch up, not bank a lap). */
 const GHOST_LEAD = 150;
+/**
+ * A car this far before the pit lane's start (or on the strip where the lane runs along the track edge past
+ * it) and this close to the left edge is turning in, metres.
+ */
+const ENTRY_BEFORE = 250;
+const ENTRY_AFTER = 320;
+const ENTRY_SIDE = 3.5;
+/** A car must get this far ahead of another to have passed it (two cars abreast swap a few centimetres), metres. */
+const PASS_MARGIN = 1.5;
 /** A pass given back within this long is not penalised, seconds. */
 const GIVE_BACK = 3;
 export const YELLOW_PENALTY = 5;
@@ -246,6 +262,8 @@ export class Neutralisation {
   private sectorShown: ('none' | 'yellow' | 'double')[];
   private greenUntil: number[];
   private readonly pendingPasses: PendingPass[] = [];
+  /** who is ahead in each pair of cars (`lower id:higher id`): +1 the lower id, -1 the higher; PASS_MARGIN hysteresis */
+  private readonly pairOrder = new Map<string, 1 | -1>();
   readonly safetyCar: SafetyCar | null;
   /** lap distance and offset of the safety car on the lap (updated every step) */
   private scLap = 0;
@@ -255,7 +273,8 @@ export class Neutralisation {
   private unlapSince: number | null = null;
   /** the red-flag queue may leave the pit lane */
   private released = false;
-  private forcedDone = false;
+  /** forced incidents already opened, by index */
+  private readonly forcedDone = new Set<number>();
   /** release points set for the restart after the safety car */
   private releaseSet = false;
   /** sample hint for finding the safety car on the lap */
@@ -490,6 +509,22 @@ export class Neutralisation {
     });
   }
 
+  /**
+   * On the pit lane's side of the road in the last metres before its entry: the car is turning in (passing
+   * it there is no overtake). The lane leaves the track on the left.
+   */
+  private headingIn(car: Car): boolean {
+    const lane = this.config.lane;
+    if (!lane) return false;
+    const entry = lane.lapAt[0] ?? 0;
+    const L = this.length;
+    // metres to the entry, from ENTRY_AFTER past it
+    const before = ((this.gapAhead(car.lapDistance, entry) + ENTRY_AFTER) % L) - ENTRY_AFTER;
+    if (before > ENTRY_BEFORE || before < -ENTRY_AFTER) return false;
+    const half = this.config.track.widthAt(car.lapDistance) / 2;
+    return car.trackOffset < -(half - ENTRY_SIDE);
+  }
+
   private inPit(carId: number): boolean {
     return (this.config.pitPosition?.(carId) ?? null) !== null;
   }
@@ -561,10 +596,13 @@ export class Neutralisation {
   ): void {
     const track = this.config.track;
     const forced = this.config.forced;
-    if (forced && !this.forcedDone && ctx.raceTime >= forced.time) {
-      this.forcedDone = true;
-      this.open('forced', null, 'forced', forced.at, true, tick, 0, forced.type, events);
-    }
+    const list: readonly ForcedIncident[] = !forced ? [] : 'type' in forced ? [forced] : forced;
+    list.forEach((f, k) => {
+      if (this.forcedDone.has(k) || ctx.raceTime < f.time) return;
+      this.forcedDone.add(k);
+      const key = k === 0 ? 'forced' : `forced:${String(k)}`;
+      this.open(key, null, 'forced', f.at, true, tick, 0, f.type, events);
+    });
     const early = ctx.raceTime < START_GRACE;
     const neutral = this.stateNow === 'red' || this.stateNow === 'suspended';
     for (const r of runners) {
@@ -797,20 +835,20 @@ export class Neutralisation {
     const sc = this.safetyCar;
     const lane = this.config.lane;
     if (!sc || !lane) return;
-    // out of the garage when the leader comes down to the pit exit (a red flag's restart: at once)
+    // out of the garage a few seconds after the call (a red flag's restart: at once)
     if (sc.place === 'garage') {
       if (this.resumption) {
         sc.deploy();
         return;
       }
-      const lead = this.leader(runners, true);
-      const exitLap = lane.lapAt[lane.lapAt.length - 1] ?? 0;
-      const before = lead ? this.gapAhead(lead.car.lapDistance, exitLap) : Infinity;
-      if (before <= EMERGE_FROM && before >= EMERGE_TO) sc.deploy();
+      const age = (tick - this.stateTick) * this.dt;
+      if (age >= SC_DEPLOY_DELAY && (this.exitClear(runners) || age >= SC_DEPLOY_LATEST))
+        sc.deploy();
       return;
     }
     if (sc.place !== 'track') return;
     this.scOnTrack ??= tick;
+    if (!this.resumption) this.waveBy(runners);
     const onTrack = (tick - this.scOnTrack) * this.dt;
     const lead = this.leader(runners, false);
     // the last lap: the safety car goes in and the leader takes the flag
@@ -843,6 +881,34 @@ export class Neutralisation {
     this.enter('scIn', tick, events);
   }
 
+  /** No car reaches the pit exit while the safety car would join the track there. */
+  private exitClear(runners: readonly NeutralRunner[]): boolean {
+    const lane = this.config.lane;
+    if (!lane) return true;
+    const exitLap = lane.lapAt[lane.lapAt.length - 1] ?? 0;
+    return runners.every((r) => {
+      if (!r.running || this.inPit(r.car.id)) return true;
+      const arrive = this.gapAhead(r.car.lapDistance, exitLap) / Math.max(r.car.speed, 5);
+      return arrive < MERGE_EARLY || arrive > MERGE_LATE;
+    });
+  }
+
+  /**
+   * The safety car joins wherever the leader is: the cars between it and the leader are waved past, go round
+   * and join the back of the queue (the unlapping cars' way).
+   */
+  private waveBy(runners: readonly NeutralRunner[]): void {
+    const lead = this.leader(runners, false);
+    if (!lead || this.inPit(lead.car.id)) return;
+    const leadGap = this.gapAhead(lead.car.lapDistance, this.scLap);
+    for (const r of runners) {
+      if (r === lead || !r.running || this.inPit(r.car.id)) continue;
+      const w = this.watch.get(r.car.id);
+      if (!w || w.unlap !== 'no') continue;
+      if (this.gapAhead(r.car.lapDistance, this.scLap) < leadGap) w.unlap = 'passing';
+    }
+  }
+
   /** Cars in the queue between the safety car and the leader: a lap down. */
   private lappedInQueue(runners: readonly NeutralRunner[]): number[] {
     const lead = this.leader(runners, false);
@@ -873,10 +939,10 @@ export class Neutralisation {
     let share = SC_PACE;
     if (this.stateNow === 'red') share = RED_SHARE;
     else if (sc.place === 'track' && this.stateNow === 'sc') {
-      // slow until the field has caught up
+      // slow until the leader and the cars behind it have caught up (the waved cars do not count)
       let nearest = Infinity;
       for (const r of runners)
-        if (r.running && !this.inPit(r.car.id))
+        if (r.running && !this.inPit(r.car.id) && this.watch.get(r.car.id)?.unlap === 'no')
           nearest = Math.min(nearest, this.gapAhead(r.car.lapDistance, this.scLap));
       if (nearest > QUEUE_REACH) share = SC_WAIT;
     }
@@ -967,6 +1033,24 @@ export class Neutralisation {
   }
 
   /**
+   * The car of the two that has just got ahead of the other by PASS_MARGIN (race distance), or null. The
+   * order of every pair is remembered with that much hysteresis, so two cars abreast do not pass each other
+   * back and forth.
+   */
+  private passer(a: NeutralRunner, b: NeutralRunner): NeutralRunner | null {
+    const lo = a.car.id < b.car.id ? a : b;
+    const hi = lo === a ? b : a;
+    const key = `${String(lo.car.id)}:${String(hi.car.id)}`;
+    const diff = lo.progress - hi.progress;
+    const was = this.pairOrder.get(key);
+    const now: 1 | -1 | undefined =
+      diff > PASS_MARGIN ? 1 : diff < -PASS_MARGIN ? -1 : (was ?? (diff >= 0 ? 1 : -1));
+    if (now !== was) this.pairOrder.set(key, now);
+    if (was === undefined || was === now) return null;
+    return now === 1 ? lo : hi;
+  }
+
+  /**
    * Passes where overtaking was not allowed: the overtaken car must be a running car on the track (not one
    * in the pit lane, not the car of the incident); a pass given back within GIVE_BACK costs nothing.
    */
@@ -976,31 +1060,43 @@ export class Neutralisation {
     offences: FlagOffence[],
   ): void {
     const live = runners.filter((r) => r.running);
-    for (const a of live) {
-      const wa = this.watch.get(a.car.id);
-      if (!wa || wa.mayPass || wa.lastInPit || this.inPit(a.car.id)) continue;
-      for (const b of live) {
-        if (a === b) continue;
-        const wb = this.watch.get(b.car.id);
-        if (!wb || wb.lastInPit || this.inPit(b.car.id)) continue;
-        if (!(wa.last < wb.last && a.progress > b.progress)) continue;
-        if (this.incidents.some((i) => i.carId === b.car.id)) continue;
-        if (this.pendingPasses.some((p) => p.by === a.car.id && p.of === b.car.id)) continue;
-        // taking back a place just lost is no offence: it gives the other car's pass back
-        const back = this.pendingPasses.findIndex((p) => p.by === b.car.id && p.of === a.car.id);
-        if (back >= 0) {
-          this.pendingPasses.splice(back, 1);
-          continue;
-        }
-        const yellow = this.stateNow === 'green';
-        this.pendingPasses.push({
-          by: a.car.id,
-          of: b.car.id,
-          tick,
-          seconds: yellow ? YELLOW_PENALTY : NEUTRAL_PENALTY,
-          reason: yellow ? 'yellowFlag' : 'safetyCar',
-        });
+    const onTrack = live.filter((r) => {
+      const w = this.watch.get(r.car.id);
+      return w !== undefined && !w.lastInPit && !this.inPit(r.car.id) && !this.headingIn(r.car);
+    });
+    // every pair's order, every step (a car in the pit lane is out of it: its pairs start afresh)
+    const flips: [NeutralRunner, NeutralRunner][] = [];
+    for (let i = 0; i < onTrack.length; i++)
+      for (let j = i + 1; j < onTrack.length; j++) {
+        const a = onTrack[i];
+        const b = onTrack[j];
+        if (!a || !b) continue;
+        const by = this.passer(a, b);
+        if (by) flips.push(by === a ? [a, b] : [b, a]);
       }
+    for (const r of live)
+      if (!onTrack.includes(r))
+        for (const key of [...this.pairOrder.keys()])
+          if (key.split(':').includes(String(r.car.id))) this.pairOrder.delete(key);
+    for (const [a, b] of flips) {
+      const wa = this.watch.get(a.car.id);
+      if (!wa || wa.mayPass) continue;
+      if (this.incidents.some((i) => i.carId === b.car.id)) continue;
+      if (this.pendingPasses.some((p) => p.by === a.car.id && p.of === b.car.id)) continue;
+      // taking back a place just lost is no offence: it gives the other car's pass back
+      const back = this.pendingPasses.findIndex((p) => p.by === b.car.id && p.of === a.car.id);
+      if (back >= 0) {
+        this.pendingPasses.splice(back, 1);
+        continue;
+      }
+      const yellow = this.stateNow === 'green';
+      this.pendingPasses.push({
+        by: a.car.id,
+        of: b.car.id,
+        tick,
+        seconds: yellow ? YELLOW_PENALTY : NEUTRAL_PENALTY,
+        reason: yellow ? 'yellowFlag' : 'safetyCar',
+      });
     }
     const grace = Math.round(GIVE_BACK / this.dt);
     for (let k = this.pendingPasses.length - 1; k >= 0; k--) {
@@ -1011,6 +1107,11 @@ export class Neutralisation {
       // given back, or one of the two is out of it (retired, finished, pitting)
       if (!a || !b || b.progress >= a.progress || this.inPit(p.of)) {
         this.pendingPasses.splice(k, 1);
+        // given back: the passed car is ahead again (no new pass when it pulls clear)
+        if (a && b && b.progress >= a.progress) {
+          const lo = Math.min(p.by, p.of);
+          this.pairOrder.set(`${String(lo)}:${String(Math.max(p.by, p.of))}`, lo === p.of ? 1 : -1);
+        }
         continue;
       }
       if (tick - p.tick < grace) continue;

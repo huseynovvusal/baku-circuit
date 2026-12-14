@@ -337,7 +337,7 @@ export const AD_BOARD_LENGTH_M = 6;
 export const AD_BOARD_HEIGHT_M = 1.125;
 
 /** The sponsors of the advertising boards adBoard0..2. */
-export const AD_SPONSORS: readonly string[] = ['gozel', 'mikrob', 'pulpay'];
+export const AD_SPONSORS: readonly string[] = ['tapdim', 'xettat', 'qepik'];
 
 /**
  * Track-side advertising board, 6 m long, full detail: printed on the front (+y), a grey frame on legs at

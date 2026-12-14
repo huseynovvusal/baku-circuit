@@ -66,6 +66,8 @@ export class SessionTower {
     parent: HTMLElement,
     entries: readonly SessionTowerEntry[],
     private readonly playerId: number,
+    /** the head: 'KVALİFİKASİYA', 'SPRİNT KVAL.', 'MƏŞQ' */
+    heading = 'QRAN PRİ',
   ) {
     this.root.className = 'tower ss-tower';
     const brand = document.createElement('div');
@@ -73,7 +75,7 @@ export class SessionTower {
     const mark = document.createElement('i');
     mark.className = 'mark';
     const title = document.createElement('span');
-    title.textContent = 'QRAN PRİ';
+    title.textContent = heading;
     brand.append(mark, title);
     const head = document.createElement('div');
     head.className = 'tw-lap';

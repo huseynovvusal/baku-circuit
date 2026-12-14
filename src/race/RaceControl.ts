@@ -138,8 +138,8 @@ export const JUMP_PENALTY = 5;
 export const FORMATION_GREEN_AT = 1;
 /** The green lights stay on this long, seconds. */
 export const GREEN_SECONDS = 5;
-/** Speed cap on the formation lap, m/s (about 230 km/h). */
-export const FORMATION_SPEED = 65;
+/** Speed cap on the formation lap, m/s (270 km/h). */
+export const FORMATION_SPEED = 80;
 /** A car counts as parked within this many metres of its box centre and below PARKED_SPEED. */
 export const PARK_TOLERANCE = 1;
 export const PARKED_SPEED = 0.3;
@@ -147,6 +147,14 @@ export const PARKED_SPEED = 0.3;
 export const FORMATION_WAIT = 90;
 /** No overtaking on the formation lap: a car this close behind the car ahead in grid order gets no throttle. */
 export const FORMATION_CLOSE = 9;
+/**
+ * Formation lap: a car that passes a car that started ahead of it on the grid must give the place back
+ * within this long, or it is penalised (FORMATION_PASS_PENALTY seconds). Regaining one's own slot is free.
+ */
+export const FORMATION_GIVE_BACK = 8;
+export const FORMATION_PASS_PENALTY = 5;
+/** Passing a car slower than this (delayed off the grid, stopped) on the formation lap is allowed, m/s. */
+export const FORMATION_DELAYED = 6;
 /** Track-limits offences that are only warnings; the next one costs LIMITS_PENALTY. */
 export const LIMIT_WARNINGS = 3;
 export const LIMITS_PENALTY = 5;
@@ -180,6 +188,17 @@ interface Runner {
   parked: boolean;
   /** the car that starts one place ahead on the grid; null on pole */
   ahead: Runner | null;
+  /** place on the grid, 0 = pole */
+  place: number;
+}
+
+/** A pass on the formation lap of a car that started ahead: `since` the tick it happened. */
+interface FormationPass {
+  readonly since: number;
+  /** the passed car was delayed (slow or stopped): no offence */
+  readonly excused: boolean;
+  /** the penalty was given */
+  penalised: boolean;
 }
 
 /**
@@ -203,6 +222,10 @@ export class RaceControl {
   private formationEnd: number | null = null;
   private firstParked: number | null = null;
   private fastest: { carId: number; time: number } | null = null;
+  /** formation-lap passes of a car that started ahead, by `passer:passed` car ids */
+  private readonly formationPasses = new Map<string, FormationPass>();
+  /** speed of every car after the latest formation-lap step, m/s */
+  private readonly speeds = new Map<number, number>();
   private readonly jumpThreshold: number;
   private readonly jumpPenalty: number;
   private readonly runners: Runner[];
@@ -258,12 +281,16 @@ export class RaceControl {
           lastOffence: '',
           parked: false,
           ahead: null,
+          place: 0,
         };
       });
     for (const r of this.runners) this.byId.set(r.carId, r);
     // grid order: furthest up the road first
     const grid = [...this.runners].sort((a, b) => b.grid - a.grid || a.carId - b.carId);
-    grid.forEach((r, i) => (r.ahead = grid[i - 1] ?? null));
+    grid.forEach((r, i) => {
+      r.ahead = grid[i - 1] ?? null;
+      r.place = i;
+    });
   }
 
   /**
@@ -465,6 +492,7 @@ export class RaceControl {
       const from = r.progress;
       r.progress += moved;
       if (forming) {
+        this.speeds.set(r.carId, car.speed);
         this.followFormation(r, car, tick);
         continue;
       }
@@ -527,7 +555,10 @@ export class RaceControl {
         events.push({ type: 'finished', carId: r.carId, position, tick });
       }
     }
-    if (forming) this.endFormation(tick, events);
+    if (forming) {
+      this.policeFormation(tick, events);
+      this.endFormation(tick, events);
+    }
     else if (this.flags) this.stepFlags(cars, tick, racing, simEvents, events);
     if (this.chequerTick !== null) {
       const running = this.runners.some((r) => r.status === 'running');
@@ -596,6 +627,56 @@ export class RaceControl {
       r.penalty += o.seconds;
       events.push({ type: 'penalty', carId: o.carId, seconds: o.seconds, reason: o.reason, tick });
     }
+  }
+
+  /**
+   * No overtaking on the formation lap: a car ahead of one that started ahead of it on the grid has
+   * FORMATION_GIVE_BACK to drop back behind it, or it is penalised. Passing a delayed car is allowed, and
+   * the car it passed may take its slot back without offence. Parked cars and the last metres into the
+   * boxes do not count (every car parks in its own box, which puts the grid order back).
+   */
+  private policeFormation(tick: number, events: RaceEvent[]): void {
+    if (this.greenTick === null || tick < this.greenTick) return;
+    const grace = Math.round(FORMATION_GIVE_BACK / this.dt);
+    const seen = new Set<string>();
+    for (const a of this.runners) {
+      if (a.status !== 'running' || a.parked) continue;
+      for (const b of this.runners) {
+        if (b === a || b.place >= a.place || b.status !== 'running' || b.parked) continue;
+        if (a.progress <= b.progress) continue;
+        const key = `${String(a.carId)}:${String(b.carId)}`;
+        seen.add(key);
+        let pass = this.formationPasses.get(key);
+        if (!pass) {
+          const delayed = (this.speeds.get(b.carId) ?? 0) < FORMATION_DELAYED;
+          pass = { since: tick, excused: delayed, penalised: false };
+          this.formationPasses.set(key, pass);
+        }
+        if (pass.excused || pass.penalised || tick - pass.since < grace) continue;
+        pass.penalised = true;
+        a.penalty += FORMATION_PASS_PENALTY;
+        events.push({
+          type: 'penalty',
+          carId: a.carId,
+          seconds: FORMATION_PASS_PENALTY,
+          reason: 'stewards',
+          tick,
+        });
+      }
+    }
+    // a place given back ends the matter (a penalty given stays given)
+    for (const [key, pass] of this.formationPasses)
+      if (!seen.has(key) && !pass.penalised) this.formationPasses.delete(key);
+  }
+
+  /** The formation pass `passer` owes `passed` (not yet given back, not excused), for the driver aids. */
+  formationOwes(carId: number): number | null {
+    for (const [key, pass] of this.formationPasses) {
+      if (pass.excused || pass.penalised) continue;
+      const [by, of] = key.split(':').map(Number);
+      if (by === carId && of !== undefined) return of;
+    }
+    return null;
   }
 
   /** A car is parked once it is back at its box, slow, after most of a lap. */

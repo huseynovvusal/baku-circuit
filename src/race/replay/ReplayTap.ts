@@ -127,6 +127,8 @@ export class ReplayPlayer implements InputTap {
   /** hash of the cars at the end of the replay, once reached */
   endHash: string | null = null;
   seekChunk = SEEK_CHUNK;
+  /** Told before every step, with the step's tick, while the state is the one between two steps (rewind). */
+  onStep: ((tick: number) => void) | null = null;
 
   constructor(readonly replay: Replay) {
     const h = replay.header;
@@ -171,6 +173,7 @@ export class ReplayPlayer implements InputTap {
   }
 
   step(tick: number, inputs: (CarInput | undefined)[], cars: readonly Car[]): void {
+    this.onStep?.(tick);
     this.check(cars, tick);
     const next = tick === this.tick ? this.decoder.next() : null;
     for (let i = 0; i < cars.length; i++) inputs[i] = next?.[i] ?? NO_INPUT;
@@ -190,6 +193,11 @@ export class ReplayPlayer implements InputTap {
     let n = 0;
     while (n < laps.length && (laps[n] ?? Infinity) <= tick) n++;
     return Math.min(this.replay.header.raceLaps, n + 1);
+  }
+
+  /** The ticks a rewind keeps a snapshot at: the first recorded step and every lap start of the leader. */
+  get marks(): number[] {
+    return [this.startTick, ...this.replay.header.laps.filter((t) => t > this.startTick)];
   }
 
   /** Tick at which the leader starts lap `lap` (1-based); lap 1 starts at the first recorded tick. */

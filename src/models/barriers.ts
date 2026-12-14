@@ -3,6 +3,7 @@ import { hashf } from '@/core/rng';
 import { fx } from '@/core/units';
 import { Vox, VoxKind } from '@/voxel/Vox';
 import type { Sponsor } from '@/brands/brands';
+import { glyphOf, lineWidth } from '@/brands/glyphs';
 import { LOGO_SIZES, logoPixels } from '@/brands/logo';
 import { printLogo } from './brands';
 
@@ -115,9 +116,9 @@ function banner(v: Vox, s: Sponsor, L: number, yFace: number, H: number): void {
  * and cables are two voxels thick: a single layer can drop out of the picture at some view angles. The mesh
  * is one plane of wires 1/4 m apart, open enough to see the track through.
  */
-function debrisFence(v: Vox, L: number, y: number, H: number): void {
+function debrisFence(v: Vox, L: number, y: number, H: number, lean = LEAN): void {
   const top = v.sz;
-  const bend = top - LEAN - 2;
+  const bend = top - lean - 2;
   const yAt = (z: number): number => (z < bend ? y : y + (z - bend));
   const pitch = fx(FENCE_POST_PITCH_M);
   const cables = [H + 10, H + 22, bend - 1, top - 1];
@@ -138,6 +139,85 @@ function debrisFence(v: Vox, L: number, y: number, H: number): void {
   }
   // base plate of every post, bolted to the block
   for (let x = 0; x < L; x += pitch) v.box(x, y - 1, H, x + 3, y + 3, H + 1, STEEL_DARK);
+}
+
+/** The pit wall's printed top runs over two blocks: half 0 carries the start of the name, half 1 the rest. */
+export const PIT_WALL_HALVES = 2;
+/** Width of the pit wall, metres: wider than a plain block, so the name on its top can be read from above. */
+export const PIT_WALL_WIDTH_M = 18 / 16;
+
+/**
+ * One 4 m block of the pit wall: a wide concrete wall whose top carries the title sponsor's name in big
+ * letters, ink on the sponsor's field between two stripes of its mark colour, and a straight debris fence
+ * on its back edge (it does not lean over the top, so it never covers the name). The track face carries the
+ * banner as on every other block.
+ *
+ * The camera looks down on the wall from above and along the track, so a name on the face would show only
+ * as a line: the top is what can be read. The letters run along the wall in the driving direction (+x),
+ * their tops towards the pit lane (-y), so they read from the bottom of the screen up. Along the wall they
+ * are stretched by 1 / 0.72 against the squashed view: one name is about 6 m long and spans two blocks,
+ * `half` says which part of it this block prints.
+ */
+export function buildPitWall(s: Sponsor, half: number): Vox {
+  const L = fx(BLOCK_LENGTH_M);
+  const W = fx(BLOCK_WIDTH_M);
+  const H = fx(BLOCK_HEIGHT_M);
+  // same box and centre as a fenced block, so the track face stands on the same line
+  const yFront = LEAN + W;
+  const yBack = yFront - fx(PIT_WALL_WIDTH_M);
+  const v = new Vox(L, W + 2 * LEAN, fx(FENCE_TOP_M));
+  v.box(0, yBack, 0, L, yFront, H, (x, y, z) => {
+    if (x === 0) return CONCRETE_JOINT;
+    const blotch = hashf(x >> 2, (y >> 2) + (z >> 2) * 7, 8);
+    return shade(CONCRETE, 0.93 + 0.07 * blotch + (z < 3 ? -0.05 : 0));
+  });
+  banner(v, s, L, yFront, H);
+  printTopName(v, s, half, yBack + 2, yFront, H - 1);
+  debrisFence(v, L, yBack, H, 0);
+  return v;
+}
+
+/** Rows of the name across the wall top, voxels per glyph pixel. */
+const TOP_ROW_VOX = 2;
+/** Voxels per glyph column along the wall: TOP_ROW_VOX / 0.72, so the letters keep their shape on screen. */
+const TOP_COL_VOX = 2.75;
+
+/** The name on the top layer `z`, between y0 (the pit side) and y1 (the track face). */
+function printTopName(v: Vox, s: Sponsor, half: number, y0: number, y1: number, z: number): void {
+  const L = v.sx;
+  const span = L * PIT_WALL_HALVES;
+  const width = lineWidth(s.name, 'large');
+  const col = Math.min(TOP_COL_VOX, (span - 16) / Math.max(1, width));
+  const start = (span - width * col) / 2 - half * L;
+  // field with a stripe of the mark colour on both long edges
+  for (let y = y0; y < y1; y++)
+    for (let x = 0; x < L; x++)
+      v.set(x, y, z, y === y0 || y === y1 - 1 ? s.mark : s.field, VoxKind.Flat);
+  const rows = 7;
+  const top = y0 + Math.floor((y1 - y0 - rows * TOP_ROW_VOX) / 2);
+  const paint = (c: number, y: number, thick: number): void => {
+    const xa = Math.round(start + c * col);
+    const xb = Math.round(start + (c + 1) * col);
+    for (let x = Math.max(0, xa); x < Math.min(L, xb); x++)
+      for (let k = 0; k < thick; k++) v.set(x, y + k, z, s.ink, VoxKind.Flat);
+  };
+  let c0 = 0;
+  for (const ch of s.name) {
+    const glyph = glyphOf(ch, 'large');
+    if (glyph) {
+      glyph.body.forEach((row, r) => {
+        for (let c = 0; c < row.length; c++)
+          if (row[c] === '#') paint(c0 + c, top + r * TOP_ROW_VOX, TOP_ROW_VOX);
+      });
+      // dots and breves in the stripe row just outside the body, one voxel thick
+      const above = glyph.above ?? '';
+      for (let c = 0; c < above.length; c++) if (above[c] === '#') paint(c0 + c, top - 1, 1);
+      const below = glyph.below ?? '';
+      for (let c = 0; c < below.length; c++)
+        if (below[c] === '#') paint(c0 + c, top + rows * TOP_ROW_VOX, 1);
+    }
+    c0 += (glyph?.body[0]?.length ?? 3) + 1;
+  }
 }
 
 /**

@@ -357,6 +357,16 @@ html.pg-hud-off #race-hud > .ss-skip {
   gap: 0 1.6em;
   padding: 0.3em 1.2em 0.8em;
 }
+/* the replay keys under both columns, in two columns of their own */
+.pg-keys .pg-keys-wide {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 1.6em;
+}
+.pg-keys .pg-keys-wide h3 {
+  grid-column: 1 / -1;
+}
 .pg-keys h3 {
   margin: 0.6em 0 0.4em;
   font-size: 0.62em;

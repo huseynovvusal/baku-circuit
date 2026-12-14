@@ -197,7 +197,7 @@ describe('barriers tile', () => {
 
   it('a banner covers the track side only', () => {
     const plain = buildConcreteBarrier({ fence: true });
-    const s = sponsor('buynuz');
+    const s = sponsor('qigilcim');
     const printed = buildConcreteBarrier({ fence: true, banner: s });
     const face = (v: Vox, y: number): number => v.colourAt(3, y, 7);
     const trackSide = (printed.sy + fx(0.625)) / 2 - 1;

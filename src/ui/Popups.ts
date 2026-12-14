@@ -39,6 +39,7 @@ export class Popups {
   /** splits of the lap on show and their colours */
   private splits: number[] = [];
   private colours: SectorColour[] = [];
+  /** laps of the car shown when last drawn; -1: take the car's count as it is (a new car, a rewind) */
   private laps = 0;
   /** sim time until which the finished lap stays on show */
   private finishedUntil = 0;
@@ -48,12 +49,13 @@ export class Popups {
   private shown = '';
   private shownFoot = '';
   /** team radio (engineer) and race-control messages, each in its own strip above the banner */
-  private readonly radio = new Strip('radio', 'RADİO');
-  private readonly control = new Strip('control', 'YARIŞ NƏZARƏTİ');
+  private readonly radio = new MessageStrip('radio', 'RADİO');
+  private readonly control = new MessageStrip('control', 'YARIŞ NƏZARƏTİ');
 
   constructor(
     parent: HTMLElement,
-    private readonly playerId: number,
+    /** the car the lap box follows: the player, or a replay's followed car (follow) */
+    private playerId: number,
     private readonly tags: ReadonlyMap<number, Tag>,
   ) {
     this.box.className = 'lapbox';
@@ -92,6 +94,28 @@ export class Popups {
     column.className = 'left-col';
     column.append(this.control.el, this.radio.el, this.banner, this.box);
     parent.append(column);
+  }
+
+  /** The lap box follows another car from the next frame on (its running lap, no finished-lap hold). */
+  follow(id: number): void {
+    this.playerId = id;
+    this.clearLap();
+  }
+
+  /** After a replay's rewind: the lap box starts over and the fastest-lap banner is not shown again. */
+  rewound(board: RaceBoard): void {
+    this.clearLap();
+    this.bannerSerial = board.fastestSerial;
+    this.bannerUntil = 0;
+    this.banner.classList.remove('on');
+  }
+
+  private clearLap(): void {
+    this.laps = -1;
+    this.splits = [];
+    this.colours = [];
+    this.finishedUntil = 0;
+    this.shown = '';
   }
 
   /** Queue lines to show, said at simulation time `time`. */
@@ -137,11 +161,20 @@ export class Popups {
 
   /** Colour each sector as it is completed; on a finished lap keep all three and the lap time up a while. */
   private followSectors(t: LapTimes, board: RaceBoard, time: number): void {
+    if (this.laps < 0) this.laps = t.laps;
     if (t.laps > this.laps) {
       this.laps = t.laps;
       const last = t.last ?? 0;
-      const done = this.splits.reduce((a, b) => a + b, 0);
-      if (this.splits.length === SECTORS - 1) this.colour(SECTORS - 1, last - done, t, board);
+      // every sector of the finished lap from the timer, also those no frame was drawn for (a frozen picture
+      // runs the whole race before its one frame)
+      if (t.lastSectors.length === SECTORS)
+        t.lastSectors.forEach((split, i) => {
+          this.colour(i, split, t, board);
+        });
+      else {
+        const done = this.splits.reduce((a, b) => a + b, 0);
+        if (this.splits.length === SECTORS - 1) this.colour(SECTORS - 1, last - done, t, board);
+      }
       const fieldLap = board.fieldBestLap(this.playerId);
       const lapColour = sectorColour(
         last,
@@ -192,7 +225,7 @@ export class Popups {
 }
 
 /** One message strip: a coloured label and the text, shown while its queue has something on. */
-class Strip {
+export class MessageStrip {
   readonly el = document.createElement('div');
   private readonly text = document.createElement('span');
   private readonly queue = new MessageQueue<RadioLine>(MESSAGE_SECONDS, MESSAGE_DELAY);

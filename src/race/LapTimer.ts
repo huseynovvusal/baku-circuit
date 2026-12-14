@@ -8,6 +8,8 @@ export interface LapTimes {
   readonly best: number | null;
   /** sector times of the lap being driven, as far as they are done */
   readonly sectors: readonly number[];
+  /** sector times of the last completed lap (all of them), empty before the first */
+  readonly lastSectors: readonly number[];
   readonly bestSectors: readonly (number | null)[];
   /** the last completed lap was deleted (track limits): it is not a best */
   readonly lastDeleted: boolean;
@@ -29,6 +31,7 @@ export class LapTimer {
   private last: number | null = null;
   private best: number | null = null;
   private sectors: number[] = [];
+  private lastSectors: number[] = [];
   private readonly bestSectors: (number | null)[];
   private now = 0;
   /** the lap being driven is deleted, and the last completed one was */
@@ -84,6 +87,7 @@ export class LapTimer {
       last: this.last,
       best: this.best,
       sectors: this.sectors,
+      lastSectors: this.lastSectors,
       bestSectors: this.bestSectors,
       lastDeleted: this.lastDeleted,
     };
@@ -105,6 +109,7 @@ export class LapTimer {
       }
     }
     if (isLine) {
+      if (this.lapStart !== null) this.lastSectors = this.sectors;
       this.lapStart = at;
       this.sectors = [];
       this.deleting = false;

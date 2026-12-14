@@ -1,8 +1,10 @@
 import type { Rgb } from '@/core/color';
 import { chance, type BuildingPlan, type StyleId } from './BuildingPlan';
+import { GOVERNMENT_HOUSE_SKIN } from './governmentHouse';
 
 /** How the openings of the upper storeys look. */
-export type WindowKind = 'arch' | 'rect' | 'small' | 'ribbon' | 'curtain' | 'none';
+/** 'loggia': giant arches over the full height of the wall, one per bay, the storeys showing behind them. */
+export type WindowKind = 'arch' | 'rect' | 'small' | 'ribbon' | 'curtain' | 'loggia' | 'none';
 /** How the ground floor looks. */
 export type GroundKind = 'doors' | 'arcade' | 'shop' | 'curtain' | 'posts' | 'plain';
 
@@ -356,19 +358,7 @@ export function skinFor(plan: BuildingPlan): Skin {
   const skin = BUILDERS[plan.style](plan.seed);
   switch (plan.landmark) {
     case 'governmentHouse':
-      return {
-        facade: {
-          ...skin.facade,
-          wall: 0xe4d2a4,
-          trim: 0xf6ebcc,
-          dark: 0x9c8658,
-          storeyPx: 26,
-          bayPx: 24,
-          cornicePx: 8,
-          minGroundPx: 44,
-        },
-        roof: { ...skin.roof, field: ROOF_PALE, parapetPx: 5, details: 'skylights' },
-      };
+      return GOVERNMENT_HOUSE_SKIN;
     case 'philharmonic':
       return {
         facade: {
@@ -407,10 +397,10 @@ export function skinFor(plan: BuildingPlan): Skin {
       return {
         facade: {
           ...skin.facade,
-          wall: 0x5f9cc4,
-          trim: 0xbfe0f0,
-          dark: 0x3a6a92,
-          glass: [0x4f88b4, 0x5f9cc4, 0x7ab4d6, 0xe0975a],
+          wall: 0x6f9fc2,
+          trim: 0xd9ecf6,
+          dark: 0x3d6a90,
+          glass: [0x6f9fc2, 0x80b0d0, 0x5d8db4, 0x9cc4de],
           bayPx: 12,
         },
         roof: { ...skin.roof, details: 'none' },

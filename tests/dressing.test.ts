@@ -5,7 +5,7 @@ import { PropCatalog, type PropId } from '@/models/PropCatalog';
 import { bakuCorners, bakuPitLane } from '@/world/baku';
 import { PALM_BELT } from '@/world/dressing/greenery';
 import { MAX_POST_GAP } from '@/world/dressing/officials';
-import { SIZE } from '@/world/dressing/types';
+import { SIZE, TITLE_SPONSOR_INDEX, TITLE_SPONSOR_INDEX_B } from '@/world/dressing/types';
 import { BARRIER_LENGTH, TrackDressing, type DressingKind } from '@/world/TrackDressing';
 import { BARRIER_SETBACK, TrackWalls } from '@/world/TrackWalls';
 
@@ -93,10 +93,13 @@ describe('TrackDressing on Baku', () => {
   });
 
   it('runs sponsors per stretch: long runs of one banner', () => {
+    // the two halves of the title sponsor's name on the pit wall are one banner
+    const sponsorOf = (v: number | undefined): number | undefined =>
+      v === TITLE_SPONSOR_INDEX_B ? TITLE_SPONSOR_INDEX : v;
     const banners = of('adBarrier');
     let changes = 0;
     for (let i = 1; i < banners.length; i++)
-      if (banners[i]?.variant !== banners[i - 1]?.variant) changes++;
+      if (sponsorOf(banners[i]?.variant) !== sponsorOf(banners[i - 1]?.variant)) changes++;
     expect(new Set(banners.map((b) => b.variant)).size).toBeGreaterThan(3);
     // a run is on average at least 60 m (15 blocks), openings and TecPro zones included
     expect(banners.length / Math.max(1, changes)).toBeGreaterThan(15);
@@ -167,14 +170,14 @@ describe('PropCatalog footprints the dressing assumes', () => {
   const catalog = new PropCatalog();
   it('match the prop specs', () => {
     const pairs: [PropId, { length: number; depth: number }][] = [
-      ['adBarrierBuynuz', SIZE.block],
+      ['adBarrierQigilcim', SIZE.block],
       ['tecproBarrier', SIZE.tecpro],
       ['grandstand', SIZE.grandstand],
       ['grandstandCrowd', SIZE.crowdStand],
       ['pitBuilding', SIZE.pitBuilding],
       ['tent', SIZE.tent],
       ['bigScreen', SIZE.bigScreen],
-      ['bannerGantryKolaqala', SIZE.gantry],
+      ['bannerGantryZogal', SIZE.gantry],
     ];
     for (const [id, size] of pairs) {
       const info = catalog.info(id);

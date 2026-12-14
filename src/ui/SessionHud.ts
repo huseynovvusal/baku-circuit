@@ -3,6 +3,11 @@ import { formatLapTime } from '@/race/LapTimer';
 import type { SessionControl, SessionEvent, SessionStanding } from '@/race/SessionControl';
 import { formatSplit, hex } from './format';
 import { formatClock, SessionTower, type SessionTowerEntry } from './SessionTower';
+import { sessionTitles, type SessionTitles } from './titles';
+import { MessageStrip } from './Popups';
+import type { RadioLine } from './radio';
+import { sessionModeLines, sessionRadioLines, type SessionRadioContext } from './sessionRadio';
+import type { CarMode } from '@/race/SessionControl';
 import './session.css';
 
 /** Name tag of a car on the session graphics. */
@@ -29,8 +34,8 @@ export interface SessionActions {
 const NOTICE_HOLD = 4;
 /** The tower is refreshed this often, seconds of wall time. */
 const TOWER_EVERY = 0.1;
-
-const TITLE = { practice: 'MƏŞQ', qualifying: 'KVALİFİKASİYA' } as const;
+/** Lines of one strip kept from one frame's batch (a time skip says a lot at once): the latest ones. */
+const RADIO_BATCH = 1;
 
 /**
  * The graphics of practice and qualifying, over the race HUD (whose race tower and lap box it hides): the
@@ -55,6 +60,12 @@ export class SessionHud {
   private skipShown = '';
   private panelFor = '';
   private wall = 0;
+  private readonly titles: SessionTitles;
+  /** team radio and race control, bottom left as in the race (whose strips the session hides) */
+  private readonly radio = new MessageStrip('radio', 'RADİO');
+  private readonly control = new MessageStrip('control', 'YARIŞ NƏZARƏTİ');
+  private readonly radioContext: SessionRadioContext;
+  private playerMode: CarMode | null = null;
 
   constructor(
     root: HTMLElement,
@@ -69,7 +80,11 @@ export class SessionHud {
       code: t.code,
       team: t.team,
     }));
-    this.tower = new SessionTower(root, entries, playerId);
+    this.titles = sessionTitles(
+      rules.kind,
+      rules.session?.segments.map((g) => g.name) ?? [],
+    );
+    this.tower = new SessionTower(root, entries, playerId, this.titles.tower);
     // session box at the top of the right column, where the race's lap box was
     this.box.className = 'session ss-session';
     const top = document.createElement('div');
@@ -78,7 +93,7 @@ export class SessionHud {
     place.className = 'track';
     place.textContent = 'BAKI';
     this.boxName.className = 'sess-lap';
-    this.boxName.textContent = TITLE[rules.kind];
+    this.boxName.textContent = this.titles.box;
     top.append(place, this.boxName);
     this.flag.className = 'flag green';
     this.box.append(top, this.flag);
@@ -98,7 +113,18 @@ export class SessionHud {
     bar.append(this.skipBar);
     this.skip.append(this.skipButton, bar, this.skipText);
     this.panel.className = 'result ss-result';
-    root.append(this.notice, this.skip, this.panel);
+    const left = document.createElement('div');
+    left.className = 'left-col ss-left';
+    left.append(this.control.el, this.radio.el);
+    root.append(this.notice, this.skip, this.panel, left);
+    this.radioContext = {
+      playerId,
+      code: (id) => tags.get(id)?.code ?? '???',
+      segmentName: (i) => rules.session?.segments[i]?.name ?? '',
+      position: () =>
+        rules.session?.standings().find((r) => r.carId === playerId)?.position ?? 0,
+      qualifying: rules.kind === 'qualifying',
+    };
   }
 
   /** Once a frame, after the game has drawn. */
@@ -107,7 +133,17 @@ export class SessionHud {
     if (!s) return;
     const now = performance.now() / 1000;
     this.wall = now;
-    for (const e of this.rules.drain()) this.onEvent(e, s);
+    const lines: RadioLine[] = [];
+    for (const e of this.rules.drain()) {
+      this.onEvent(e, s);
+      lines.push(...sessionRadioLines(e, this.radioContext));
+    }
+    const mode = s.modeOf(this.playerId);
+    lines.push(...sessionModeLines(this.playerMode, mode));
+    this.playerMode = mode;
+    this.sayLines(lines, now);
+    this.radio.update(now);
+    this.control.update(now);
     if (this.noticeUntil !== 0 && now > this.noticeUntil) {
       this.noticeUntil = 0;
       this.notice.classList.remove('on');
@@ -155,11 +191,11 @@ export class SessionHud {
     const spec = s.segmentSpec;
     switch (e.type) {
       case 'segmentStart':
-        this.say(`${spec?.name ?? ''} · YAŞIL İŞIQ`, 'green');
+        this.notify(`${spec?.name ?? ''} · YAŞIL İŞIQ`, 'green');
         this.hidePanel();
         break;
       case 'chequered':
-        this.say(`${spec?.name ?? ''} · DAMALI BAYRAQ`, 'chequered');
+        this.notify(`${spec?.name ?? ''} · DAMALI BAYRAQ`, 'chequered');
         break;
       case 'segmentEnd':
         if (e.eliminated.length > 0) this.showCut(spec?.name ?? '', e.eliminated, s);
@@ -168,7 +204,7 @@ export class SessionHud {
         this.showFinal(s);
         break;
       case 'lapDeleted':
-        if (e.carId === this.playerId) this.say('TREK LİMİTİ · DÖVRƏ SİLİNDİ', 'deleted');
+        if (e.carId === this.playerId) this.notify('TREK LİMİTİ · DÖVRƏ SİLİNDİ', 'deleted');
         break;
       case 'lap':
         this.onLap(e, s);
@@ -182,18 +218,27 @@ export class SessionHud {
     const code = this.tags.get(e.carId)?.code ?? '';
     if (e.carId === this.playerId) {
       if (!e.valid) {
-        this.say(`${formatLapTime(e.time)} · SİLİNDİ`, 'deleted');
+        this.notify(`${formatLapTime(e.time)} · SİLİNDİ`, 'deleted');
         return;
       }
       const pos = s.standings().find((r) => r.carId === e.carId)?.position ?? 0;
       const kind = e.sessionBest ? 'purple' : e.personalBest ? 'pb' : 'plain';
-      this.say(`${formatLapTime(e.time)} · P${String(pos)}`, kind);
+      this.notify(`${formatLapTime(e.time)} · P${String(pos)}`, kind);
     } else if (e.sessionBest && e.valid) {
-      this.say(`${code} · ƏN YAXŞI VAXT · ${formatLapTime(e.time)}`, 'purple');
+      this.notify(`${code} · ƏN YAXŞI VAXT · ${formatLapTime(e.time)}`, 'purple');
     }
   }
 
-  private say(text: string, kind: string): void {
+  /** Radio lines said this frame; of a long batch only the latest of each strip. */
+  private sayLines(lines: readonly RadioLine[], now: number): void {
+    for (const from of ['control', 'engineer'] as const) {
+      const strip = from === 'engineer' ? this.radio : this.control;
+      for (const line of lines.filter((l) => l.from === from).slice(-RADIO_BATCH))
+        strip.push(line, now);
+    }
+  }
+
+  private notify(text: string, kind: string): void {
     this.notice.textContent = text;
     this.notice.className = `ss-notice on ${kind}`;
     this.noticeUntil = this.wall + NOTICE_HOLD;
@@ -215,14 +260,17 @@ export class SessionHud {
     const buttons: [string, () => void][] = this.actions.weekend
       ? [
           [
-            quali ? 'NÖVBƏTİ SESSİYA · YARIŞ ▸' : 'NÖVBƏTİ SESSİYA · KVALİFİKASİYA ▸',
+            `NÖVBƏTİ SESSİYA · ${this.titles.next} ▸`,
             quali ? () => this.actions.race(grid) : () => this.actions.qualifying(),
           ],
           ['MENYU', () => this.actions.menu()],
         ]
       : quali
         ? [
-            ['YARIŞA BAŞLA ▸', () => this.actions.race(grid)],
+            [
+              this.titles.next === 'SPRİNT' ? 'SPRİNTƏ BAŞLA ▸' : 'YARIŞA BAŞLA ▸',
+              () => this.actions.race(grid),
+            ],
             ['MENYU', () => this.actions.menu()],
           ]
         : [
@@ -230,12 +278,7 @@ export class SessionHud {
             ['YARIŞ ▸', () => this.actions.race(grid)],
             ['MENYU', () => this.actions.menu()],
           ];
-    this.fillPanel(
-      quali ? 'KVALİFİKASİYANIN NƏTİCƏSİ' : 'MƏŞQİN NƏTİCƏSİ',
-      quali ? 'BAKI · START SIRASI' : 'BAKI · ƏN YAXŞI DÖVRƏLƏR',
-      rows,
-      buttons,
-    );
+    this.fillPanel(this.titles.result, this.titles.sub, rows, buttons);
   }
 
   private fillPanel(

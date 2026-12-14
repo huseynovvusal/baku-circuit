@@ -4,7 +4,7 @@ import type { RadioContext, RadioLine } from './radio';
 /**
  * Radio and race-control lines for what the pit lane announced. Pure and rule-based like `radioLines`: the
  * same race, the same lines. Engineer lines only for the player's car; time penalties have their own notice
- * (RaceResult) and the engineer's penalty line (radioLines), so speeding and the exit line add only the why.
+ * (RaceResult) and the engineer's penalty line (radioLines), so speeding adds only the speed.
  */
 export function pitRadioLines(e: PitEvent, ctx: RadioContext): RadioLine[] {
   const mine = e.carId === ctx.playerId;
@@ -19,7 +19,8 @@ export function pitRadioLines(e: PitEvent, ctx: RadioContext): RadioLine[] {
         ? [engineer(`Pit zolağında sürət: ${e.kmh.toFixed(0)} km/saat. Limiterə bax!`)]
         : [];
     case 'pitExitLine':
-      return mine ? [engineer('Pit çıxış xəttini keçdik.')] : [];
+      // the engineer's penalty line (radioLines) already says it was the exit line
+      return [];
     case 'pitPenalty':
       return [
         control(`${code} · ${e.kind === 'stopGo' ? 'STOP-GO' : 'PİTDƏN KEÇİD'} CƏRİMƏSİ`),

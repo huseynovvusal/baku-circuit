@@ -45,6 +45,7 @@ it('formation probe', () => {
         { offset: grid[i]?.offset ?? 0, remaining: (c) => race.formationRemaining(c.id) },
         FORMATION_SPEED,
         car.spec,
+        sim.cars,
       ),
   );
   const inputs: CarInput[] = [];
@@ -64,8 +65,18 @@ it('formation probe', () => {
           `${e.type} car ${String(e.carId)} at ${sim.cars[e.carId]?.lapDistance.toFixed(0) ?? '?'} m, ${e.impact.toFixed(1)} m/s, t=${sim.time.toFixed(1)}`,
         );
     events.push(...race.step(sim.cars, sim.tick));
-    if (process.env.DEBUG && sim.tick % 120 === 0 && sim.time > 150) {
-      const c = sim.cars[n - 1];
+    if (process.env.GAPS && sim.tick % 1200 === 0) {
+      const rem = sim.cars.map((c) => race.formationRemaining(c.id) ?? 0);
+      process.stdout.write(
+        `t=${sim.time.toFixed(0)} gaps ${rem.slice(1).map((r, i) => (r - (rem[i] ?? 0)).toFixed(0)).join(' ')} v ${sim.cars.map((c) => c.speed.toFixed(0)).join(' ')}\n`,
+      );
+    }
+    if (process.env.RATIO && sim.tick % 120 === 0) {
+      const c = sim.cars[0];
+      if (c) process.stdout.write(`r ${sim.time.toFixed(0)} ${c.lapDistance.toFixed(0)} ${c.speed.toFixed(1)} ${profile.at(c.lapDistance).toFixed(1)} ${JSON.stringify(inputs[0])}\n`);
+    }
+    if (process.env.DEBUG && sim.tick % 600 === 0) {
+      const c = sim.cars[Number(process.env.DEBUG)];
       if (c)
         process.stdout.write(
           `t=${sim.time.toFixed(0)} rem=${String(race.formationRemaining(c.id)?.toFixed(2))} v=${c.speed.toFixed(2)} in=${JSON.stringify(inputs[n - 1])}\n`,

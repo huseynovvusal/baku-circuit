@@ -6,7 +6,7 @@
 /* a timed session hides the race tower, lap box, race-control notices and the race place on the plate */
 #race-hud.ss-timed .tower:not(.ss-tower),
 #race-hud.ss-timed .session:not(.ss-session),
-#race-hud.ss-timed .left-col,
+#race-hud.ss-timed .left-col:not(.ss-left),
 #race-hud.ss-timed .rc-notice {
   display: none;
 }

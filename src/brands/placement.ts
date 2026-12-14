@@ -11,14 +11,14 @@
 
 /** The perimeter banners, in the order the dressing's sponsor index counts them. */
 export const PERIMETER_SPONSORS = [
-  'buynuz',
-  'ilbiz',
-  'emir',
-  'dehliz',
-  'heykel',
-  'sandiq',
-  'alofon',
-  'pirallahi',
+  'qigilcim',
+  'mesel',
+  'leylek',
+  'ulaq',
+  'arpali',
+  'qenaet',
+  'korpu',
+  'izli',
 ] as const;
 
 /** The official timekeeper: start gantry, pit wall banners, pit building fascia. */
@@ -31,21 +31,21 @@ export const BARRIER_SPONSORS = [...PERIMETER_SPONSORS, TITLE_SPONSOR] as const;
 export const TITLE_BARRIER = BARRIER_SPONSORS.length - 1;
 
 /** The banner gantries over the straights, in turn. */
-export const GANTRY_SPONSORS = ['kolaqala', 'kismis', 'falci'] as const;
+export const GANTRY_SPONSORS = ['zogal', 'kismis', 'ciskin'] as const;
 
 /** A team's sponsors: title (engine cover, rear wing), second (sidepods), third (nose, endplates). */
 export type TeamSponsors = readonly [title: string, second: string, third: string];
 
 /** By team name (TEAMS in models/car/liveries.ts). Every title sponsor is a different brand. */
 export const TEAM_SPONSORS: Readonly<Record<string, TeamSponsors>> = {
-  Alov: ['ilbiz', 'sandiq', 'alofon'],
-  Qobustan: ['makaron', 'gozel', 'kismis'],
-  Naftalan: ['mercimek', 'mikrob', 'falci'],
-  Şirvan: ['heykel', 'vaxtex', 'arxayin'],
-  Xəzər: ['buynuz', 'yagli', 'alofon'],
-  Abşeron: ['dehliz', 'pisik', 'kolaqala'],
-  Qəbələ: ['emir', 'qatiqade', 'gozel'],
-  Lənkəran: ['cayton', 'levengi', 'pirallahi'],
-  Gəncə: ['div', 'kismis', 'qatiqade'],
-  Şuşa: ['pulpay', 'arxayin', 'sandiq'],
+  Alov: ['mesel', 'qenaet', 'korpu'],
+  Qobustan: ['qizmar', 'tapdim', 'kismis'],
+  Naftalan: ['togrul', 'xettat', 'ciskin'],
+  Şirvan: ['arpali', 'vaxtex', 'arxayin'],
+  Xəzər: ['qigilcim', 'surtku', 'korpu'],
+  Abşeron: ['ulaq', 'ceyran', 'zogal'],
+  Qəbələ: ['leylek', 'cesme', 'tapdim'],
+  Lənkəran: ['armudu', 'kozleme', 'izli'],
+  Gəncə: ['covgun', 'kismis', 'cesme'],
+  Şuşa: ['qepik', 'arxayin', 'qenaet'],
 };

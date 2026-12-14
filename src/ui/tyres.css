@@ -17,6 +17,12 @@ html #race-hud .tower {
 #race-hud .row.me .age {
   color: #3a3a44;
 }
+/* a car in the pit lane: PİT in the gap column */
+#race-hud .tower .row.in-pit .gap {
+  color: var(--yellow);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
 #race-hud .row.pitted .tyre {
   box-shadow: 0 0 0 0.12em var(--green);
 }

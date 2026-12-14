@@ -11,7 +11,7 @@ import type { SimEvent } from '@/sim/types';
 import type { Pt } from '@/world/types';
 import { compoundLetter, hex, teamColour } from './format';
 import { Minimap } from './Minimap';
-import type { PitEvent } from '@/race/PitControl';
+import type { PitEvent, PitPhase } from '@/race/PitControl';
 import type { PitStatus } from '@/game/PitStops';
 import { PitHud, pitView } from './PitHud';
 import { boxCallLines, pitRadioLines, type BoxCallState } from './pitRadio';
@@ -26,6 +26,7 @@ import { Telemetry, type Plate } from './Telemetry';
 import { TimingTower, type TowerEntry, type TowerStanding, type TowerTyre } from './TimingTower';
 import { tyreLetter } from './TyrePanel';
 import { tyreAge } from '@/sim/Tyres';
+import { raceTitles } from './titles';
 
 export { gearAt } from './format';
 
@@ -56,9 +57,18 @@ export class Hud {
   private readonly root = document.createElement('div');
   /** frames drawn; from the second one the graphics animate (a frozen screenshot shows them at rest) */
   private frames = 0;
-  /** live timing; started afresh when the formation lap is over, so that lap never counts */
-  private board: RaceBoard;
-  private readonly radio: RadioContext;
+  /**
+   * live timing; started afresh when the formation lap is over, so that lap never counts. Held in an object
+   * of its own so a replay's rewind (rewindRoots) puts back the board itself, not only its content.
+   */
+  private readonly timing: { board: RaceBoard };
+  /** the radio's "player" is the car followed: a replay plays the followed car's team radio */
+  private readonly radio: { playerId: number; readonly code: RadioContext['code'] };
+  /** the car the graphics follow (lap box, telemetry, tower highlight, radio): the player, or a replay's */
+  private focusId: number;
+  private readonly plates = new Map<number, Plate>();
+  /** where a car is in the pit lane (PİT in the tower); left unset: no pit lane in this session */
+  pitPhase: ((carId: number) => PitPhase) | null = null;
   private readonly tower: TimingTower;
   private readonly session: SessionInfo;
   private readonly map: Minimap;
@@ -81,21 +91,24 @@ export class Hud {
     hint: string,
     private readonly track: { readonly points: readonly Pt[]; readonly length: number },
     entries: readonly HudEntry[],
-    private readonly playerId: number,
+    playerId: number,
     /** lap metre of the race's start/finish line */
     private readonly lineAt: number,
     private readonly race: RaceControl | null = null,
     /** the race runs with tyre wear: live compounds and ages in the tower, the tyre graphic onboard */
     private readonly tyres = false,
+    /** the race's points table: the sprint's names the tower and results "SPRİNT" */
+    points?: readonly number[],
   ) {
     this.totalLaps = race?.laps ?? RACE_LAPS;
+    this.focusId = playerId;
+    const titles = raceTitles(points);
     const root = this.root;
     root.id = 'race-hud';
     const towerEntries: TowerEntry[] = [];
     const tags = new Map<number, Tag>();
     const colours = new Map<number, string>();
     const used = new Set<DriverInfo>();
-    let plate: Plate | null = null;
     entries.forEach(({ car, livery }, i) => {
       // the roster follows the livery list, so the paint decides the driver
       const seat = LIVERIES.findIndex((l) => l.team === livery.team && l.number === livery.number);
@@ -115,12 +128,16 @@ export class Hud {
         team,
       });
       colours.set(car.id, hex(team));
-      if (car.id === playerId)
-        plate = { first: driver.first, last: driver.last, number: driver.number, team };
+      this.plates.set(car.id, {
+        first: driver.first,
+        last: driver.last,
+        number: driver.number,
+        team,
+      });
     });
-    this.board = new RaceBoard(track.length, lineAt);
+    this.timing = { board: new RaceBoard(track.length, lineAt) };
     this.radio = { playerId, code: (id) => tags.get(id)?.code ?? '???' };
-    this.tower = new TimingTower(root, towerEntries, playerId, this.totalLaps);
+    this.tower = new TimingTower(root, towerEntries, playerId, this.totalLaps, titles.tower);
     const right = document.createElement('div');
     right.className = 'right-col';
     root.append(right);
@@ -128,14 +145,45 @@ export class Hud {
     this.map = new Minimap(right, track.points, colours);
     this.lights = new StartGraphic(root);
     this.popups = new Popups(root, playerId, tags);
-    this.telemetry = new Telemetry(root, plate, tyres ? track.length : null);
-    this.result = new RaceResult(root, tags, this.totalLaps);
+    this.telemetry = new Telemetry(root, this.plates.get(playerId) ?? null, tyres ? track.length : null);
+    this.result = new RaceResult(root, tags, this.totalLaps, titles.result);
     this.pit = new PitHud(root);
     const note = document.createElement('div');
     note.className = 'note';
     note.textContent = `${hint} · G: interval / liderə · Esc: fasilə`;
     root.append(note);
     parent.append(root);
+  }
+
+  /** The live timing (whose board a gridReady replaces). */
+  private get board(): RaceBoard {
+    return this.timing.board;
+  }
+
+  /** What the graphics follow from now on: lap box, telemetry plate, tower and map highlight, radio. */
+  private setFocus(id: number): void {
+    if (id === this.focusId) return;
+    this.focusId = id;
+    const plate = this.plates.get(id);
+    if (plate) this.telemetry.setPlate(plate);
+    this.tower.setFocus(id);
+    this.popups.follow(id);
+    this.radio.playerId = id;
+    this.towerAt = -Infinity;
+  }
+
+  /** The timing state a replay's rewind must put back with the race (see Game.rewindState). */
+  rewindRoots(): object[] {
+    return [this.timing];
+  }
+
+  /** After a replay's rewind to `tick`: notices and results that came later go, the lap box starts over. */
+  rewound(tick: number, classified: boolean): void {
+    this.result.rewind(tick, classified);
+    this.popups.rewound(this.board);
+    this.towerAt = -Infinity;
+    this.yellowUntil = -Infinity;
+    this.lastObserved = null;
   }
 
   /** Follow the race after each batch of simulation steps (also while frozen screenshots fast-forward). */
@@ -148,15 +196,16 @@ export class Hud {
     this.cars = cars;
     this.result.observe(raceEvents, time);
     for (const e of raceEvents) {
-      if (e.type === 'gridReady') this.board = new RaceBoard(this.track.length, this.lineAt);
+      if (e.type === 'gridReady')
+        this.timing.board = new RaceBoard(this.track.length, this.lineAt);
       if (e.type === 'trackLimits') this.board.deleteLap(e.carId);
       this.popups.say(radioLines(e, this.radio), time);
     }
     const results = this.race?.results;
     if (results) this.result.showResults(results);
     this.board.observe(cars, time);
-    const player = cars.find((c) => c.id === this.playerId);
-    if (player) this.telemetry.observe(player, time - (this.lastObserved ?? time));
+    const shown = cars.find((c) => c.id === this.focusId);
+    if (shown) this.telemetry.observe(shown, time - (this.lastObserved ?? time));
     this.lastObserved = time;
     for (const e of events)
       if (e.type === 'wallHit' && e.impact >= YELLOW_IMPACT)
@@ -194,9 +243,13 @@ export class Hud {
     return { letter: tyreLetter(car.tyres.compound), age: tyreAge(car.tyres, this.track.length) };
   }
 
-  /** Draw the graphics for this frame. `time` and `tick` are the simulation's. */
+  /**
+   * Draw the graphics for this frame. `player` is the car they follow (the player, or a replay's followed
+   * car), `times` its lap times; `time` and `tick` are the simulation's.
+   */
   update(player: Car, times: LapTimes, time: number, tick: number): void {
     if (++this.frames === 2) this.root.classList.add('live');
+    this.setFocus(player.id);
     const race = this.race;
     const holding = race?.holding(tick) ?? false;
     const forming = race?.forming ?? false;
@@ -204,8 +257,11 @@ export class Hud {
       this.towerAt = time;
       const phase = this.race?.phase;
       const final = phase === 'finishing' || phase === 'classified';
+      const pit = this.pitPhase;
       this.standings =
-        final && this.race ? classificationOrder(this.race.provisional()) : this.board.standings();
+        final && this.race
+          ? classificationOrder(this.race.provisional())
+          : this.board.standings().map((st) => (pit && pit(st.id) !== 'track' ? { ...st, pit: true } : st));
       this.tower.update(
         this.standings,
         this.race?.leaderLap ?? this.board.leaderLap(),
@@ -233,13 +289,13 @@ export class Hud {
         lap,
         this.totalLaps,
         flag,
-        forming ? undefined : this.board.sectorColours(this.playerId),
+        forming ? undefined : this.board.sectorColours(this.focusId),
         race ? deltaText(race, player) : '',
       );
     }
     const leader = this.standings[0]?.id ?? null;
-    this.map.update(this.cars, leader, this.playerId);
-    const me = this.standings.find((s) => s.id === this.playerId);
+    this.map.update(this.cars, leader, this.focusId);
+    const me = this.standings.find((s) => s.id === this.focusId);
     this.telemetry.update(player, me?.position ?? 1, this.standings.length, time);
     this.popups.update(times, this.board, time);
     // the gantry: green for the formation lap, then the red lights (there is none without a start sequence)

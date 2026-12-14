@@ -17,6 +17,13 @@ import {
   PEDAL_LEAD,
   type BrakeModel,
 } from './speedPlan';
+import {
+  lineTable,
+  NARROW_WIDTH,
+  WIDTH_NARROW,
+  WIDTH_WIDE,
+  type LineTable,
+} from './lineTable';
 import { carToFollow, neighbours, overlapping, type Neighbour } from './traffic';
 
 /**
@@ -44,7 +51,6 @@ export interface DriverStyle {
 const WALL_MARGIN = 1.7;
 /** Extra room kept from a barrier that backs onto another stretch of the lap, metres. */
 const BACK_TO_BACK_MARGIN = 0.9;
-const BACK_TO_BACK_PACE = 0.95;
 /** Most the line steered for may lie beside the car, metres. */
 const AIM_REACH = 1.5;
 /** How fast the wanted line moves across the track, m/s. */
@@ -66,17 +72,13 @@ const PACE_SPREAD = 0.55;
 const TOP_SPEED = 94;
 /** A slower driver gives away more on the straights than in the corners: that is where passes happen. */
 const TOP_SPREAD = 1.5;
-/** Lift a little where the barriers close in. */
-const NARROW_WIDTH = 9;
+/** Lift a little where the barriers close in (below lineTable's NARROW_WIDTH). */
 const NARROW_PACE = 0.97;
 /** Below this room either side of the centre, the home line closes up to the middle, metres. */
 const NARROW_LIMIT = 2.3;
 /** Air a follower keeps to the car in front: metres plus seconds of travel. */
 const FOLLOW_AIR = 1.2;
 const FOLLOW_TIME = 0.1;
-/** The tyre grip factor slows planned speeds fully below GRIP_FADE_TOP - GRIP_FADE_SPAN and not above it, m/s. */
-const GRIP_FADE_TOP = 90;
-const GRIP_FADE_SPAN = 20;
 /** Overtake Mode: pressed with a car ahead within this many seconds, kept on to this many to finish the move. */
 const OVERTAKE_CHASE = 0.6;
 const OVERTAKE_KEEP = 1.2;
@@ -112,6 +114,8 @@ export class RaceDriver implements Driver {
   private readonly seen = new Map<number, { speed: number; decel: number; call: number }>();
   private calls = 0;
   private readonly barriers: BackToBack;
+  /** the corner-speed plan's per-sample values (lineTable.ts) */
+  private readonly table: LineTable;
   /** Overtake Mode is on for a pass */
   private boosting = false;
   /** race control's flags; null: racing freely */
@@ -127,6 +131,7 @@ export class RaceDriver implements Driver {
   ) {
     this.offset = style.line;
     this.barriers = backToBack(track);
+    this.table = lineTable(track, profile);
     this.pace = 1 - (1 - style.pace) * PACE_SPREAD;
     this.topSpeed = style.pace >= 1 ? Infinity : (1 - (1 - style.pace) * TOP_SPREAD) * TOP_SPEED;
     this.power = style.pace;
@@ -174,7 +179,11 @@ export class RaceDriver implements Driver {
     // two abreast where the road narrows, or where passing is not allowed: the car behind gives way and
     // drops in line
     const noPass = !(this.rules?.mayPass(car.id) ?? true);
-    if (noPass || this.narrowest(d, Math.max(40, v * 2.5)) < PASS_WIDTH) {
+    // the narrowest the road gets just ahead and a little further on (where a pass would run)
+    const [narrowNear, narrowFar] = noPass
+      ? [0, 0]
+      : this.narrowest(d, Math.max(40, v * 2.5), Math.max(60, v * 2.5));
+    if (noPass || narrowNear < PASS_WIDTH) {
       const abreast = around.find(
         (n) =>
           n.gap > 0 && n.gap < len + 2 && Math.abs(n.offset - car.trackOffset) < SIDE_GAP + 1.5,
@@ -192,7 +201,7 @@ export class RaceDriver implements Driver {
       letBy,
     );
 
-    const passing = this.planPass(car, around, lead, free, follow, soon, room);
+    const passing = this.planPass(car, around, lead, free, follow, soon, room, narrowFar);
     // a pass on the car this one had dropped in behind ends the giving way, or it would follow it for good
     if (passing && passing.target.car.id === this.yieldTo) this.yieldTo = null;
     // where the street narrows everyone closes up to the middle, the one line that clears both barriers
@@ -303,27 +312,38 @@ export class RaceDriver implements Driver {
     return { left: Math.max(0, left), right: Math.max(0, right) };
   }
 
-  /** The narrowest the track gets over a stretch ahead, metres. */
-  private narrowest(from: number, length: number): number {
-    let w = Infinity;
-    for (let s = 0; s <= length; s += 5) w = Math.min(w, this.track.widthAt(from + s));
-    return w;
+  /** The narrowest the track gets over two stretches ahead (`near` and `far` metres long), metres. */
+  private narrowest(from: number, near: number, far: number): [number, number] {
+    let a = Infinity;
+    let b = Infinity;
+    const end = Math.max(near, far);
+    for (let s = 0; s <= end; s += 5) {
+      const w = this.track.widthAt(from + s);
+      if (s <= near) a = Math.min(a, w);
+      if (s <= far) b = Math.min(b, w);
+    }
+    return [a, b];
   }
 
   /** The speed this driver wants at a lap distance on its current line, alone on the track. */
   private ownLimit(at: number): number {
+    const t = this.table;
+    const i = Math.round(this.track.wrap(at) / this.track.step) % t.plan.length;
     // the inside of a bend is a tighter radius than the centre line the profile was made for
-    const k = this.track.curvatureAt(at) * this.offset;
-    const narrow = this.track.widthAt(at) < NARROW_WIDTH ? NARROW_PACE : 1;
-    // a little in hand where the barrier on the outside of the bend backs onto another stretch
-    const curve = this.track.curvatureAt(at);
-    const i = Math.round(this.track.wrap(at) / this.track.step) % this.track.points.length;
-    const outside = curve > 0 ? this.barriers.left[i] : this.barriers.right[i];
-    const care = outside && Math.abs(curve) > 0.005 ? BACK_TO_BACK_PACE : 1;
+    const k = (t.curve[i] ?? 0) * this.offset;
+    const sure = t.width[i];
+    const narrow =
+      sure === WIDTH_WIDE
+        ? 1
+        : sure === WIDTH_NARROW || this.track.widthAt(at) < NARROW_WIDTH
+          ? NARROW_PACE
+          : 1;
+    // a little in hand where the barrier on the outside of the bend backs onto another stretch (t.care)
     // less grip slows the bends, not the flat-out stretches: the tyre factor fades out towards top speed
-    const plan = this.profile.at(at);
-    const tyre = 1 - (1 - this.gripPace) * clamp((GRIP_FADE_TOP - plan) / GRIP_FADE_SPAN, 0, 1);
-    const corner = this.pace * tyre * narrow * care * plan * Math.sqrt(clamp(1 - k, 0.5, 1));
+    const plan = t.plan[i] ?? 0;
+    const tyre = 1 - (1 - this.gripPace) * (t.ramp[i] ?? 0);
+    const corner =
+      this.pace * tyre * narrow * (t.care[i] ?? 1) * plan * Math.sqrt(clamp(1 - k, 0.5, 1));
     return Math.min(corner, this.topSpeed);
   }
 
@@ -360,12 +380,14 @@ export class RaceDriver implements Driver {
     follow: number,
     soon: boolean,
     room: Room,
+    /** the narrowest the road gets over the stretch a pass would take, metres */
+    narrow: number,
   ): { target: Neighbour; side: -1 | 1 } | null {
     const len = car.spec.length;
     const v = car.speed;
     // under a yellow, the VSC or the safety car no new pass, and one under way only if well alongside
     const allowed = this.rules?.mayPass(car.id) ?? true;
-    const wide = allowed && this.narrowest(car.lapDistance, Math.max(60, v * 2.5)) >= PASS_WIDTH;
+    const wide = allowed && narrow >= PASS_WIDTH;
     if (this.pass) {
       const id = this.pass.id;
       const target = around.find((n) => n.car.id === id);

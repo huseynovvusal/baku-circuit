@@ -64,16 +64,24 @@ const ellipse = (cx: number, cy: number, rx: number, ry: number, a: number, pain
     ),
   );
 
-/** A thin bar from radius r0 to r1 about (cx, cy), at angle `a` (0 = right, turning clockwise). */
-const spoke = (cx: number, cy: number, r0: number, r1: number, a: number, paint: Paint): Layer =>
+/** A bar of width `w` from radius r0 to r1 about (cx, cy), at angle `a` (0 = right, turning clockwise). */
+const bar = (
+  cx: number,
+  cy: number,
+  r0: number,
+  r1: number,
+  a: number,
+  w: number,
+  paint: Paint,
+): Layer =>
   poly(
     paint,
     ...turn(
       [
-        [cx + r0, cy - 0.025],
-        [cx + r1, cy - 0.025],
-        [cx + r1, cy + 0.025],
-        [cx + r0, cy + 0.025],
+        [cx + r0, cy - w / 2],
+        [cx + r1, cy - w / 2],
+        [cx + r1, cy + w / 2],
+        [cx + r0, cy + w / 2],
       ],
       a,
       cx,
@@ -81,50 +89,82 @@ const spoke = (cx: number, cy: number, r0: number, r1: number, a: number, paint:
     ),
   );
 
-/** Emblems of the 'mark' layout, by sponsor id. */
+/** A four-pointed star: tips at radius r on the axes, waist at radius r * waist on the diagonals. */
+const star4 = (cx: number, cy: number, r: number, waist: number, paint: Paint): Layer =>
+  poly(
+    paint,
+    ...Array.from({ length: 8 }, (_, i): Point => {
+      const a = (i * Math.PI) / 4 - Math.PI / 2;
+      const k = i % 2 === 0 ? r : r * waist;
+      return [cx + k * Math.cos(a), cy + k * Math.sin(a)];
+    }),
+  );
+
+/** A band that runs left to right in a wave, `t` thick, centred on height y. */
+const wave = (y: number, amp: number, t: number, paint: Paint): Layer => {
+  const top: Point[] = [];
+  const bottom: Point[] = [];
+  for (let i = 0; i <= 12; i++) {
+    const x = i / 12;
+    const yy = y + amp * Math.sin(x * Math.PI * 2);
+    top.push([x, yy - t / 2]);
+    bottom.push([x, yy + t / 2]);
+  }
+  return poly(paint, ...top, ...bottom.reverse());
+};
+
+/** A flame-like band that rises from the bottom to the top in a wave, `t` thick, centred on x. */
+const rising = (x: number, amp: number, t: number, paint: Paint): Layer => {
+  const left: Point[] = [];
+  const right: Point[] = [];
+  for (let i = 0; i <= 12; i++) {
+    const y = 0.04 + (i / 12) * 0.92;
+    const xx = x + amp * Math.sin(y * Math.PI * 2.2);
+    // narrower towards the top, like a tongue of flame
+    const half = (t / 2) * (0.45 + 0.55 * (i / 12));
+    left.push([xx - half, y]);
+    right.push([xx + half, y]);
+  }
+  return poly(paint, ...left, ...right.reverse());
+};
+
+/** Emblems of the 'mark' layout, by sponsor id. Plain shapes of Azerbaijani things, no real mark. */
 export const EMBLEMS: Readonly<Record<string, EmblemSpec>> = {
-  // a ram's head with curled horns
-  buynuz: {
+  // a big spark and a small one
+  qigilcim: {
+    layers: [star4(0.42, 0.56, 0.44, 0.3, 'mark'), star4(0.8, 0.2, 0.2, 0.32, 'ink')],
+  },
+  // a six-armed snow crystal
+  covgun: {
     layers: [
-      circle(0.22, 0.36, 0.2, 'ink'),
-      circle(0.22, 0.38, 0.09, 'field'),
-      circle(0.78, 0.36, 0.2, 'ink'),
-      circle(0.78, 0.38, 0.09, 'field'),
-      poly('mark', [0.3, 0.2], [0.7, 0.2], [0.66, 0.72], [0.5, 0.96], [0.34, 0.72]),
-      circle(0.41, 0.46, 0.05, 'field'),
-      circle(0.59, 0.46, 0.05, 'field'),
+      ...[0, 1, 2, 3, 4, 5].map((k) => bar(0.5, 0.5, 0, 0.47, (k * Math.PI) / 3, 0.13, 'mark')),
+      circle(0.5, 0.5, 0.16, 'ink'),
     ],
   },
-  // a horned div (folk-tale ogre) with slanted eyes
-  div: {
+  // a torch: cup on a handle, a flame above it
+  mesel: {
     layers: [
-      poly('ink', [0.12, 0.02], [0.32, 0.34], [0.18, 0.42]),
-      poly('ink', [0.88, 0.02], [0.82, 0.42], [0.68, 0.34]),
-      circle(0.5, 0.6, 0.38, 'ink'),
-      poly('mark', [0.22, 0.48], [0.45, 0.58], [0.43, 0.67], [0.25, 0.6]),
-      poly('mark', [0.78, 0.48], [0.55, 0.58], [0.57, 0.67], [0.75, 0.6]),
-      rect(0.36, 0.78, 0.64, 0.84, 'field'),
+      poly('ink', [0.42, 0.62], [0.58, 0.62], [0.54, 0.98], [0.46, 0.98]),
+      rect(0.28, 0.5, 0.72, 0.64, 'ink', 0.04),
+      circle(0.5, 0.36, 0.17, 'mark'),
+      poly('mark', [0.33, 0.36], [0.5, 0.0], [0.67, 0.36]),
+      circle(0.5, 0.39, 0.07, 'ink'),
     ],
   },
-  // a snail: spiral shell on a foot
-  ilbiz: {
+  // a cog with an oil drop in its hub
+  surtku: {
     layers: [
-      circle(0.6, 0.44, 0.38, 'ink'),
-      circle(0.6, 0.44, 0.26, 'field'),
-      circle(0.6, 0.44, 0.15, 'ink'),
-      rect(0.6, 0.39, 0.92, 0.47, 'field'),
-      rect(0.02, 0.8, 0.98, 0.94, 'mark', 0.07),
-      poly('mark', [0.02, 0.94], [0.06, 0.56], [0.18, 0.56], [0.24, 0.86]),
-      poly('mark', [0.07, 0.58], [0.02, 0.3], [0.07, 0.3], [0.13, 0.58]),
+      ...[0, 1, 2, 3, 4, 5, 6, 7].map((k) =>
+        bar(0.5, 0.5, 0.3, 0.49, (k * Math.PI) / 4, 0.15, 'mark'),
+      ),
+      circle(0.5, 0.5, 0.36, 'mark'),
+      circle(0.5, 0.5, 0.22, 'field'),
+      circle(0.5, 0.56, 0.1, 'ink'),
+      poly('ink', [0.5, 0.34], [0.41, 0.54], [0.59, 0.54]),
     ],
-  },
-  // an oil drop with a 1 in it
-  yagli: {
-    layers: [circle(0.5, 0.64, 0.34, 'mark'), poly('mark', [0.5, 0.02], [0.2, 0.52], [0.8, 0.52])],
-    monogram: { ch: '1', paint: 'field' },
   },
   // a dowry chest with a lock
-  sandiq: {
+  qenaet: {
     layers: [
       rect(0.04, 0.12, 0.96, 0.44, 'ink', 0.2),
       rect(0.04, 0.48, 0.96, 0.9, 'ink', 0.04),
@@ -139,57 +179,57 @@ export const EMBLEMS: Readonly<Record<string, EmblemSpec>> = {
     layers: [circle(0.5, 0.5, 0.49, 'mark')],
     monogram: { ch: 'K', paint: 'field' },
   },
-  // a buta (paisley) in flight
-  emir: {
+  // a stork in flight: wings up in a wide V, long neck forward
+  leylek: {
     layers: [
-      circle(0.4, 0.64, 0.32, 'mark'),
-      poly('mark', [0.1, 0.56], [0.4, 0.18], [0.72, 0.02], [0.96, 0.06], [0.7, 0.2], [0.68, 0.52]),
-      circle(0.4, 0.64, 0.14, 'field'),
-      circle(0.4, 0.64, 0.06, 'mark'),
+      poly('mark', [0.0, 0.04], [0.5, 0.62], [1.0, 0.04], [0.84, 0.02], [0.5, 0.36], [0.16, 0.02]),
+      poly('ink', [0.2, 0.62], [0.5, 0.5], [0.94, 0.72], [0.9, 0.8], [0.5, 0.66], [0.22, 0.72]),
+      circle(0.9, 0.76, 0.07, 'ink'),
+      poly('mark', [0.94, 0.72], [1.0, 0.8], [0.93, 0.8]),
     ],
   },
-  // a speech bubble shouting
-  alofon: {
+  // a stone bridge arch with its deck, signal waves above it
+  korpu: {
     layers: [
-      rect(0.04, 0.04, 0.96, 0.82, 'ink', 0.24),
-      poly('mark', [0.2, 0.7], [0.44, 0.7], [0.1, 0.98]),
-    ],
-    monogram: { ch: '!', paint: 'field' },
-  },
-  // a coffee cup for reading the grounds, an eye on it
-  falci: {
-    layers: [
-      poly('ink', [0.3, 0.2], [0.34, 0.02], [0.4, 0.02], [0.36, 0.2]),
-      poly('ink', [0.5, 0.2], [0.54, 0.02], [0.6, 0.02], [0.56, 0.2]),
-      circle(0.82, 0.46, 0.14, 'ink'),
-      circle(0.82, 0.46, 0.06, 'field'),
-      poly('ink', [0.06, 0.26], [0.82, 0.26], [0.72, 0.78], [0.16, 0.78]),
-      rect(0.02, 0.8, 0.96, 0.92, 'ink', 0.06),
-      ellipse(0.44, 0.52, 0.18, 0.09, 0, 'mark'),
-      circle(0.44, 0.52, 0.05, 'ink'),
+      circle(0.5, 0.9, 0.46, 'mark'),
+      circle(0.5, 0.9, 0.26, 'field'),
+      rect(0, 0.9, 1, 1, 'field'),
+      rect(0.0, 0.4, 1.0, 0.52, 'ink'),
+      wave(0.16, 0.05, 0.12, 'mark'),
     ],
   },
-  // a cat sitting up, tail raised
-  pisik: {
+  // a low sun behind three bands of mist
+  ciskin: {
     layers: [
-      rect(0.8, 0.5, 0.94, 0.98, 'mark', 0.07),
-      poly('ink', [0.3, 0.3], [0.3, 0.02], [0.47, 0.16]),
-      poly('ink', [0.7, 0.3], [0.7, 0.02], [0.53, 0.16]),
-      circle(0.5, 0.34, 0.22, 'ink'),
-      poly('ink', [0.32, 0.5], [0.68, 0.5], [0.84, 0.98], [0.16, 0.98]),
-      circle(0.42, 0.33, 0.045, 'field'),
-      circle(0.58, 0.33, 0.045, 'field'),
+      circle(0.66, 0.36, 0.28, 'ink'),
+      rect(0.04, 0.3, 0.7, 0.44, 'mark', 0.07),
+      rect(0.24, 0.52, 0.96, 0.66, 'mark', 0.07),
+      rect(0.1, 0.74, 0.8, 0.88, 'mark', 0.07),
     ],
   },
-  // two lentils
-  mercimek: {
+  // a gazelle's head with lyre-shaped horns
+  ceyran: {
     layers: [
-      ellipse(0.62, 0.66, 0.34, 0.22, -0.5, 'ink'),
-      ellipse(0.4, 0.38, 0.38, 0.25, -0.5, 'mark'),
+      poly('mark', [0.36, 0.36], [0.2, 0.14], [0.26, 0.0], [0.34, 0.12], [0.44, 0.34]),
+      poly('mark', [0.64, 0.36], [0.8, 0.14], [0.74, 0.0], [0.66, 0.12], [0.56, 0.34]),
+      poly('ink', [0.3, 0.36], [0.7, 0.36], [0.6, 0.86], [0.5, 0.98], [0.4, 0.86]),
+      poly('ink', [0.3, 0.38], [0.12, 0.5], [0.32, 0.5]),
+      poly('ink', [0.7, 0.38], [0.88, 0.5], [0.68, 0.5]),
+      circle(0.41, 0.52, 0.045, 'field'),
+      circle(0.59, 0.52, 0.045, 'field'),
+    ],
+  },
+  // a falcon with spread wings, head turned
+  togrul: {
+    layers: [
+      poly('mark', [0.0, 0.3], [0.5, 0.62], [1.0, 0.3], [0.9, 0.56], [0.5, 0.9], [0.1, 0.56]),
+      circle(0.5, 0.36, 0.14, 'ink'),
+      poly('ink', [0.6, 0.32], [0.76, 0.38], [0.6, 0.44]),
+      poly('ink', [0.4, 0.62], [0.6, 0.62], [0.5, 0.98]),
     ],
   },
   // an armudu (pear-shaped) tea glass on its saucer
-  cayton: {
+  armudu: {
     layers: [
       poly(
         'ink',
@@ -209,7 +249,7 @@ export const EMBLEMS: Readonly<Record<string, EmblemSpec>> = {
     ],
   },
   // two coins, one with a hole like an old qəpik
-  pulpay: {
+  qepik: {
     layers: [
       circle(0.36, 0.58, 0.34, 'ink'),
       circle(0.64, 0.42, 0.36, 'field'),
@@ -217,61 +257,45 @@ export const EMBLEMS: Readonly<Record<string, EmblemSpec>> = {
       circle(0.64, 0.42, 0.11, 'field'),
     ],
   },
-  // a spiky microbe
-  mikrob: {
+  // a calligrapher's pen nib with its slit and breather hole
+  xettat: {
     layers: [
-      ...[0, 1, 2, 3, 4, 5, 6, 7].map((k) => spoke(0.5, 0.5, 0.2, 0.44, (k * Math.PI) / 4, 'mark')),
-      ...[0, 1, 2, 3, 4, 5, 6, 7].map((k) =>
-        circle(
-          0.5 + 0.42 * Math.cos((k * Math.PI) / 4),
-          0.5 + 0.42 * Math.sin((k * Math.PI) / 4),
-          0.07,
-          'mark',
-        ),
-      ),
-      circle(0.5, 0.5, 0.3, 'mark'),
-      circle(0.5, 0.5, 0.12, 'ink'),
-      circle(0.36, 0.38, 0.04, 'field'),
-      circle(0.64, 0.64, 0.04, 'field'),
+      poly('mark', [0.5, 0.98], [0.16, 0.42], [0.3, 0.04], [0.7, 0.04], [0.84, 0.42]),
+      rect(0.47, 0.5, 0.53, 0.98, 'field'),
+      circle(0.5, 0.44, 0.09, 'field'),
+      rect(0.3, 0.04, 0.7, 0.14, 'ink'),
     ],
   },
-  // a pomegranate
-  heykel: {
+  // an ear of barley on its stalk
+  arpali: {
     layers: [
-      circle(0.5, 0.6, 0.38, 'mark'),
-      poly(
-        'mark',
-        [0.36, 0.3],
-        [0.37, 0.03],
-        [0.45, 0.15],
-        [0.5, 0.02],
-        [0.55, 0.15],
-        [0.63, 0.03],
-        [0.64, 0.3],
-      ),
-      circle(0.36, 0.52, 0.08, 'ink'),
+      rect(0.47, 0.1, 0.53, 0.98, 'ink'),
+      ...[0.18, 0.36, 0.54].flatMap((y) => [
+        ellipse(0.38, y + 0.06, 0.13, 0.07, -0.6, 'mark'),
+        ellipse(0.62, y + 0.06, 0.13, 0.07, 0.6, 'mark'),
+      ]),
+      ellipse(0.5, 0.08, 0.07, 0.1, 0, 'mark'),
     ],
   },
-  // a macaroni elbow with ridges
-  makaron: {
+  // three tongues of heat haze
+  qizmar: {
     layers: [
-      circle(0.1, 0.9, 0.86, 'ink'),
-      circle(0.1, 0.9, 0.44, 'field'),
-      rect(0, 0, 0.1, 1, 'field'),
-      rect(0, 0.9, 1, 1, 'field'),
-      ...[0.3, 0.75, 1.2].map((a) => spoke(0.1, 0.9, 0.44, 0.86, -a, 'mark')),
+      rising(0.2, 0.06, 0.18, 'mark'),
+      rising(0.5, 0.06, 0.18, 'ink'),
+      rising(0.8, 0.06, 0.18, 'mark'),
     ],
   },
-  // a drop of qatıq in an orange disc
-  qatiqade: {
+  // a drop of spring water in a stone ring
+  cesme: {
     layers: [
-      circle(0.5, 0.5, 0.49, 'mark'),
-      circle(0.5, 0.62, 0.22, 'ink'),
-      poly('ink', [0.5, 0.12], [0.29, 0.56], [0.71, 0.56]),
+      circle(0.5, 0.5, 0.49, 'ink'),
+      circle(0.5, 0.5, 0.38, 'field'),
+      circle(0.5, 0.6, 0.2, 'mark'),
+      poly('mark', [0.5, 0.16], [0.31, 0.56], [0.69, 0.56]),
     ],
   },
   // a coffee bean
-  levengi: {
+  kozleme: {
     layers: [
       ellipse(0.5, 0.5, 0.44, 0.3, -0.8, 'mark'),
       ellipse(0.5, 0.5, 0.32, 0.04, -0.8, 'field'),

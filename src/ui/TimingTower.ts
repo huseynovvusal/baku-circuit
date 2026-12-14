@@ -22,6 +22,21 @@ export interface TowerStanding extends Standing {
   readonly finished?: boolean;
   /** retired */
   readonly out?: boolean;
+  /** in the pit lane or standing in its box */
+  readonly pit?: boolean;
+}
+
+/**
+ * The gap column of one row: ÇIXDI for a retired car, LİDER / QALİB for the first, PİT for a car in the pit
+ * lane (its last gap would be stale), else the interval or the gap to the leader ("+1.234", "+1 DÖV").
+ */
+export function towerGapText(s: TowerStanding, interval: boolean, final: boolean): string {
+  if (s.out) return 'ÇIXDI';
+  if (s.pit && !final) return 'PİT';
+  if (s.position === 1) return final ? 'QALİB' : 'LİDER';
+  return interval && !final
+    ? formatGap(s.interval, s.lapsDownAhead)
+    : formatGap(s.gap, s.lapsDown);
 }
 
 /** Rows shown on a narrow screen besides the player and the cars right around them. */
@@ -71,8 +86,11 @@ export class TimingTower {
   constructor(
     parent: HTMLElement,
     entries: readonly TowerEntry[],
-    private readonly playerId: number,
+    /** the highlighted row: the player, or the car a replay follows (setFocus) */
+    private playerId: number,
     private readonly totalLaps: number,
+    /** the head: 'QRAN PRİ' or 'SPRİNT' */
+    heading = 'QRAN PRİ',
   ) {
     this.root.className = 'tower';
     const brand = document.createElement('div');
@@ -80,7 +98,7 @@ export class TimingTower {
     const mark = document.createElement('i');
     mark.className = 'mark';
     const name = document.createElement('span');
-    name.textContent = 'QRAN PRİ';
+    name.textContent = heading;
     brand.append(mark, name);
     const head = document.createElement('div');
     head.className = 'tw-lap';
@@ -186,6 +204,7 @@ export class TimingTower {
         fastestId === s.id ? 'fastest' : '',
         s.finished ? 'done' : '',
         s.out ? 'out' : '',
+        s.pit && !final ? 'in-pit' : '',
         slot < 0 ? 'off' : '',
         s.position === 1 ? 'p1' : '',
       ].join(' ');
@@ -193,15 +212,7 @@ export class TimingTower {
         r.state = state;
         r.el.className = `row${s.id === this.playerId ? ' me' : ''} ${state}`;
       }
-      const text = s.out
-        ? 'ÇIXDI'
-        : s.position === 1
-          ? final
-            ? 'QALİB'
-            : 'LİDER'
-          : this.interval && !final
-            ? formatGap(s.interval, s.lapsDownAhead)
-            : formatGap(s.gap, s.lapsDown);
+      const text = towerGapText(s, this.interval, final);
       if (text !== r.gapText) r.gap.textContent = r.gapText = text;
       const set = tyres?.(s.id);
       if (set) {
@@ -220,6 +231,13 @@ export class TimingTower {
         r.secs.forEach((el, i) => (el.className = colours[i] ?? ''));
       }
     }
+  }
+
+  /** Highlight another car's row (a replay's followed car). */
+  setFocus(id: number): void {
+    if (id === this.playerId) return;
+    this.playerId = id;
+    for (const r of this.rows.values()) r.state = '\u0000';
   }
 
   /** Slot of each shown row. On a narrow screen: the top three plus the player and the cars beside them. */

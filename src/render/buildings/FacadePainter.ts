@@ -271,6 +271,7 @@ class WallPainter {
         0.5,
         this.bottom - s.cornicePx,
       );
+    if (s.windows === 'loggia') this.loggia(start, bay, count);
     if (s.woodBalconies && this.storeys > 0 && count >= 2) this.woodBalcony(start, bay, count);
     if (s.pilasters && this.storeys > 0)
       for (let i = 0; i <= count; i++) this.pilaster(start + i * bay);
@@ -504,6 +505,50 @@ class WallPainter {
         break;
       }
       default:
+    }
+  }
+
+  /**
+   * Giant arches from under the cornice to the foot of the wall, one per bay, on stone piers with half
+   * columns. The storeys behind show through each arch as slab lines and glazing in the shade of the vault.
+   */
+  private loggia(start: number, bay: number, count: number): void {
+    const s = this.spec;
+    const b = this.brush;
+    const top = s.cornicePx + 4;
+    const bottom = this.bottom - 2;
+    const pier = Math.max(5, Math.round(bay * 0.26));
+    const w = bay - pier;
+    const r = w / 2;
+    const recess = shade(s.wall, 0.42);
+    const slab = shade(s.wall, 0.58);
+    for (let i = 0; i < count; i++) {
+      const x = start + i * bay + pier / 2;
+      this.arch(x, top, w, bottom - top, recess, s.trim);
+      // the storeys inside: a slab line, then a window wall up to the next slab
+      for (let y = top + r + 1; y + 8 < bottom; y += s.storeyPx) {
+        const h = Math.min(s.storeyPx - 6, bottom - y - 4);
+        const glass = this.glass(this.roll(i, Math.round(y)));
+        b.rect(slab, x, y, w, 1);
+        b.rect(shade(glass, 0.82), x + 2, y + 3, w - 4, h);
+        b.rect(mix(glass, 0xffffff, 0.15), x + 2, y + 3, w - 4, 0.5);
+        for (let k = 1; k < 3; k++) b.rect(slab, x + 2 + ((w - 4) * k) / 3, y + 3, 0.5, h);
+      }
+      // a stone balustrade across the foot of the arch
+      b.rect(s.trim, x, bottom - 6, w, 1);
+      for (let px = x + 1; px < x + w - 0.5; px += 2)
+        b.rect(shade(s.trim, 0.9), px, bottom - 5, 1, 4);
+      // keystone
+      b.rect(s.trim, x + r - 1.5, top - 2, 3, 3);
+    }
+    // half columns on the piers: shaft, capital, base
+    for (let i = 0; i <= count; i++) {
+      const px = start + i * bay;
+      b.rect(s.trim, px - 1.5, top + 2, 3, bottom - top - 2);
+      b.rect(shade(s.trim, 0.84), px + 0.75, top + 2, 0.75, bottom - top - 2);
+      b.rect(s.trim, px - 2.5, top, 5, 2);
+      b.rect(shade(s.trim, 0.8), px - 2.5, top + 2, 5, 0.5);
+      b.rect(s.trim, px - 2.5, bottom - 2, 5, 2);
     }
   }
 

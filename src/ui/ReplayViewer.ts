@@ -1,6 +1,7 @@
 import type { RaceControl } from '@/race/RaceControl';
 import type { ReplayPlayer } from '@/race/replay/ReplayTap';
 import type { Car } from '@/sim/Car';
+import { SIM_DT } from '@/sim/Simulation';
 import type { CardTag } from './BroadcastCards';
 import { formatSplit } from './format';
 import './replay.css';
@@ -23,7 +24,12 @@ const PAN_SPEED = 90;
 const TURN_RATE = 1.4;
 
 export interface ViewerActions {
-  /** a jump backwards: reload the page at this tick (the inputs are a stream that runs forwards only) */
+  /**
+   * A jump backwards: put the race back to the latest snapshot at or before this tick (the inputs are a
+   * stream that runs forwards only, so the rest is run again from there). False: no snapshot to go back to.
+   */
+  readonly rewindTo: (tick: number) => boolean;
+  /** a jump backwards without a snapshot: reload the page at this tick */
   readonly reloadAt: (tick: number, follow: number | null, speed: number) => void;
   readonly exportFile: () => void;
   readonly importFile: (file: File) => void;
@@ -187,15 +193,20 @@ export class ReplayViewer {
     REPLAY_SPEEDS.forEach((v, i) => this.speedButtons[i]?.classList.toggle('on', v === s));
   }
 
-  /** The leader's previous or next lap; backwards reloads the page at that tick. */
+  /**
+   * The leader's previous or next lap. Back one lap from well into a lap is the start of this lap, as on a
+   * media player; backwards restores a snapshot in the page (no reload) and runs on to the lap start.
+   */
   private jumpLap(dir: number): void {
     const p = this.player;
-    const lap = Math.max(1, Math.min(this.game.race.laps, this.game.race.leaderLap + dir));
-    const target = p.lapStart(lap);
-    if (target >= p.tick) {
-      p.seekTo(target);
-      if (!this.playing) this.setPlaying(true);
-    } else this.actions.reloadAt(target, this.game.follow, this.speed);
+    const target = lapJumpTarget(p, this.game.race.laps, dir);
+    if (target < p.tick && !this.actions.rewindTo(target)) {
+      this.actions.reloadAt(target, this.game.follow, this.speed);
+      return;
+    }
+    p.seekTo(target);
+    if (!this.playing) this.setPlaying(true);
+    this.shown = '';
   }
 
   /** The car ahead (-1) or behind (+1) the followed one in the running order. */
@@ -259,6 +270,28 @@ export class ReplayViewer {
     else return;
     e.preventDefault();
   }
+}
+
+/** Seconds into a lap after which "back" restarts that lap rather than going to the one before. */
+const RESTART_LAP_AFTER = 3;
+
+/** What a lap jump needs of the replay player. */
+export interface LapClock {
+  readonly tick: number;
+  lapAt(tick: number): number;
+  lapStart(lap: number): number;
+}
+
+/**
+ * The tick a lap jump goes to: the start of the next lap (forwards), or of this lap once it has run a few
+ * seconds and else of the one before (backwards). Pure.
+ */
+export function lapJumpTarget(p: LapClock, raceLaps: number, dir: number, dt = SIM_DT): number {
+  const lap = p.lapAt(p.tick);
+  // forwards never goes back (on the last lap it stays where it is)
+  if (dir > 0) return Math.max(p.tick, p.lapStart(Math.min(raceLaps, lap + 1)));
+  const into = (p.tick - p.lapStart(lap)) * dt;
+  return p.lapStart(Math.max(1, into > RESTART_LAP_AFTER ? lap : lap - 1));
 }
 
 function el(tag: string, className = '', text = ''): HTMLElement {

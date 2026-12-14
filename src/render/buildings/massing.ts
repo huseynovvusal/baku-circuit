@@ -1,6 +1,6 @@
 import { chance, type BuildingPlan } from './BuildingPlan';
+import { governmentHouse } from './governmentHouse';
 import {
-  boxRing,
   circleRing,
   cornerPoints,
   isConvex,
@@ -40,7 +40,7 @@ export function massBuilding(plan: BuildingPlan, ring: Ring): PrismSpec[] {
     case 'flameTower':
       return flame(ring, h, skin);
     case 'governmentHouse':
-      return [body, ...turrets(ring, h, skin.facade.wall, 30)];
+      return governmentHouse(ring, h);
     case 'philharmonic': {
       const out = [body, ...centreDome(ring, h, 0.2, DOME_GREY, skin.facade.wall)];
       const corners = cornerPoints(ring, 5, 100);
@@ -144,43 +144,19 @@ function minaret(ring: Ring, base: number, tone: number): PrismSpec[] {
   ];
 }
 
-/** Small roof pavilions with a pinnacle on the outward corners (the skyline of Government House). */
-function turrets(ring: Ring, base: number, tone: number, max: number): PrismSpec[] {
-  const corners = cornerPoints(ring, 2.6, 110);
-  const out: PrismSpec[] = [];
-  const skin = plainSkin(tone);
-  for (let i = 0; i + 1 < corners.length && i < max * 2; i += 2) {
-    const x = corners[i] ?? 0;
-    const y = corners[i + 1] ?? 0;
-    out.push({ ring: boxRing(x - 1.6, y - 1.6, x + 1.6, y + 1.6), z0: base, z1: base + 3.2, skin });
-    out.push({
-      ring: boxRing(x - 0.9, y - 0.9, x + 0.9, y + 0.9),
-      z0: base + 3.2,
-      z1: base + 5.4,
-      skin,
-    });
-    out.push({
-      ring: boxRing(x - 0.3, y - 0.3, x + 0.3, y + 0.3),
-      z0: base + 5.4,
-      z1: base + 7.4,
-      skin,
-    });
-  }
-  return out;
+/** Tiers of a Flame Tower: many short ones so the curl reads as a curve, not as a stack of boxes. */
+const FLAME_TIERS = 12;
+
+/** Width share of a Flame Tower at height share `f`: a tall body that curls in to a tip. */
+export function flameWidth(f: number): number {
+  const t = Math.min(1, Math.max(0, f));
+  return Math.pow(1 - Math.pow(t, 2.2), 0.6);
 }
 
-/** Height shares and widths of the tiers of a Flame Tower: a tall body that curls in to a tip. */
-const FLAME_PROFILE: readonly (readonly [number, number])[] = [
-  [0, 1],
-  [0.34, 0.96],
-  [0.52, 0.88],
-  [0.66, 0.77],
-  [0.77, 0.63],
-  [0.86, 0.47],
-  [0.93, 0.3],
-  [0.98, 0.14],
-  [1, 0],
-];
+/** Height share of the bottom of tier `k`: tiers get shorter towards the tip, where the curve is steepest. */
+function flameTierBase(k: number): number {
+  return 1 - Math.pow(1 - k / FLAME_TIERS, 1.25);
+}
 
 function flame(ring: Ring, h: number, skin: Skin): PrismSpec[] {
   const [cx, cy] = ringCentroid(ring);
@@ -199,11 +175,11 @@ function flame(ring: Ring, h: number, skin: Skin): PrismSpec[] {
   const out: PrismSpec[] = [];
   // the tiers above the first have no street level
   const upper: Skin = { ...skin, facade: { ...skin.facade, minGroundPx: 0, ground: 'plain' } };
-  for (let k = 0; k + 1 < FLAME_PROFILE.length; k++) {
-    const [f0, width] = FLAME_PROFILE[k] ?? [0, 1];
-    const [f1] = FLAME_PROFILE[k + 1] ?? [1, 0];
+  for (let k = 0; k < FLAME_TIERS; k++) {
+    const f0 = flameTierBase(k);
+    const f1 = flameTierBase(k + 1);
     out.push({
-      ring: scaleRing(ring, tipX, tipY, width),
+      ring: scaleRing(ring, tipX, tipY, flameWidth(f0)),
       z0: h * f0,
       z1: h * f1,
       skin: k === 0 ? skin : upper,

@@ -5,6 +5,8 @@ const GATES_PER_LAP = 120;
 /** Lap timing uses three equal sectors until the official sector lines are placed. */
 export const SECTORS = 3;
 const GATES_PER_SECTOR = GATES_PER_LAP / SECTORS;
+/** Timing lines each car remembers its crossing times for: two laps, enough for any car on the lead lap. */
+const MEMORY = 2 * GATES_PER_LAP;
 
 /** The part of a car the board reads. */
 export interface TimedCar {
@@ -19,6 +21,9 @@ interface Timing {
   /** highest timing line crossed so far, and when */
   gate: number | null;
   gateTime: number;
+  /** the latest MEMORY crossings: line number and time, at index line mod MEMORY */
+  readonly lines: Float64Array;
+  readonly times: Float64Array;
   /** start of the sector and lap being driven; null until the first line or sector line */
   sectorStart: number | null;
   lapStart: number | null;
@@ -57,8 +62,6 @@ export interface Standing {
  */
 export class RaceBoard {
   private readonly cars = new Map<number, Timing>();
-  /** the time the first car crossed each timing line */
-  private readonly firstAt = new Map<number, number>();
   private lastTime: number | null = null;
   private readonly gateLength: number;
   /** best lap of the session and who set it; `fastestSerial` counts new session bests */
@@ -104,6 +107,8 @@ export class RaceBoard {
           lastDistance: car.lapDistance,
           gate: null,
           gateTime: time,
+          lines: new Float64Array(MEMORY).fill(NaN),
+          times: new Float64Array(MEMORY),
           sectorStart: null,
           lapStart: null,
           crossings: 0,
@@ -113,11 +118,6 @@ export class RaceBoard {
           colours: Array.from({ length: SECTORS }, () => null),
           deleted: false,
         });
-        // the car already stands past the timing lines behind it: a car further back that crosses one of
-        // them later is that much behind, not the first there (which made mid-field gaps read +0.000)
-        const at = Math.floor(p / this.gateLength);
-        for (let g = at; g > at - GATES_PER_SECTOR; g--)
-          if (!this.firstAt.has(g)) this.firstAt.set(g, time);
         continue;
       }
       let step = car.lapDistance - t.lastDistance;
@@ -139,7 +139,9 @@ export class RaceBoard {
   private cross(id: number, t: Timing, gate: number, at: number): void {
     t.gate = gate;
     t.gateTime = at;
-    if (!this.firstAt.has(gate)) this.firstAt.set(gate, at);
+    const slot = ((gate % MEMORY) + MEMORY) % MEMORY;
+    t.lines[slot] = gate;
+    t.times[slot] = at;
     if (gate % GATES_PER_SECTOR !== 0) return;
     const sector = (((gate / GATES_PER_SECTOR - 1) % SECTORS) + SECTORS) % SECTORS;
     if (t.sectorStart !== null) {
@@ -172,22 +174,23 @@ export class RaceBoard {
     t.lapStart = at;
   }
 
-  /** The running order with gaps, leader first. */
+  /**
+   * The running order with gaps, leader first. A gap (and an interval) is the time between two cars at the
+   * latest timing line both have crossed, as on a real timing screen; null until there is one, so a grid
+   * that has not moved yet, or a car that has stood still since, never reads as a made-up gap.
+   */
   standings(): Standing[] {
     const order = [...this.cars.entries()].sort((a, b) => b[1].progress - a[1].progress);
     const leader = order[0]?.[1];
     const out: Standing[] = [];
-    let aheadGap: number | null = null;
-    let aheadProgress = leader?.progress ?? 0;
+    let ahead: Timing | undefined;
     order.forEach(([id, t], i) => {
       const lapsDown = leader ? Math.floor((leader.progress - t.progress) / this.trackLength) : 0;
-      const lapsDownAhead = Math.floor((aheadProgress - t.progress) / this.trackLength);
-      const first = t.gate === null ? undefined : this.firstAt.get(t.gate);
-      const gap = i === 0 ? 0 : first === undefined ? null : t.gateTime - first;
-      const interval = i === 0 || gap === null || aheadGap === null ? null : gap - aheadGap;
+      const lapsDownAhead = ahead ? Math.floor((ahead.progress - t.progress) / this.trackLength) : 0;
+      const gap = i === 0 ? 0 : leader ? timeBehind(t, leader) : null;
+      const interval = i === 0 || !ahead ? null : timeBehind(t, ahead);
       out.push({ id, position: i + 1, gap, interval, lapsDown, lapsDownAhead });
-      aheadGap = gap;
-      aheadProgress = t.progress;
+      ahead = t;
     });
     return out;
   }
@@ -217,4 +220,15 @@ export class RaceBoard {
         best = t.bestLap;
     return best;
   }
+}
+
+/** Seconds `car` crossed the latest timing line both have crossed after `other` did; null without one. */
+function timeBehind(car: Timing, other: Timing): number | null {
+  if (car.gate === null) return null;
+  for (let g = car.gate; g > car.gate - MEMORY; g--) {
+    const slot = ((g % MEMORY) + MEMORY) % MEMORY;
+    if (car.lines[slot] !== g) return null;
+    if (other.lines[slot] === g) return (car.times[slot] ?? 0) - (other.times[slot] ?? 0);
+  }
+  return null;
 }

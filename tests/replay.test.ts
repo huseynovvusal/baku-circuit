@@ -6,6 +6,8 @@ import { ByteReader, ByteWriter } from '@/race/replay/bytes';
 import { InputDecoder, InputEncoder, INPUT_SCALE } from '@/race/replay/inputCodec';
 import { packReplay, stateHash, toJson, unpackReplay } from '@/race/replay/Replay';
 import { ReplayPlayer, ReplayRecorder, type InputTap } from '@/race/replay/ReplayTap';
+import { RewindBuffer, StateSnapshot } from '@/race/replay/Rewind';
+import { lapJumpTarget } from '@/ui/ReplayViewer';
 import { slotCentre, startGrid } from '@/race/StartGrid';
 import { StartLights } from '@/race/StartLights';
 import { Car } from '@/sim/Car';
@@ -152,5 +154,120 @@ describe('replay determinism', () => {
       if (tick === 1500) inputs[2] = { steer: 1, throttle: 1, brake: 0 };
     };
     expect(run(tampered)).not.toBe(recorded);
+  });
+});
+
+describe('replay rewind (a jump back without reloading)', () => {
+  const CARS = 5;
+  const TICKS = Math.round(20 / SIM_DT);
+  /** A Baku race stepped like Game.advance; `before` is told every step's tick between two steps. */
+  function race(tap: InputTap) {
+    const walls = new TrackWalls(bakuTrack);
+    const collider = new WallCollider(walls.segments);
+    const sim = new Simulation(bakuTrack, collider);
+    const profile = new SpeedProfile(bakuTrack, FORMULA_SPEC);
+    for (const slot of startGrid(CARS))
+      sim.addCar(FORMULA_SPEC, slotCentre(slot, FORMULA_SPEC.length), slot.offset);
+    const drivers = sim.cars.map(
+      (_, i) =>
+        new RaceDriver(bakuTrack, profile, sim.cars, { pace: 0.93 + i * 0.01, line: 0 }, SIM_DT),
+    );
+    const control = new RaceControl(
+      { laps: 2, trackLength: bakuTrack.length, lineAt: 0, dt: SIM_DT, lights: new StartLights(3, SIM_DT) },
+      sim.cars,
+    );
+    const raw: (CarInput | undefined)[] = [];
+    const fed: CarInput[] = [];
+    const step = (): void => {
+      if (!tap.replaying) sim.cars.forEach((car, i) => (raw[i] = drivers[i]?.control(car)));
+      tap.step(sim.tick, raw, sim.cars);
+      const held = control.holding(sim.tick);
+      sim.cars.forEach((_, i) => (fed[i] = held ? NO_INPUT : (raw[i] ?? NO_INPUT)));
+      sim.step(fed);
+      tap.observe?.(control.step(sim.cars, sim.tick), sim.tick);
+    };
+    const state = {
+      roots: [sim, control, drivers, raw, fed, tap],
+      skip: new Set<object>([bakuTrack, walls, walls.segments, collider, profile]),
+    };
+    return { sim, control, step, state };
+  }
+
+  it('restoring a snapshot and running on gives the same end state, bit for bit', () => {
+    const recorder = new ReplayRecorder({ track: 'baku' });
+    const live = race(recorder);
+    for (let t = 0; t < TICKS; t++) live.step();
+    const recorded = stateHash(live.sim.cars);
+    const replay = unpackReplay(packReplay(recorder.finish('now', live.sim.cars)));
+
+    const player = new ReplayPlayer(replay);
+    const r = race(player);
+    const marks = [0, 600, 1200, 1800];
+    const buffer = new RewindBuffer(() => r.state, marks);
+    player.onStep = (tick) => {
+      buffer.before(tick);
+    };
+    for (let t = 0; t < TICKS; t++) r.step();
+    expect(buffer.count).toBe(marks.length);
+    player.check(r.sim.cars, r.sim.tick);
+    expect(player.verified).toBe(true);
+    expect(stateHash(r.sim.cars)).toBe(recorded);
+
+    // back to tick 1200 (the snapshot at or before 1500), then on to the end again: the same race
+    const snap = buffer.at(1500);
+    expect(snap?.tick).toBe(1200);
+    snap?.restore();
+    expect(r.sim.tick).toBe(1200);
+    expect(player.tick).toBe(1200);
+    expect(player.verified).toBeNull();
+    while (r.sim.tick < TICKS) r.step();
+    player.check(r.sim.cars, r.sim.tick);
+    expect(stateHash(r.sim.cars)).toBe(recorded);
+    expect(player.verified).toBe(true);
+    expect(r.control.leaderLap).toBeGreaterThanOrEqual(1);
+
+    // and all the way back to the first step
+    buffer.at(0)?.restore();
+    expect(r.sim.tick).toBe(0);
+    while (r.sim.tick < TICKS) r.step();
+    expect(stateHash(r.sim.cars)).toBe(recorded);
+  });
+
+  it('a snapshot puts back objects, arrays, maps and sets in place and drops later fields', () => {
+    const shared = { n: 1 };
+    const obj: { a: number; list: number[]; m: Map<string, { n: number }>; s: Set<number>; late?: number } =
+      { a: 1, list: [1, 2], m: new Map([['x', shared]]), s: new Set([1]) };
+    const geometry = { big: [1, 2, 3] };
+    const root = { obj, geometry, typed: new Float64Array([5]) };
+    const snap = StateSnapshot.take([root], new Set([geometry]), 7);
+    obj.a = 2;
+    obj.list.push(3);
+    shared.n = 9;
+    obj.m.set('y', { n: 3 });
+    obj.s.add(2);
+    obj.late = 4;
+    geometry.big.push(4);
+    snap.restore();
+    expect(obj).toEqual({ a: 1, list: [1, 2], m: new Map([['x', { n: 1 }]]), s: new Set([1]) });
+    expect(obj.m.get('x')).toBe(shared);
+    // skipped objects are left as they are
+    expect(geometry.big).toEqual([1, 2, 3, 4]);
+    expect(snap.tick).toBe(7);
+  });
+
+  it('a lap jump goes to the next lap start, or back to this lap or the one before', () => {
+    const laps = [1000, 2000, 3000];
+    const clock = (tick: number) => ({
+      tick,
+      lapAt: (t: number): number => 1 + laps.filter((l) => l <= t).length,
+      lapStart: (lap: number): number => (lap <= 1 ? 0 : (laps[lap - 2] ?? 4000)),
+    });
+    expect(lapJumpTarget(clock(1500), 4, 1)).toBe(2000);
+    // well into lap 2: back to its start; just after it began: to lap 1
+    expect(lapJumpTarget(clock(1500), 4, -1)).toBe(1000);
+    expect(lapJumpTarget(clock(1100), 4, -1)).toBe(0);
+    expect(lapJumpTarget(clock(100), 4, -1)).toBe(0);
+    // on the last lap forwards stays put
+    expect(lapJumpTarget(clock(3500), 4, 1)).toBe(3500);
   });
 });

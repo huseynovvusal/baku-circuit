@@ -14,6 +14,11 @@ import { overlapsCore, Scene, type SceneItem, type ScreenBox } from '@/render/Sc
 import { Car } from '@/sim/Car';
 import { FORMULA_SPEC } from '@/sim/CarSpec';
 import type { CarInput } from '@/sim/types';
+import { aidsFor } from '@/sim/DriverAids';
+import { Simulation } from '@/sim/Simulation';
+import { WallCollider } from '@/sim/WallCollider';
+import { bakuTrack } from '@/world/baku';
+import { overtakeLines } from '@/world/overtakeLines';
 import { VoxKind, type Vox } from '@/voxel/Vox';
 
 const DT = 1 / 120;
@@ -46,23 +51,45 @@ describe('CarAnim', () => {
     expect(anim.frontHeat).toBeLessThan(hot * 0.3);
   });
 
-  it('opens the flap only flat out on a straight, and shuts it on the brakes', () => {
+  it('draws the rear wing flap as Straight Mode opens it', () => {
     const anim = new CarAnim();
     const car = carAt(75);
     car.throttle = 1;
-    run(anim, car, 0.4);
+    run(anim, car, 1);
+    // flat out but outside a Straight Mode zone: the flap stays shut
     expect(anim.flapOpen).toBe(false);
-    run(anim, car, 0.6);
+    car.aids.flaps.flap = 0.3;
+    run(anim, car, DT);
+    expect(anim.flapOpen).toBe(false);
+    car.aids.flaps.flap = 1;
+    run(anim, car, DT);
     expect(anim.flapOpen).toBe(true);
-    car.throttle = 0;
-    car.brake = 1;
-    run(anim, car, 0.2);
+    car.aids.flaps.flap = 0.2;
+    run(anim, car, DT);
     expect(anim.flapOpen).toBe(false);
-    const slow = new CarAnim();
-    const crawling = carAt(40);
-    crawling.throttle = 1;
-    run(slow, crawling, 2);
-    expect(slow.flapOpen).toBe(false);
+  });
+
+  it('opens the flap on a Straight Mode straight in the simulation, and shuts it on the brakes', () => {
+    const sim = new Simulation(bakuTrack, new WallCollider([]));
+    sim.aids = aidsFor(bakuTrack, overtakeLines(bakuTrack), false);
+    const zone = sim.aids.zones[0];
+    if (!zone) throw new Error('no Straight Mode zone');
+    const car = sim.addCar(FORMULA_SPEC, zone.from + 20, 0);
+    car.vx = Math.cos(car.heading) * 70;
+    car.vy = Math.sin(car.heading) * 70;
+    car.forwardSpeed = 70;
+    const anim = new CarAnim();
+    const go: CarInput = { steer: 0, throttle: 1, brake: 0 };
+    for (let i = 0; i < 60; i++) {
+      sim.step([go]);
+      anim.step(car, DT);
+    }
+    expect(anim.flapOpen).toBe(true);
+    for (let i = 0; i < 60; i++) {
+      sim.step([{ steer: 0, throttle: 0, brake: 1 }]);
+      anim.step(car, DT);
+    }
+    expect(anim.flapOpen).toBe(false);
   });
 
   it('turns the wheels slowly at low speed, caps the pattern rate and blurs when fast', () => {

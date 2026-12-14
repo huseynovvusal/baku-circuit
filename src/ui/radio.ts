@@ -1,6 +1,6 @@
 import { formatLapTime } from '@/race/LapTimer';
 import type { TrackState } from '@/race/Neutralisation';
-import { LIMIT_WARNINGS, type RaceEvent } from '@/race/RaceControl';
+import { LIMIT_WARNINGS, type PenaltyReason, type RaceEvent } from '@/race/RaceControl';
 
 /** Who speaks: the player's race engineer on the team radio, or race control on the official messages. */
 export type RadioSource = 'engineer' | 'control';
@@ -51,19 +51,7 @@ export function radioLines(e: RaceEvent, ctx: RadioContext): RadioLine[] {
     case 'penalty':
       // the race-control notice itself is RaceResult's (top centre)
       if (!mine) return [];
-      return [
-        engineer(
-          e.reason === 'jumpStart'
-            ? `Erkən start. ${String(e.seconds)} saniyə cərimə.`
-            : e.reason === 'trackLimits'
-              ? `${String(e.seconds)} saniyə cərimə aldıq. Limitlərə diqqət!`
-              : e.reason === 'yellowFlag'
-                ? `Sarı bayraq altında ötdük: ${String(e.seconds)} saniyə cərimə.`
-                : e.reason === 'safetyCar'
-                  ? `Neytrallaşdırmada ötmək olmaz: ${String(e.seconds)} saniyə cərimə.`
-                  : `${String(e.seconds)} saniyə cərimə.`,
-        ),
-      ];
+      return [engineer(engineerPenalty(e.reason, e.seconds))];
     case 'fastestLap':
       // the opening lap includes the standing start: not worth a call
       return mine && e.lap > 1
@@ -104,6 +92,21 @@ export function radioLines(e: RaceEvent, ctx: RadioContext): RadioLine[] {
     case 'classified':
       return [];
   }
+}
+
+/** The engineer's line on a time penalty for the player's car, for every reason race control gives. */
+export function engineerPenalty(reason: PenaltyReason, seconds: number): string {
+  const n = `${String(seconds)} saniyə`;
+  const lines: Record<PenaltyReason, string> = {
+    jumpStart: `Erkən start. ${n} cərimə.`,
+    trackLimits: `${n} cərimə aldıq. Limitlərə diqqət!`,
+    stewards: `Stüardlar ${n} cərimə verdi.`,
+    pitSpeeding: `Pit zolağında sürət: ${n} cərimə.`,
+    pitExitLine: `Pit çıxış xəttini keçdik: ${n} cərimə.`,
+    yellowFlag: `Sarı bayraq altında ötdük: ${n} cərimə.`,
+    safetyCar: `Neytrallaşdırmada ötmək olmaz: ${n} cərimə.`,
+  };
+  return lines[reason];
 }
 
 /**

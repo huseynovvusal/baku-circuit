@@ -2,6 +2,7 @@ import type { Gap, ResultRow } from '@/race/classification';
 import { formatLapTime } from '@/race/LapTimer';
 import type { RaceEvent } from '@/race/RaceControl';
 import { hex } from './format';
+import { penaltyLines, penaltyNotice, type PenaltyRecord } from './penalties';
 
 /** Name tag of a car, as the HUD knows it. */
 export interface ResultTag {
@@ -41,11 +42,15 @@ export class RaceResult {
   private readonly panel = document.createElement('div');
   private noticeUntil = 0;
   private shown = false;
+  /** every time penalty announced so far, for the lines under the results */
+  private penalties: PenaltyRecord[] = [];
 
   constructor(
     parent: HTMLElement,
     private readonly tags: ReadonlyMap<number, ResultTag>,
     private readonly laps: number,
+    /** 'YARIŞIN NƏTİCƏSİ' or 'SPRİNTİN NƏTİCƏSİ' */
+    private readonly title = 'YARIŞIN NƏTİCƏSİ',
   ) {
     this.notice.className = 'rc-notice';
     this.panel.className = 'result';
@@ -56,21 +61,13 @@ export class RaceResult {
   observe(events: readonly RaceEvent[], time: number): void {
     for (const e of events) {
       if (e.type === 'penalty') {
-        const why =
-          e.reason === 'jumpStart'
-            ? 'ERKƏN START'
-            : e.reason === 'trackLimits'
-              ? 'TREK LİMİTİ'
-              : e.reason === 'pitSpeeding'
-                ? 'PİT ZOLAĞINDA SÜRƏT'
-                : e.reason === 'pitExitLine'
-                  ? 'PİT ÇIXIŞ XƏTTİ'
-                  : 'STÜARDLAR';
-        this.show(
-          `${this.code(e.carId)} · ${String(e.seconds)} SAN. CƏRİMƏ · ${why}`,
-          'penalty',
-          time,
-        );
+        this.penalties.push({
+          carId: e.carId,
+          seconds: e.seconds,
+          reason: e.reason,
+          tick: e.tick,
+        });
+        this.show(penaltyNotice(this.code(e.carId), e.seconds, e.reason), 'penalty', time);
       } else if (e.type === 'chequered') {
         this.show(`FİNİŞ · QALİB ${this.code(e.carId)}`, 'chequered', time);
       } else if (e.type === 'retired') {
@@ -90,7 +87,7 @@ export class RaceResult {
     const head = document.createElement('div');
     head.className = 'res-head';
     const title = document.createElement('span');
-    title.textContent = 'YARIŞIN NƏTİCƏSİ';
+    title.textContent = this.title;
     const sub = document.createElement('span');
     sub.className = 'res-sub';
     sub.textContent = `BAKI · ${String(this.laps)} DÖVRƏ`;
@@ -126,8 +123,34 @@ export class RaceResult {
       );
       table.append(row);
     }
-    this.panel.replaceChildren(head, table);
+    const lines = penaltyLines(
+      this.penalties,
+      rows.map((r) => r.carId),
+      (id) => this.code(id),
+    );
+    const pens = document.createElement('div');
+    pens.className = 'res-pens';
+    if (lines.length > 0) {
+      const label = document.createElement('b');
+      label.textContent = 'CƏRİMƏLƏR';
+      pens.append(label, ...lines.map((l) => cell(l)));
+    }
+    this.panel.replaceChildren(head, table, ...(lines.length > 0 ? [pens] : []));
     this.panel.classList.add('on');
+  }
+
+  /**
+   * A replay jumped back to `tick`: penalties announced later are forgotten, and the results come down if
+   * the race is no longer classified there.
+   */
+  rewind(tick: number, classified: boolean): void {
+    this.penalties = this.penalties.filter((p) => p.tick <= tick);
+    this.noticeUntil = 0;
+    this.notice.classList.remove('on');
+    if (classified) return;
+    this.shown = false;
+    this.panel.classList.remove('on');
+    this.panel.replaceChildren();
   }
 
   private show(text: string, kind: 'penalty' | 'chequered', time: number): void {

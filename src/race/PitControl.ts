@@ -95,13 +95,20 @@ export interface PitConfig {
   readonly strategy?: PitStrategy | null;
   /** cars that get the driving aids: the limiter switches itself on in the lane, brakes for the speed line */
   readonly assisted?: readonly number[];
-  /** a pitting car never waits longer than this for a clear fast lane behind it, seconds */
+  /** after this long waiting for a clear fast lane the released car needs only FORCED_BEHIND behind it, seconds */
   readonly maxReleaseWait?: number;
 }
 
-/** Release only with no moving car in the fast lane this far behind the box or this far ahead, metres. */
-const RELEASE_BEHIND = 25;
+/**
+ * Release only with no moving car in the fast lane this far behind the box (the released car needs about two
+ * seconds to pull out) or just ahead of it, metres.
+ */
+const RELEASE_BEHIND = 45;
 const RELEASE_AHEAD = 4;
+/** ... nor a car still to stop in its box this far ahead (it slows and turns across), metres. */
+const RELEASE_AHEAD_SLOW = 40;
+/** After the longest wait (a train of cars in the lane) the gap behind may be this short, metres. */
+const FORCED_BEHIND = 22;
 /** A car counts as standing in its box within this distance of the stop point, metres, and below this speed. */
 export const BOX_TOLERANCE = 1;
 export const BOX_SPEED = 0.5;
@@ -372,7 +379,8 @@ export class PitControl {
       this.race?.addPenalty(p.carId, SPEEDING_PENALTY, 'pitSpeeding');
     }
     if (p.phase === 'box') {
-      if (tick >= p.doneTick && (this.releaseClear(p) || tick - p.doneTick > this.maxWaitTicks)) {
+      const waited = tick - p.doneTick > this.maxWaitTicks;
+      if (tick >= p.doneTick && this.releaseClear(p, waited ? FORCED_BEHIND : RELEASE_BEHIND)) {
         p.phase = 'lane';
         p.stopped = true;
         events.push({ type: 'pitRelease', carId: p.carId, tick });
@@ -507,11 +515,15 @@ export class PitControl {
   }
 
   /** No moving car in the fast lane close behind the box (or just ahead of it). */
-  private releaseClear(p: PitCar): boolean {
+  private releaseClear(p: PitCar, behind: number): boolean {
     const box = this.lane.boxOf(p.team).s;
     for (const q of this.list) {
       if (q === p || q.phase !== 'lane') continue;
-      if (q.s > box - RELEASE_BEHIND && q.s < box + RELEASE_AHEAD && q.lateral > BOX_LINE + 2)
+      // in the fast lane, or pulling out of a box behind into it
+      const near = q.s > box - behind && q.s < box + RELEASE_AHEAD;
+      if (near && (q.lateral > BOX_LINE + 2 || q.stopped)) return false;
+      // a car just ahead on its way into its own box slows and turns across the released car's path
+      if (q.stop && !q.stopped && q.s >= box + RELEASE_AHEAD && q.s < box + RELEASE_AHEAD_SLOW)
         return false;
     }
     return true;

@@ -18,21 +18,23 @@ import type { WorldFile } from '@/world/types';
 
 /** Banner models in the order of BARRIER_SPONSORS (brands/placement.ts): the sponsor index of a placement. */
 const AD_BARRIERS: readonly PropId[] = [
-  'adBarrierBuynuz',
-  'adBarrierIlbiz',
-  'adBarrierEmir',
-  'adBarrierDehliz',
-  'adBarrierHeykel',
-  'adBarrierSandiq',
-  'adBarrierAlofon',
-  'adBarrierPirallahi',
+  'adBarrierQigilcim',
+  'adBarrierMesel',
+  'adBarrierLeylek',
+  'adBarrierUlaq',
+  'adBarrierArpali',
+  'adBarrierQenaet',
+  'adBarrierKorpu',
+  'adBarrierIzli',
   'adBarrierVaxtex',
+  // second half of the title sponsor's name on the pit wall (TITLE_SPONSOR_INDEX_B)
+  'adBarrierVaxtexB',
 ];
 /** Banner gantries in the order of GANTRY_SPONSORS (brands/placement.ts). */
 const BANNER_GANTRIES: readonly PropId[] = [
-  'bannerGantryKolaqala',
+  'bannerGantryZogal',
   'bannerGantryKismis',
-  'bannerGantryFalci',
+  'bannerGantryCiskin',
 ];
 
 /** Which models a kind of track-side object may use; the placement's variant picks one. */

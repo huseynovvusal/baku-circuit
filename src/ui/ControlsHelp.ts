@@ -2,10 +2,12 @@ import { button, card, layer, type ShellScreen } from './MenuList';
 
 type Binding = readonly [action: string, keys: readonly string[]];
 
-const KEYBOARD: readonly Binding[] = [
+/** Every key the race reads: KeyboardDriver, PitButtons, the shell (Esc), the sound (M) and the tower (G). */
+export const KEYBOARD: readonly Binding[] = [
   ['QAZ', ['↑', 'W']],
   ['ƏYLƏC', ['↓', 'S', 'BOŞLUQ']],
   ['SÜKAN', ['←', '→', 'A', 'D']],
+  ['ÖTMƏ REJİMİ (BASILI)', ['O']],
   ['PİTƏ GİR (BOX)', ['P']],
   ['PİT LİMİTERİ', ['L']],
   ['FASİLƏ', ['ESC']],
@@ -13,13 +15,26 @@ const KEYBOARD: readonly Binding[] = [
   ['FƏRQ: İNTERVAL / LİDERƏ', ['G']],
 ];
 
-const GAMEPAD: readonly Binding[] = [
+/** GamepadDriver (standard mapping) and the shell's pad reading for the menus. */
+export const GAMEPAD: readonly Binding[] = [
   ['QAZ', ['RT', 'A']],
   ['ƏYLƏC', ['LT', 'X']],
   ['SÜKAN', ['SOL ÇUBUQ', '◂ ▸']],
+  ['ÖTMƏ REJİMİ (BASILI)', ['B']],
   ['FASİLƏ', ['START']],
+  ['MENYUDA GƏZ', ['▴ ▾ ◂ ▸']],
   ['MENYUDA SEÇ', ['A']],
   ['GERİ', ['B']],
+];
+
+/** The replay viewer's keys (ReplayViewer). */
+export const REPLAY: readonly Binding[] = [
+  ['OYNAT / DAYAN', ['BOŞLUQ']],
+  ['SÜRƏT 0.5x-4x', ['1', '2', '3', '4']],
+  ['DÖVRƏ GERİ / İRƏLİ', ['←', '→']],
+  ['MAŞIN', ['↑', '↓']],
+  ['SƏRBƏST KAMERA', ['C']],
+  ['KAMERANI GƏZDİR', ['W A S D', 'Q E']],
 ];
 
 /**
@@ -35,7 +50,13 @@ export class ControlsHelp implements ShellScreen {
   ) {
     const body = document.createElement('div');
     body.className = 'pg-keys';
-    body.append(column('KLAVİATURA', KEYBOARD, false), column('GEYMPAD', GAMEPAD, true));
+    const replay = column('TƏKRARDA', REPLAY, false);
+    replay.className = 'pg-keys-wide';
+    body.append(
+      column('KLAVİATURA', KEYBOARD, false),
+      column('GEYMPAD', GAMEPAD, true),
+      replay,
+    );
     const hint = document.createElement('span');
     hint.textContent = firstRun ? 'ENTER · SÜRMƏYƏ BAŞLA' : 'ESC · GERİ';
     const ok = button(firstRun ? 'BAŞA DÜŞDÜM ▸' : 'GERİ', close, firstRun ? 'go' : '');

@@ -17,7 +17,8 @@ import {
   wallShadeLevel,
   SHADE_LEVELS,
 } from '@/render/buildings/geometry';
-import { massBuilding } from '@/render/buildings/massing';
+import { governmentHouse } from '@/render/buildings/governmentHouse';
+import { flameWidth, massBuilding, type PrismSpec } from '@/render/buildings/massing';
 import { bakuWorld } from '@/world/baku';
 
 const facts = (over: Partial<BuildingFacts> = {}): BuildingFacts => ({
@@ -153,6 +154,71 @@ describe('building plan', () => {
         cy: 40,
       });
       expect(plan.style).toBe('rampart');
+    }
+  });
+});
+
+/** A U-shaped outline like Government House: the court face is its longest wall, the wings reach 60 m out. */
+const U_RING = new Float64Array([
+  0, -60, 20, -60, 20, 0, 100, 0, 100, -60, 120, -60, 120, 15, 65, 15, 65, 17, 55, 17, 55, 15, 0,
+  15,
+]);
+
+const top = (blocks: readonly PrismSpec[]): number => Math.max(...blocks.map((p) => p.z1));
+
+describe('landmark massing', () => {
+  it('builds Government House: body first, tower over the court face, a portal at each wing end', () => {
+    const blocks = governmentHouse(U_RING, 32);
+    expect(blocks[0]?.ring).toBe(U_RING);
+    expect(blocks[0]?.z1).toBe(32);
+    // tower, lantern, spire and flagpole: well above the cornice, as in the photographs (about 66 m)
+    expect(top(blocks)).toBeGreaterThan(60);
+    expect(top(blocks)).toBeLessThan(72);
+    // the tower stands on the middle of the court face
+    const spire = blocks.find((p) => p.z1 === top(blocks));
+    const box = spire ? ringBox(spire.ring) : null;
+    expect(box && (box.x0 + box.x1) / 2).toBeCloseTo(60, 0);
+    // two wing portals standing on the ground, reaching to the wing ends at y = -60
+    const portals = blocks.filter((p) => p.z0 === 0 && p !== blocks[0] && ringBox(p.ring).y0 < -55);
+    expect(portals).toHaveLength(2);
+    // every block stays over the outline's bounding box
+    const outline = ringBox(U_RING);
+    for (const p of blocks) {
+      const b = ringBox(p.ring);
+      expect(b.x0).toBeGreaterThanOrEqual(outline.x0 - 0.01);
+      expect(b.x1).toBeLessThanOrEqual(outline.x1 + 0.01);
+      expect(b.y0).toBeGreaterThanOrEqual(outline.y0 - 1.01);
+      expect(b.y1).toBeLessThanOrEqual(outline.y1 + 0.01);
+    }
+  });
+
+  it('falls back to the plain body for an outline without a court face', () => {
+    const small = boxRing(0, 0, 12, 10);
+    expect(governmentHouse(small, 20)).toHaveLength(1);
+  });
+
+  it('builds the real Government House with its tower and both wing portals', () => {
+    const b = bakuWorld.buildings.find((x) => x.id === 'way/152809510');
+    expect(b).toBeDefined();
+    const ring = b ? ringFromPoints(b.poly) : null;
+    if (!ring) throw new Error('Government House without a ring');
+    const blocks = governmentHouse(ring, 32);
+    expect(top(blocks)).toBeGreaterThan(60);
+    const portals = blocks.filter((p) => p.z0 === 0 && p !== blocks[0]);
+    // centre portal and two wing portals
+    expect(portals).toHaveLength(3);
+  });
+
+  it('narrows a Flame Tower smoothly from full width at the foot to nothing at the tip', () => {
+    expect(flameWidth(0)).toBe(1);
+    expect(flameWidth(1)).toBe(0);
+    let last = 1;
+    for (let f = 0.05; f <= 1; f += 0.05) {
+      const w = flameWidth(f);
+      expect(w).toBeLessThanOrEqual(last);
+      // below the tip, no 5 % of the height takes away more than a fifth of the width
+      expect(last - w).toBeLessThan(0.2);
+      last = w;
     }
   });
 });

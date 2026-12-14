@@ -1,7 +1,7 @@
 import type { Game, GameOptions } from '@/game/Game';
-import { SPRINT_POINTS } from '@/race/classification';
 import { toJson, type Json, type Replay } from '@/race/replay/Replay';
 import { ReplayPlayer, ReplayRecorder } from '@/race/replay/ReplayTap';
+import { RewindBuffer } from '@/race/replay/Rewind';
 import { BroadcastCards, cardTags } from '@/ui/BroadcastCards';
 import {
   downloadReplay,
@@ -10,6 +10,7 @@ import {
   type SaveResult,
 } from '@/ui/replayStore';
 import { ReplayViewer } from '@/ui/ReplayViewer';
+import { raceTitles } from '@/ui/titles';
 import type { WeekendChoice } from './weekend';
 
 /**
@@ -49,8 +50,8 @@ export function replayOptions(options: GameOptions): { [key: string]: Json } {
 }
 
 /** "QRAN PRİ" or "SPRİNT" for the graphics. */
-function raceTitle(points: unknown): string {
-  return Array.isArray(points) && points[0] === SPRINT_POINTS[0] ? 'SPRİNT' : 'QRAN PRİ';
+function raceTitle(points: readonly number[] | undefined): string {
+  return raceTitles(points).tower;
 }
 
 export function raceExtras(
@@ -108,6 +109,11 @@ function playback(q: URLSearchParams, replay: Replay): RaceExtras {
     attach: (game, options, onFrame) => {
       const cards = mountCards(game, raceTitle(options.points));
       const tags = cardTags(game.entries);
+      // snapshots at the first step and every lap start: a jump back restores one in the page
+      const rewind = new RewindBuffer(() => game.rewindState(), player.marks);
+      player.onStep = (tick) => {
+        rewind.before(tick);
+      };
       const seek = num('seek');
       if (seek !== null) player.seekTo(seek);
       const follow = num('follow');
@@ -117,6 +123,14 @@ function playback(q: URLSearchParams, replay: Replay): RaceExtras {
         player,
         tags,
         {
+          rewindTo: (tick) => {
+            const snap = rewind.at(tick);
+            if (!snap) return false;
+            snap.restore();
+            game.rewound();
+            document.documentElement.dataset.rewind = `${String(snap.tick)}/${String(rewind.count)}/${String(rewind.objects)}`;
+            return true;
+          },
           reloadAt: (tick, id, speed) => {
             const p = new URLSearchParams({
               scene: 'replay',

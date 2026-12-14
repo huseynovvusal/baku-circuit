@@ -545,21 +545,6 @@ html:not([data-scene='map']) #hud {
 #race-hud .leds .b.on {
   background: #4f6dff;
 }
-#race-hud .drs {
-  font-size: 0.66em;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  padding: 0.1em 0.5em;
-  color: #5d5d68;
-  border: 1px solid #3b3b45;
-  border-radius: 0.15em;
-}
-#race-hud .drs.on {
-  color: #04150b;
-  background: var(--green);
-  border-color: var(--green);
-}
-
 /* lap box and banners, bottom left */
 #race-hud .left-col {
   position: absolute;
@@ -798,6 +783,23 @@ html:not([data-scene='map']) #hud {
   font-size: 0.86em;
   white-space: nowrap;
   box-shadow: inset 0 -1px 0 var(--line);
+}
+/* the time penalties under the results, one line per car */
+#race-hud .res-pens {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15em;
+  padding: 0.45em 0.9em 0.55em 0.9em;
+  background: var(--panel-2);
+  font-size: 0.72em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--yellow);
+}
+#race-hud .res-pens b {
+  font-size: 0.86em;
+  letter-spacing: 0.16em;
+  color: var(--dim);
 }
 #race-hud .res-row.out {
   color: #73737e;

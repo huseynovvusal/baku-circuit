@@ -128,6 +128,9 @@ const DIAL_ARC = 0.75 * DIAL_C;
 export class Telemetry {
   readonly root = document.createElement('div');
   private readonly place = document.createElement('div');
+  private readonly stripe = document.createElement('i');
+  private readonly name = document.createElement('div');
+  private readonly number = document.createElement('div');
   private readonly speed = document.createElement('div');
   private readonly gear = document.createElement('div');
   private readonly rev: SVGCircleElement;
@@ -160,23 +163,11 @@ export class Telemetry {
     const head = document.createElement('div');
     head.className = 'tm-plate';
     this.place.className = 'place';
-    const stripe = document.createElement('i');
-    stripe.className = 'stripe';
-    const name = document.createElement('div');
-    name.className = 'who';
-    const number = document.createElement('div');
-    number.className = 'num';
-    if (plate) {
-      stripe.style.background = hex(plate.team);
-      const first = document.createElement('span');
-      first.textContent = plate.first;
-      const last = document.createElement('b');
-      last.textContent = plate.last.toLocaleUpperCase('az');
-      name.append(first, ' ', last);
-      number.textContent = String(plate.number);
-      number.style.color = hex(plate.team);
-    }
-    head.append(this.place, stripe, name, number);
+    this.stripe.className = 'stripe';
+    this.name.className = 'who';
+    this.number.className = 'num';
+    if (plate) this.setPlate(plate);
+    head.append(this.place, this.stripe, this.name, this.number);
 
     const leds = document.createElement('div');
     leds.className = 'leds';
@@ -235,6 +226,22 @@ export class Telemetry {
     this.root.append(this.gMeter.root);
     this.tyres = lapLength === null ? null : new TyrePanel(this.root, lapLength);
     parent.append(this.root);
+  }
+
+  /** Put another driver on the name plate (a replay's followed car); the place starts afresh. */
+  setPlate(plate: Plate): void {
+    this.stripe.style.background = hex(plate.team);
+    const first = document.createElement('span');
+    first.textContent = plate.first;
+    const last = document.createElement('b');
+    last.textContent = plate.last.toLocaleUpperCase('az');
+    this.name.replaceChildren(first, ' ', last);
+    this.number.textContent = String(plate.number);
+    this.number.style.color = hex(plate.team);
+    this.lastPlace = 0;
+    this.placeFlashUntil = 0;
+    this.shown.place = '';
+    this.place.classList.remove('gain', 'loss');
   }
 
   /** Follow the car between frames (simulation seconds), so the G-meter keeps time in frozen screenshots. */

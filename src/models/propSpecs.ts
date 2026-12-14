@@ -10,6 +10,7 @@ import {
   BLOCK_WIDTH_M,
   buildAbsorberBarrier,
   buildConcreteBarrier,
+  buildPitWall,
   buildPlasticBarrier,
   FENCE_TOP_M,
   PLASTIC_HEIGHT_M,
@@ -163,15 +164,16 @@ export const PROP_IDS = [
   'oleander2',
   'fanPalm0',
   'fanPalm1',
-  'adBarrierBuynuz',
-  'adBarrierIlbiz',
-  'adBarrierEmir',
-  'adBarrierDehliz',
-  'adBarrierHeykel',
-  'adBarrierSandiq',
-  'adBarrierAlofon',
-  'adBarrierPirallahi',
+  'adBarrierQigilcim',
+  'adBarrierMesel',
+  'adBarrierLeylek',
+  'adBarrierUlaq',
+  'adBarrierArpali',
+  'adBarrierQenaet',
+  'adBarrierKorpu',
+  'adBarrierIzli',
   'adBarrierVaxtex',
+  'adBarrierVaxtexB',
   'tecproBarrier',
   'grandstandCrowd',
   'marshal0',
@@ -182,9 +184,9 @@ export const PROP_IDS = [
   'crowd1',
   'crowd2',
   'bigScreen',
-  'bannerGantryKolaqala',
+  'bannerGantryZogal',
   'bannerGantryKismis',
-  'bannerGantryFalci',
+  'bannerGantryCiskin',
   'pitBuilding',
   'pitGarage0',
   'pitGarage1',
@@ -308,6 +310,15 @@ const concrete = (lengthM: number, fence: boolean, banner?: Sponsor): PropSpec =
 
 /** A fenced block with a sponsor's banner, by sponsor id (see BARRIER_SPONSORS). */
 const adBarrier = (id: string): PropSpec => concrete(4, true, sponsor(id));
+
+/** A block of the pit wall: the title sponsor's name over its top, `half` of the name per block. */
+const pitWall = (half: number): PropSpec =>
+  aligned(
+    { length: 4, width: BLOCK_WIDTH_M, height: FENCE_TOP_M },
+    'track',
+    () => buildPitWall(sponsor(TITLE_SPONSOR), half),
+    { ...FULL, tiles: true, outline: 'none' },
+  );
 
 const plastic = (lengthM: number): PropSpec =>
   aligned(
@@ -514,15 +525,17 @@ export const PROP_SPECS: Readonly<Record<PropId, PropSpec>> = {
   oleander2: round(2, 2.25, () => buildOleander(2), { angles: 8 }),
   fanPalm0: round(12.375, 5.5, () => buildFanPalm(0)),
   fanPalm1: round(12.125, 5.375, () => buildFanPalm(1)),
-  adBarrierBuynuz: adBarrier('buynuz'),
-  adBarrierIlbiz: adBarrier('ilbiz'),
-  adBarrierEmir: adBarrier('emir'),
-  adBarrierDehliz: adBarrier('dehliz'),
-  adBarrierHeykel: adBarrier('heykel'),
-  adBarrierSandiq: adBarrier('sandiq'),
-  adBarrierAlofon: adBarrier('alofon'),
-  adBarrierPirallahi: adBarrier('pirallahi'),
-  adBarrierVaxtex: adBarrier('vaxtex'),
+  adBarrierQigilcim: adBarrier('qigilcim'),
+  adBarrierMesel: adBarrier('mesel'),
+  adBarrierLeylek: adBarrier('leylek'),
+  adBarrierUlaq: adBarrier('ulaq'),
+  adBarrierArpali: adBarrier('arpali'),
+  adBarrierQenaet: adBarrier('qenaet'),
+  adBarrierKorpu: adBarrier('korpu'),
+  adBarrierIzli: adBarrier('izli'),
+  // the title sponsor owns the pit wall: two blocks carry its name between them
+  adBarrierVaxtex: pitWall(0),
+  adBarrierVaxtexB: pitWall(1),
   tecproBarrier: aligned(
     { length: 2 * ABSORBER_LENGTH_M, width: ABSORBER_WIDTH_M, height: ABSORBER_HEIGHT_M },
     'track',
@@ -543,9 +556,9 @@ export const PROP_SPECS: Readonly<Record<PropId, PropSpec>> = {
     buildBigScreen,
     { angles: 32, outline: 'soft' },
   ),
-  bannerGantryKolaqala: bannerGantry('kolaqala'),
+  bannerGantryZogal: bannerGantry('zogal'),
   bannerGantryKismis: bannerGantry('kismis'),
-  bannerGantryFalci: bannerGantry('falci'),
+  bannerGantryCiskin: bannerGantry('ciskin'),
   pitBuilding: aligned(
     { length: PIT_MODULE_M, width: PIT_DEPTH_M, height: PIT_HEIGHT_M },
     'track',

@@ -31,10 +31,8 @@ const HEAT_SPEED = 80;
 /** Full throttle above this speed leaves hot air shimmering behind the exhaust, m/s. */
 const HAZE_SPEED = 15;
 
-/** The drag reduction flap: flat out, straight and fast for this long opens it. */
-const DRS_SPEED = 66;
-const DRS_DELAY = 0.6;
-const DRS_MOVE = 7;
+/** The rear wing flap is drawn open once Straight Mode has it this far open (0..1). */
+const FLAP_DRAWN_OPEN = 0.5;
 
 /**
  * What a car's moving parts are doing, for drawing only: how far the wheels have turned, how hot the brakes
@@ -52,13 +50,12 @@ export class CarAnim {
   rearHeat = 0;
   /** 0..1 */
   brakeLight = 0;
-  /** 0 closed .. 1 open */
-  drs = 0;
+  /** the rear wing flap, 0 closed .. 1 open: Straight Mode's flap as the simulation moves it */
+  flap = 0;
   /** 0..1: hot air shimmering behind the exhaust at full throttle */
   haze = 0;
   /** simulation steps seen, for flicker that must not depend on the frame rate */
   ticks = 0;
-  private drsWait = 0;
   private readonly tyres: TyreSignals = { slide: 0, lock: 0, spin: 0 };
 
   /** Advance by one simulation step of `dt` seconds. */
@@ -89,11 +86,8 @@ export class CarAnim {
     this.haze = clamp(this.haze + (hot - this.haze) * Math.min(1, 6 * dt), 0, 1);
     this.ticks = (this.ticks + 1) % 1_000_000;
 
-    const flatOut =
-      v > DRS_SPEED && car.throttle > 0.95 && car.brake === 0 && Math.abs(car.steer) < 0.12;
-    this.drsWait = flatOut ? this.drsWait + dt : 0;
-    const open = this.drsWait > DRS_DELAY;
-    this.drs = clamp(this.drs + (open ? dt : -dt) * DRS_MOVE, 0, 1);
+    // Straight Mode (2026 active aero): the flaps the simulation opens on the marked straights
+    this.flap = clamp(car.aids.flaps.flap, 0, 1);
   }
 
   /** The wheel pattern to draw: 0..WHEEL_PHASES-1, or WHEEL_BLUR. */
@@ -107,7 +101,7 @@ export class CarAnim {
 
   /** Is the flap drawn open? */
   get flapOpen(): boolean {
-    return this.drs > 0.5;
+    return this.flap >= FLAP_DRAWN_OPEN;
   }
 
   /**

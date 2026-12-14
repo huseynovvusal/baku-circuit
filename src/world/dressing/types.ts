@@ -64,6 +64,8 @@ export const SPONSORS = PERIMETER_SPONSORS;
 export type Sponsor = (typeof SPONSORS)[number];
 /** The sponsor index of the title sponsor's pit wall banners. */
 export const TITLE_SPONSOR_INDEX = TITLE_BARRIER;
+/** The second block of the title sponsor's name on the pit wall (one past the barrier sponsors). */
+export const TITLE_SPONSOR_INDEX_B = TITLE_BARRIER + 1;
 
 /** Footprints of the models the dressing places, metres (length along the long axis, depth across). */
 export const SIZE = {

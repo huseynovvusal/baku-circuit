@@ -48,6 +48,7 @@ import type { Track } from '@/world/track';
 import { TrackWalls } from '@/world/TrackWalls';
 import type { WorldFile } from '@/world/types';
 import type { InputTap } from '@/race/replay/ReplayTap';
+import type { RewindState } from '@/race/replay/Rewind';
 import type { GameRules } from './GameRules';
 import { PitStops } from './PitStops';
 import { PitCrewLayer } from '@/render/PitCrewLayer';
@@ -119,6 +120,10 @@ const ROLLING_SHARE = 0.9;
 const PARK_ASSIST = 60;
 /** Most simulation steps per frame while the formation lap is fast-forwarded. */
 const FAST_STEPS = 120;
+/** The key that skips the formation lap: it runs to the grid at full speed, the player's car driven for it. */
+export const FORMATION_SKIP_KEY = 'KeyF';
+/** Simulation steps per frame while a skipped formation lap runs (20 s of race time a frame). */
+const SKIP_FORMATION_STEPS = 2400;
 
 /** A car in the race with the colours it wears. */
 export interface Entry {
@@ -186,7 +191,13 @@ export class Game {
   /** every car in the race, the player first */
   readonly entries: Entry[] = [];
   private readonly player: Car;
-  private readonly timer: LapTimer;
+  /** lap and sector times of every car, in sim.cars order, timed from the race's line (the HUD's lap box) */
+  private readonly timers: LapTimer[] = [];
+  /** the player's P and L buttons; null in demo mode and in replays (the recorded inputs carry them) */
+  private readonly pitButtons: PitButtons | null;
+  private readonly collider: WallCollider;
+  /** the chase camera jumps to the followed car at the next frame (after a replay's rewind) */
+  private snapNext = false;
   private readonly order: RaceOrder;
   private readonly lineAt: number;
   /** the player as drawn this frame (between two simulation steps), for the camera */
@@ -205,6 +216,8 @@ export class Game {
   private frames = 0;
   private effects: GameEffects | null = null;
   private last = 0;
+  /** the formation lap is being skipped (FORMATION_SKIP_KEY): full speed, the player's car on the formation driver */
+  private formationSkip = false;
   /** the UI's pause: no simulation steps, the last frame stays on screen */
   paused = false;
   /** simulation seconds per real second (a replay's 0.5x to 4x); 1 = real time */
@@ -228,7 +241,8 @@ export class Game {
     this.pitLane = track.pitLane.length >= 3 ? new PitLane(track) : null;
     this.walls = new TrackWalls(track, this.pitLane);
     this.kerbs = KerbMap.forTrack(track);
-    this.sim = new Simulation(track, new WallCollider(this.walls.segments));
+    this.collider = new WallCollider(this.walls.segments);
+    this.sim = new Simulation(track, this.collider);
     this.view = new GameView(canvas, options.viewHeight);
     this.ground = new GroundRenderer(new GroundPlan(world, track));
     this.cars = new CarLayer(
@@ -289,7 +303,12 @@ export class Game {
     this.order.update(this.sim.cars);
     this.scene.add(this.cars);
     // three equal sectors until the official timing lines are placed
-    this.timer = new LapTimer(track.length, [track.length / 3, (2 * track.length) / 3]);
+    for (let i = 0; i < this.sim.cars.length; i++)
+      this.timers.push(new LapTimer(track.length, [track.length / 3, (2 * track.length) / 3]));
+    this.pitButtons =
+      options.demo || options.inputs?.replaying === true || this.pitLane === null || options.rules
+        ? null
+        : new PitButtons(window);
     // the line moves with the grid (startAt), so a race from anywhere is still whole laps
     this.race = new RaceControl(
       {
@@ -316,6 +335,10 @@ export class Game {
       this.sim.tick,
     );
     this.formation = this.race.forming ? this.formationDrivers(profile, grid, places) : null;
+    if (this.formation && !options.demo)
+      addEventListener('keydown', (e) => {
+        if (e.code === FORMATION_SKIP_KEY && !this.paused) this.skipFormation();
+      });
     // tyres: wear scaled to the race distance, every car on its starting set (fresh softs in a session)
     const laps = options.laps ?? FULL_RACE_LAPS;
     const tyresOn = options.tyres !== false;
@@ -369,14 +392,32 @@ export class Game {
     }
     this.hud = new Hud(
       overlay,
-      options.demo ? 'demo' : 'ox düymələri və ya WASD · boşluq: əyləc · P: pit · L: limiter',
+      options.demo
+        ? 'demo'
+        : 'ox düymələri və ya WASD · boşluq: əyləc · O: ötmə · P: pit · L: limiter',
       track,
       this.entries,
       this.player.id,
       options.startAt,
       this.race,
       tyresOn,
+      options.points,
     );
+    const pitControl = this.pits?.control;
+    if (pitControl) this.hud.pitPhase = (id) => pitControl.phaseOf(id);
+  }
+
+  /**
+   * Skip the rest of the formation lap: it runs at full speed to the grid and the player's car is parked by
+   * the formation driver. The same lap as driven, so replays and the race that follows are unchanged.
+   */
+  skipFormation(): void {
+    if (this.formation && this.race.forming) this.formationSkip = true;
+  }
+
+  /** The formation lap is being skipped (for the HUD). */
+  get skippingFormation(): boolean {
+    return this.formationSkip && this.race.forming;
   }
 
   /** The red lights as scheduled now (null during a formation lap and without a start sequence), for sound. */
@@ -413,7 +454,7 @@ export class Game {
       },
       strategy,
       human,
-      buttons: human === null ? null : new PitButtons(window),
+      buttons: human === null ? null : this.pitButtons,
     });
     this.drivers.forEach((d, i) => {
       if (this.sim.cars[i]?.id !== human) this.drivers[i] = pits.wrap(d);
@@ -448,6 +489,7 @@ export class Game {
         { offset: grid[p]?.offset ?? 0, remaining },
         FORMATION_SPEED,
         car.spec,
+        this.sim.cars,
       );
     });
   }
@@ -484,7 +526,9 @@ export class Game {
       this.last = now;
       if (this.paused) {
         // nothing moves; the frame is drawn again for the overlays and resizes
-      } else if (ff > 1 && this.race.forming && !this.race.holding(this.sim.tick))
+      } else if (this.formationSkip && this.race.forming)
+        this.advance(SKIP_FORMATION_STEPS, elapsed, 1);
+      else if (ff > 1 && this.race.forming && !this.race.holding(this.sim.tick))
         this.advance(Math.min(FAST_STEPS, Math.round((elapsed * ff) / SIM_DT)), elapsed, 1);
       else this.advance(this.loop.advance(elapsed * this.timeScale), elapsed, this.loop.alpha);
       const t0 = performance.now();
@@ -535,6 +579,11 @@ export class Game {
               : drive();
         });
       // replays: the recorder keeps (and quantises) what the drivers asked, the player puts it back
+      // the player's pit buttons go into the recorded input, so a replay boxes where the race did
+      const b = this.pitButtons;
+      const mine = raw[this.playerIndex];
+      if (b && mine && !forming && !held)
+        raw[this.playerIndex] = { ...mine, pit: b.pit, limiter: b.limiter || mine.limiter === true };
       tap?.step(this.sim.tick, raw, this.sim.cars);
       this.sim.cars.forEach((car, i) => {
         const input = raw[i];
@@ -555,7 +604,7 @@ export class Game {
       this.neutral?.afterStep(stepEvents);
       for (const e of stepEvents) {
         this.raceEvents.push(e);
-        if (e.type === 'trackLimits' && e.carId === this.player.id) this.timer.deleteLap();
+        if (e.type === 'trackLimits') this.timerOf(e.carId)?.deleteLap();
       }
       this.compoundRule.observe(stepEvents, this.sim.cars, this.race);
       tap?.observe?.(stepEvents, this.sim.tick);
@@ -569,7 +618,9 @@ export class Game {
       }
       // the formation lap is not timed; laps are timed from the race's line
       if (!this.race.forming)
-        this.timer.update(this.track.wrap(this.player.lapDistance - this.lineAt), this.sim.time);
+        this.sim.cars.forEach((car, i) =>
+          this.timers[i]?.update(this.track.wrap(car.lapDistance - this.lineAt), this.sim.time),
+        );
       this.order.update(this.sim.cars);
     }
     this.hud.observe(this.sim.cars, this.sim.time, this.events, this.raceEvents);
@@ -578,7 +629,11 @@ export class Game {
     this.cars.blend(alpha);
     const photo = this.freeCam ?? this.options.photo;
     if (photo) this.cam.lookAt(photo.x, photo.y, photo.angle);
-    else this.cam.follow(this.viewOfPlayer(), this.track, dt, rules?.takeSnap() ?? false);
+    else {
+      const snap = (rules?.takeSnap() ?? false) || this.snapNext;
+      this.snapNext = false;
+      this.cam.follow(this.viewOfPlayer(), this.track, dt, snap);
+    }
     const p = this.followed;
     this.cam.setKerb(photo ? 0 : this.kerbs.amount(p.lapDistance, p.trackOffset), p.speed);
     this.effects?.update(this.sim.cars, this.inputs, this.events, dt);
@@ -594,8 +649,69 @@ export class Game {
     const keyboard = car === this.player && !this.options.demo;
     const remaining = this.race.formationRemaining(car.id) ?? 0;
     const input =
-      keyboard && remaining > PARK_ASSIST ? this.drivers[i]?.control(car) : formation.control(car);
+      keyboard && !this.formationSkip && remaining > PARK_ASSIST
+        ? this.drivers[i]?.control(car)
+        : formation.control(car);
     return input ? this.race.limit(car, input) : undefined;
+  }
+
+  /** Index of the player in sim.cars. */
+  private get playerIndex(): number {
+    return this.sim.cars.indexOf(this.player);
+  }
+
+  private timerOf(carId: number): LapTimer | undefined {
+    const i = this.sim.cars.findIndex((c) => c.id === carId);
+    return this.timers[i];
+  }
+
+  /**
+   * Everything a replay's rewind must put back (see race/replay/Rewind.ts): the race state the simulation
+   * steps (the simulation, race control, pit wall, flags, drivers, the replay player) and the timing the
+   * graphics keep; and what to leave alone: the track and other fixed geometry, the renderers, the page.
+   */
+  rewindState(): RewindState {
+    const o = this.options;
+    const roots: object[] = [
+      this.sim,
+      this.race,
+      this.aware,
+      this.strategy,
+      this.compoundRule,
+      this.order,
+      this.timers,
+      this.drivers,
+      this.inputs,
+      this.rawInputs,
+      ...this.hud.rewindRoots(),
+    ];
+    for (const r of [this.pits, this.neutral, this.formation, o.inputs, o.rules])
+      if (r) roots.push(r);
+    const skip = new Set<object>([
+      this.track,
+      this.walls,
+      this.walls.segments,
+      this.collider,
+      this.view,
+      this.scene,
+      this.ground,
+      this.cam,
+      this.cars,
+      this.hud,
+      this.kerbs,
+      this.jitter,
+      this.loop,
+      this.options,
+    ]);
+    if (this.pitLane) skip.add(this.pitLane);
+    if (this.effects) skip.add(this.effects);
+    return { roots, skip };
+  }
+
+  /** After a rewind: the graphics drop what came later and the camera jumps to the followed car. */
+  rewound(): void {
+    this.hud.rewound(this.sim.tick, this.race.phase === 'classified');
+    this.snapNext = true;
   }
 
   /** The car the camera follows: `follow` when it names one, the player otherwise. */
@@ -653,7 +769,9 @@ export class Game {
     const tick = this.sim.tick;
     const pit = this.pits?.statusOf(this.player, this.inputs[this.player.id], tick) ?? null;
     this.hud.showPit(pit, this.sim.time, tick);
-    this.hud.update(this.player, this.timer.times, this.sim.time, tick);
+    const shown = this.followed;
+    const times = this.timerOf(shown.id)?.times;
+    if (times) this.hud.update(shown, times, this.sim.time, tick);
   }
 }
 
