@@ -1,5 +1,6 @@
 import { formatGap, hex, type SectorColour } from './format';
 import { SECTORS, type Standing } from './RaceBoard';
+import './tyres.css';
 
 /** What the tower shows of one car that does not change during the race. */
 export interface TowerEntry {
@@ -50,7 +51,7 @@ interface Row {
 
 /**
  * The timing tower down the left side, after the world-feed graphics: lap counter on a black head, then one
- * slim row per car (place, team stripe, three-letter code, gap, tyre). Rows sit at `--slot` and slide when the
+ * slim row per car (place, team stripe, three-letter code, gap, tyre and its laps). Rows sit at `--slot` and slide when the
  * order changes; a triangle shows a place won or lost for a few seconds, a purple watch the fastest lap and a
  * chequered square a car that has finished. Only text, classes and custom properties that changed are written.
  */
