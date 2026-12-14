@@ -214,21 +214,34 @@ export class RaceBoard {
    * standing start a car's lines just behind its grid box count as crossed when it moved off (leaveGrid).
    */
   standings(): Standing[] {
-    const order = [...this.cars.entries()].sort((a, b) => b[1].progress - a[1].progress);
+    const order = [...this.cars.entries()].sort((a, b) => this.ahead(a[1], b[1]));
     const leader = order[0]?.[1];
     const out: Standing[] = [];
     let ahead: Timing | undefined;
+    const lapsBehind = (front: Timing, t: Timing): number =>
+      Math.max(0, Math.floor((front.progress - t.progress) / this.trackLength));
     order.forEach(([id, t], i) => {
-      const lapsDown = leader ? Math.floor((leader.progress - t.progress) / this.trackLength) : 0;
-      const lapsDownAhead = ahead
-        ? Math.floor((ahead.progress - t.progress) / this.trackLength)
-        : 0;
+      const lapsDown = leader ? lapsBehind(leader, t) : 0;
+      const lapsDownAhead = ahead ? lapsBehind(ahead, t) : 0;
       const gap = i === 0 ? 0 : leader ? timeBehind(t, leader) : null;
       const interval = i === 0 || !ahead ? null : timeBehind(t, ahead);
       out.push({ id, position: i + 1, gap, interval, lapsDown, lapsDownAhead });
       ahead = t;
     });
     return out;
+  }
+
+  /**
+   * Sort order of the tower: by the last timing line crossed, the earlier crossing first, as a real timing
+   * screen orders the field. Two cars side by side between lines do not swap rows on every frame; a pass
+   * shows at the next line. A car that has not crossed a line yet (on the grid) counts at the line behind it.
+   */
+  private ahead(a: Timing, b: Timing): number {
+    const lineA = a.gate ?? Math.floor(a.progress / this.gateLength);
+    const lineB = b.gate ?? Math.floor(b.progress / this.gateLength);
+    if (lineA !== lineB) return lineB - lineA;
+    if (a.gate === null || b.gate === null) return b.progress - a.progress;
+    return a.gateTime - b.gateTime || b.progress - a.progress;
   }
 
   /** The leader's lap: 1 on the opening lap, counting each start-line crossing after the first. */
