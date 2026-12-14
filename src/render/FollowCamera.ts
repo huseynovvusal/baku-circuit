@@ -18,6 +18,11 @@ const LEAD_MAX = 6.5;
 const LEAD_FAST = 5;
 const LEAD_FAST_FROM = 30;
 const LEAD_FAST_FULL = 80;
+/**
+ * Most the look point may sit from the car, metres at the base view, lead and G-feel together: the full lead
+ * (11.5 m) puts the car at about 88 % of the screen height, and the car must stay on screen with a margin.
+ */
+const OFFSET_MAX = 12.5;
 /** The camera also aims at the road this many seconds ahead, so it looks into a corner, not past it. */
 const AIM_SECONDS = 0.9;
 const AIM_MIN = 10;
@@ -166,8 +171,16 @@ export class FollowCamera {
    * stays where it is on screen while the zoom changes.
    */
   private place(): void {
-    this.x = this.baseX + (this.lookX + this.sway.x) / this.zoom;
-    this.y = this.baseY + (this.lookY + this.sway.y) / this.zoom;
+    let ox = this.lookX + this.sway.x;
+    let oy = this.lookY + this.sway.y;
+    // lead and G-feel together never push the car past OFFSET_MAX from the anchor (off the screen's bottom)
+    const off = Math.hypot(ox, oy);
+    if (off > OFFSET_MAX) {
+      ox *= OFFSET_MAX / off;
+      oy *= OFFSET_MAX / off;
+    }
+    this.x = this.baseX + ox / this.zoom;
+    this.y = this.baseY + oy / this.zoom;
   }
 
   /**
