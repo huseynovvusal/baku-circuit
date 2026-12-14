@@ -75,16 +75,25 @@ export function textWidth(text: string, st: TextStyle): number {
   return w - st.tracking + slantOf(st);
 }
 
-/** Draw text with the top of its letter bodies at y. */
-function drawText(g: Grid, text: string, st: TextStyle, x: number, y: number, c: Rgb): void {
+/** Draw text with the top of its letter bodies at y; with `alt`, every second letter takes that colour. */
+function drawText(
+  g: Grid,
+  text: string,
+  st: TextStyle,
+  x: number,
+  y: number,
+  c: Rgb,
+  alt?: Rgb,
+): void {
   const m = FONT_METRICS[st.font];
   const sx = st.scale;
   const sy = st.scaleY ?? st.scale;
   const h = textHeight(st);
   const cell = m.width * sx + (st.bold ? 1 : 0);
+  let colour = c;
   const plot = (px: number, row: number): void => {
     const shift = st.italic ? Math.floor((h - 1 - row) / SLANT) : 0;
-    g.set(px + shift, y + row, c);
+    g.set(px + shift, y + row, colour);
   };
   const rows = (r: string, gx: number, top: number): void => {
     for (let i = 0; i < r.length; i++) {
@@ -94,11 +103,13 @@ function drawText(g: Grid, text: string, st: TextStyle, x: number, y: number, c:
     }
   };
   let cx = x;
+  let letter = 0;
   for (const ch of text) {
     if (ch === ' ') {
       cx += m.space * sx + st.tracking;
       continue;
     }
+    colour = alt !== undefined && letter++ % 2 === 1 ? alt : c;
     const glyph = glyphOf(ch, st.font);
     if (glyph) {
       glyph.body.forEach((r, j) => rows(r, cx, j * sy));
@@ -156,6 +167,7 @@ function large(g: Grid, s: Sponsor): void {
       const name = fitting(s.name, W - E - 14, [
         { font: 'large', scale: 2, bold: true, italic: s.italic, tracking: 2 },
         { font: 'large', scale: 2, bold: false, italic: s.italic, tracking: 2 },
+        { font: 'large', scale: 2, bold: false, italic: s.italic, tracking: 1 },
       ]);
       const desc = DESC;
       const textW = Math.max(textWidth(s.name, name), textWidth(s.descriptor, desc));
@@ -166,26 +178,19 @@ function large(g: Grid, s: Sponsor): void {
       drawText(g, s.descriptor, desc, x0 + E + 7, 23, s.mark);
       return;
     }
-    case 'speed':
-    case 'flag': {
+    case 'speed': {
       const name: TextStyle = { font: 'large', scale: 3, bold: true, italic: true, tracking: 2 };
       const nw = textWidth(s.name, name);
-      const lead = s.layout === 'speed' ? 17 : 19;
+      const lead = 17;
       const x0 = Math.floor((W - (lead + nw)) / 2);
       const top = 2;
       const h = textHeight(name);
       const shift = (row: number): number => Math.floor((h - 1 - row) / SLANT);
-      if (s.layout === 'speed') {
-        // three speed bars, longest on top, ending a gap before the name
-        [14, 10, 6].forEach((len, k) => {
-          for (let r = k * 8; r < k * 8 + 5; r++)
-            for (let x = 0; x < len; x++) g.set(x0 + 14 - len + x + shift(r), top + r, s.mark);
-        });
-      } else {
-        // a slanted flag in the mark colour
-        for (let r = 0; r < h; r++)
-          for (let x = 0; x < 13; x++) g.set(x0 + x + shift(r), top + r, s.mark);
-      }
+      // three speed bars, longest on top, ending a gap before the name
+      [14, 10, 6].forEach((len, k) => {
+        for (let r = k * 8; r < k * 8 + 5; r++)
+          for (let x = 0; x < len; x++) g.set(x0 + 14 - len + x + shift(r), top + r, s.mark);
+      });
       drawText(g, s.name, name, x0 + lead, top, s.ink);
       const dw = textWidth(s.descriptor, DESC);
       drawText(g, s.descriptor, DESC, x0 + lead + nw - dw - 2, 26, s.mark);
@@ -216,8 +221,8 @@ function large(g: Grid, s: Sponsor): void {
       const ruleY = 21;
       const mid = x0 + Math.floor(nw / 2);
       for (let x = x0; x < x0 + nw; x++) g.set(x, ruleY, s.mark);
-      if (s.id === 'shebeke') {
-        // a lattice lozenge sitting on the rule
+      {
+        // a lozenge sitting on the rule
         for (let d = -3; d <= 3; d++)
           for (let x = -2; x <= 2; x++) g.set(mid + x, ruleY + d, s.field);
         for (let d = -3; d <= 3; d++) {
@@ -229,6 +234,24 @@ function large(g: Grid, s: Sponsor): void {
       const desc: TextStyle = { ...DESC, tracking: 4 };
       const dw = textWidth(s.descriptor, desc);
       drawText(g, s.descriptor, desc, Math.floor((W - dw) / 2), 25, s.mark);
+      return;
+    }
+    case 'word': {
+      const bold = !s.alternate;
+      const name = fitting(s.name, W - 8, [
+        { font: 'large', scale: 3, bold, italic: s.italic, tracking: 2 },
+        { font: 'large', scale: 2, scaleY: 3, bold, italic: s.italic, tracking: 2 },
+        { font: 'large', scale: 2, scaleY: 3, italic: s.italic, tracking: 1 },
+      ]);
+      const nw = textWidth(s.name, name);
+      const x0 = Math.floor((W - nw) / 2);
+      const alt = s.alternate ? s.mark : undefined;
+      drawText(g, s.name, name, x0, 4, s.ink, alt);
+      // descriptor flush right under the name, a rule running into it
+      const dw = textWidth(s.descriptor, DESC);
+      const dx = x0 + nw - dw;
+      drawText(g, s.descriptor, DESC, dx, 26, s.mark);
+      for (let x = x0; x < dx - 3; x++) g.set(x, 28, s.mark);
       return;
     }
   }
@@ -258,16 +281,14 @@ function small(g: Grid, s: Sponsor): void {
       }
       return;
     }
-    case 'speed':
-    case 'flag': {
+    case 'speed': {
       const name: TextStyle = { font: 'large', scale: 1, italic: true, tracking: 1 };
       const nw = textWidth(s.name, name);
       const x0 = Math.floor((W - (nw + 4)) / 2);
       const top = 3;
       for (let r = 0; r < 7; r++) {
         const sh = Math.floor((6 - r) / SLANT);
-        if (s.layout === 'flag') for (let x = 0; x < 3; x++) g.set(x0 + x + sh, top + r, s.mark);
-        else if (r % 3 !== 2)
+        if (r % 3 !== 2)
           for (let x = r < 3 ? 0 : r < 6 ? 1 : 2; x < 3; x++) g.set(x0 + x + sh, top + r, s.mark);
       }
       drawText(g, s.name, name, x0 + 4, top, s.ink);
@@ -298,6 +319,27 @@ function small(g: Grid, s: Sponsor): void {
         g.set(x, 2, s.mark);
         g.set(x, 12, s.mark);
       }
+      return;
+    }
+    case 'word': {
+      const bold = !s.alternate;
+      const name = fitting(s.name, W - 2, [
+        { font: 'large', scale: 1, bold, italic: s.italic, tracking: 1 },
+        { font: 'large', scale: 1, italic: s.italic, tracking: 1 },
+        { font: 'small', scale: 1, italic: s.italic, tracking: 1 },
+      ]);
+      const nw = textWidth(s.name, name);
+      const x0 = Math.floor((W - nw) / 2);
+      drawText(
+        g,
+        s.name,
+        name,
+        x0,
+        name.font === 'large' ? 3 : 5,
+        s.ink,
+        s.alternate ? s.mark : undefined,
+      );
+      if (!s.alternate) for (let x = x0; x < x0 + nw; x++) g.set(x, 12, s.mark);
       return;
     }
   }

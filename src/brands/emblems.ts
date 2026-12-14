@@ -295,6 +295,35 @@ export const PICTOGRAMS: Readonly<Record<string, EmblemSpec>> = {
   },
 };
 
+function inside(s: Shape, x: number, y: number): boolean {
+  switch (s.k) {
+    case 'circle':
+      return (x - s.x) ** 2 + (y - s.y) ** 2 <= s.r * s.r;
+    case 'rect': {
+      if (x < s.x0 || x > s.x1 || y < s.y0 || y > s.y1) return false;
+      const r = s.r ?? 0;
+      if (r <= 0) return true;
+      const cx = Math.min(Math.max(x, s.x0 + r), s.x1 - r);
+      const cy = Math.min(Math.max(y, s.y0 + r), s.y1 - r);
+      return (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
+    }
+    case 'poly': {
+      let hit = false;
+      const p = s.p;
+      for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+        const a = p[i];
+        const b = p[j];
+        if (!a || !b) continue;
+        if (a[1] > y !== b[1] > y && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0])
+          hit = !hit;
+      }
+      return hit;
+    }
+  }
+}
+
+const SS = 4;
+
 /**
  * The layers of `spec` on a w x h pixel grid: each pixel takes the paint most of its 4 x 4 samples got
  * (undefined: nothing painted there). Pure and deterministic.
