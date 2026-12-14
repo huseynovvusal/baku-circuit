@@ -7,6 +7,9 @@
  * --hq: every composited frame as a lossless PNG over the DevTools screencast, kept in <out>-frames/ (file
  * names carry the frame time in ms), and an mp4 with the real frame times (variable frame rate, crf 10).
  * Use it to look for glitches frame by frame. It costs more CPU than the default.
+ * --warm[=<metres>]: the game's loading phase prepares that much lap from the start (buildings and ground,
+ * default seconds x 70 m) before the race starts, so the clip starts with everything built. Recording
+ * always starts once the page is ready (loading done, first frame drawn).
  * Writes <out>.mp4, <out>.gif and a few still frames <out>-f<N>.png for a close look.
  * A 14 s GIF at the defaults is about 6 MB.
  * Recording costs CPU, so frame pacing in the clip is a little worse than without it.
@@ -32,6 +35,9 @@ const gifFps = Number(option('fps') ?? 10);
 const gifWidth = Number(option('gifWidth') ?? 426);
 const hq = args.includes('--hq');
 const crf = option('crf') ?? (hq ? '10' : '16');
+const warmArg = args.find((a) => a === '--warm' || a.startsWith('--warm='));
+const warm = warmArg === undefined ? null : Number(option('warm') ?? seconds * 70);
+const url = (base) => base + query + (warm === null ? '' : `&warm=${String(Math.round(warm))}`);
 const distDir = option('dist') ?? `${root}node_modules/.perf-dist`;
 if (!out) throw new Error('--out=<path without extension> is required');
 const ffmpeg = '/usr/bin/ffmpeg';
@@ -72,7 +78,7 @@ async function recordVideo(browser, url) {
     const page = await context.newPage();
     const t0 = Date.now();
     await page.goto(url);
-    await page.waitForSelector('html[data-ready="1"]', { timeout: 30000 });
+    await page.waitForSelector('html[data-ready="1"]', { timeout: 180000 });
     const lead = (Date.now() - t0) / 1000 + 1;
     await page.waitForTimeout((seconds + 1) * 1000);
     await context.close();
@@ -102,7 +108,7 @@ async function recordScreencast(browser, url) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
   const page = await context.newPage();
   await page.goto(url);
-  await page.waitForSelector('html[data-ready="1"]', { timeout: 30000 });
+  await page.waitForSelector('html[data-ready="1"]', { timeout: 180000 });
   const cdp = await context.newCDPSession(page);
   const frames = [];
   const writes = [];
@@ -151,8 +157,8 @@ async function recordScreencast(browser, url) {
 const site = await serve();
 const browser = await chromium.launch();
 try {
-  if (hq) await recordScreencast(browser, site.url + query);
-  else await recordVideo(browser, site.url + query);
+  if (hq) await recordScreencast(browser, url(site.url));
+  else await recordVideo(browser, url(site.url));
   const pal = `${out}-palette.png`;
   const scale = `fps=${gifFps},scale=${gifWidth}:-1:flags=lanczos`;
   run(['-i', `${out}.mp4`, '-vf', `${scale},palettegen=max_colors=48:stats_mode=diff`, pal]);

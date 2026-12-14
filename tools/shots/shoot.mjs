@@ -66,7 +66,8 @@ try {
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     await page.goto(site.url + shot.query);
-    await page.waitForSelector('html[data-ready="1"]', { timeout: 15000 });
+    // a game URL without t= shows a loading screen first; data-ready comes with the first race frame
+    await page.waitForSelector('html[data-ready="1"]', { timeout: 120000 });
     if (shot.steps) await shot.steps(page);
     const file = shot.file ?? `${outDir}/${shot.name}.png`;
     await page.screenshot({ path: file });

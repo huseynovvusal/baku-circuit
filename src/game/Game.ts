@@ -8,13 +8,13 @@ import { crispLevels } from '@/render/camera/Director';
 import type { Driver } from '@/drivers/Driver';
 import { KeyboardDriver } from '@/drivers/KeyboardDriver';
 import {
-  buildFormulaCar,
   CAR_HEIGHT_VOX,
   CAR_LENGTH_VOX,
   CAR_WIDTH_VOX,
   LIVERIES,
   type Livery,
 } from '@/models/formulaCar';
+import { buildCarRig } from '@/render/car/CarRig';
 import { CarLayer } from '@/render/CarLayer';
 import { FollowCamera, type CameraSubject } from '@/render/FollowCamera';
 import { GameView } from '@/render/GameView';
@@ -36,7 +36,6 @@ import { GroundPlan } from '@/world/GroundPlan';
 import type { Track } from '@/world/track';
 import { TrackWalls } from '@/world/TrackWalls';
 import type { WorldFile } from '@/world/types';
-import { VoxelModel } from '@/voxel/VoxelModel';
 
 export interface GameOptions {
   /** the autopilot drives instead of the keyboard */
@@ -243,7 +242,7 @@ export class Game {
     const car = this.sim.addCar(FORMULA_SPEC, lapDistance, offset);
     const colours = LIVERIES[livery % LIVERIES.length] ?? LIVERIES[0];
     if (colours) {
-      this.cars.add(car, VoxelModel.fromVox(buildFormulaCar(colours)));
+      this.cars.add(car, buildCarRig(colours));
       this.entries.push({ car, livery: colours });
     }
     return car;
