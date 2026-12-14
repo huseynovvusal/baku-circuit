@@ -32,6 +32,8 @@ const WALL_MARGIN = 1.7;
 /** Extra room kept from a barrier that backs onto another stretch of the lap, metres. */
 const BACK_TO_BACK_MARGIN = 0.9;
 const BACK_TO_BACK_PACE = 0.95;
+/** Most the line steered for may lie beside the car, metres. */
+const AIM_REACH = 1.5;
 /** How fast the wanted line moves across the track, m/s. */
 const LINE_SHIFT = 3.2;
 /** Cars closer than this across the track share a lane, metres. */
@@ -164,6 +166,8 @@ export class RaceDriver implements Driver {
     const bend = clamp(1 - Math.abs(this.track.curvatureAt(d + v * 0.5)) * 30, 0.3, 1);
     const shift = LINE_SHIFT * bend * this.dt;
     this.offset += clamp(wanted - this.offset, -shift, shift);
+    // never aim far from where the car is: after a slide it comes back gently instead of swinging across
+    this.offset = clamp(this.offset, car.trackOffset - AIM_REACH, car.trackOffset + AIM_REACH);
 
     const steer = steerAlong(this.track, car, this.offset);
     const p = pedals({
@@ -284,7 +288,7 @@ export class RaceDriver implements Driver {
     if (this.pass) {
       const id = this.pass.id;
       const target = around.find((n) => n.car.id === id);
-      if (!target || target.gap < -(len + 2)) {
+      if (!target || target.gap < -(len + 2) || target.gap > 40 + v) {
         this.pass = null; // done, or gone
       } else if (
         target.gap < len * WELL_ALONGSIDE ||
