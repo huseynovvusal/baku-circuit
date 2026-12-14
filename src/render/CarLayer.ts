@@ -82,7 +82,7 @@ export class CarLayer implements SceneLayer {
     for (const s of this.sprites) {
       const sx = cam.screenX(s.car.x, s.car.y);
       const sy = cam.screenY(s.car.x, s.car.y);
-      if (sx < -60 || sx > width + 60 || sy < -60 || sy > height + 60) continue;
+      if (sx < -120 || sx > width + 120 || sy < -120 || sy > height + 120) continue;
       s.depth = sy;
       out.push(s);
     }

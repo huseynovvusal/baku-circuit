@@ -1,7 +1,7 @@
 import type { Rgb } from '@/core/color';
 import { TAU } from '@/core/math';
 import type { Rng } from '@/core/rng';
-import { M_PER_PX } from '@/core/units';
+import { M_PER_VOX } from '@/core/units';
 import { CRASH_SMOKE, SMOKE } from './palette';
 import { ParticleKind } from './ParticleKind';
 import type { ParticleSystem } from './ParticleSystem';
@@ -81,7 +81,7 @@ export class ParticleEmitter {
     vz: number,
     life = this.range(0.16, 0.45),
   ): void {
-    this.particles.spawn(ParticleKind.Spark, x, y, z, vx, vy, vz, life, M_PER_PX, 0, 0, 0);
+    this.particles.spawn(ParticleKind.Spark, x, y, z, vx, vy, vz, life, M_PER_VOX, 0, 0, 0);
   }
 
   /**
@@ -107,7 +107,7 @@ export class ParticleEmitter {
       vy,
       vz,
       this.range(4.5, 7.5) + sizePx * 0.6,
-      sizePx * M_PER_PX,
+      sizePx * M_PER_VOX,
       0,
       colour,
       this.byte(),
@@ -125,7 +125,7 @@ export class ParticleEmitter {
       vy + this.range(-1.5, 1.5),
       this.range(1, 3.2),
       this.range(0.3, 0.6),
-      M_PER_PX,
+      M_PER_VOX,
       0,
       this.pick(colours, 0x8c8679),
       0,

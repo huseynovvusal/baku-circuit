@@ -1,15 +1,46 @@
-import { M_PER_PX } from '@/core/units';
+import { M_PER_VOX } from '@/core/units';
 import type { Vox } from '@/voxel/Vox';
 import type { OutlineStyle } from '@/voxel/VoxelModel';
 import {
+  ABSORBER_HEIGHT_M,
+  ABSORBER_LENGTH_M,
+  ABSORBER_WIDTH_M,
   BLOCK_HEIGHT_M,
   BLOCK_WIDTH_M,
+  buildAbsorberBarrier,
   buildConcreteBarrier,
   buildPlasticBarrier,
   FENCE_TOP_M,
   PLASTIC_HEIGHT_M,
   PLASTIC_WIDTH_M,
 } from './barriers';
+import { BRANDS, type BannerColour, type Brand } from './brands';
+import {
+  buildGrandstand,
+  CROWD_STAND_DEPTH_M,
+  CROWD_STAND_LENGTH_M,
+  GRANDSTAND_DEPTH_M,
+  GRANDSTAND_LENGTH_M,
+  grandstandHeight,
+  type GrandstandOptions,
+} from './grandstand';
+import {
+  buildBigScreen,
+  buildParasol,
+  buildPitBuilding,
+  buildTent,
+  PARASOL_DIAMETER_M,
+  PARASOL_HEIGHT_M,
+  PIT_DEPTH_M,
+  PIT_HEIGHT_M,
+  PIT_MODULE_M,
+  SCREEN_TOWER_DEPTH_M,
+  SCREEN_TOWER_HEIGHT_M,
+  SCREEN_WIDTH_M,
+  TENT_HEIGHT_M,
+  TENT_SIZE_M,
+} from './paddock';
+import { buildMarshal, buildPhotographer, buildSpectators, type MarshalPose } from './people';
 import { buildMaidenTower, MAIDEN_TOWER } from './maidenTower';
 import {
   BASTION_LENGTH_M,
@@ -25,27 +56,27 @@ import {
   BRAKE_BOARD_HEIGHT_M,
   BRAKE_BOARD_WIDTH_M,
   buildAdBoard,
+  buildBannerGantry,
   buildBrakeBoard,
-  buildGrandstand,
   buildMarshalPost,
   buildStartGantry,
   buildStreetLamp,
   GANTRY_DEPTH_M,
   GANTRY_HEIGHT_M,
-  GRANDSTAND_DEPTH_M,
-  GRANDSTAND_LENGTH_M,
+  GANTRY_SPAN_M,
   LAMP_HEIGHT_M,
   MARSHAL_POST_DEPTH_M,
   MARSHAL_POST_HEIGHT_M,
   MARSHAL_POST_WIDTH_M,
-  type AdBrand,
 } from './streetFurniture';
 import {
   buildBush,
   buildCypress,
   buildDatePalm,
   buildHedge,
+  buildOlive,
   buildPlaneTree,
+  buildStonePine,
   HEDGE_HEIGHT_M,
   HEDGE_WIDTH_M,
 } from './trees';
@@ -93,6 +124,33 @@ export const PROP_IDS = [
   'adBoard2',
   'grandstand',
   'grandstandRoof',
+  'pine0',
+  'pine1',
+  'pine2',
+  'olive0',
+  'olive1',
+  'adBarrierYellow',
+  'adBarrierGreen',
+  'adBarrierNavy',
+  'adBarrierMaroon',
+  'adBarrierRed',
+  'adBarrierWhite',
+  'tecproBarrier',
+  'grandstandCrowd',
+  'marshal0',
+  'marshal1',
+  'marshal2',
+  'photographer',
+  'crowd0',
+  'crowd1',
+  'crowd2',
+  'bigScreen',
+  'bannerGantryYellow',
+  'bannerGantryNavy',
+  'bannerGantryMaroon',
+  'pitBuilding',
+  'tent',
+  'parasol',
 ] as const;
 
 export type PropId = (typeof PROP_IDS)[number];
@@ -180,13 +238,15 @@ function aligned(
   };
 }
 
-const concrete = (lengthM: number, fence: boolean): PropSpec =>
+const concrete = (lengthM: number, fence: boolean, banner?: Brand): PropSpec =>
   aligned(
     { length: lengthM, width: BLOCK_WIDTH_M, height: fence ? FENCE_TOP_M : BLOCK_HEIGHT_M },
     'track',
-    () => buildConcreteBarrier({ lengthM, fence }),
+    () => buildConcreteBarrier({ lengthM, fence, banner }),
     { tiles: true, grain: 0.03, outline: fence ? 'none' : 'hard' },
   );
+
+const adBarrier = (colour: BannerColour): PropSpec => concrete(4, true, BRANDS[colour]);
 
 const plastic = (lengthM: number): PropSpec =>
   aligned(
@@ -220,30 +280,53 @@ const marshalPost = (signal: Parameters<typeof buildMarshalPost>[0]): PropSpec =
     { angles: 32 },
   );
 
-const GANTRY_SPAN_M = 18;
 const startGantry = (lit: number): PropSpec =>
   aligned(
     { length: GANTRY_SPAN_M + 1.25, width: GANTRY_DEPTH_M, height: GANTRY_HEIGHT_M },
     'oncoming',
-    () => buildStartGantry({ spanM: GANTRY_SPAN_M, lit }),
+    () => buildStartGantry({ lit }),
     { outline: 'soft' },
   );
 
-const adBoard = (brand: AdBrand | undefined): PropSpec =>
+const bannerGantry = (colour: BannerColour): PropSpec =>
+  aligned(
+    { length: GANTRY_SPAN_M + 1.25, width: GANTRY_DEPTH_M, height: GANTRY_HEIGHT_M },
+    'oncoming',
+    () => buildBannerGantry(BRANDS[colour]),
+    { outline: 'soft' },
+  );
+
+const adBoard = (brand: Brand | undefined): PropSpec =>
   aligned(
     { length: AD_BOARD_LENGTH_M, width: 0.5, height: AD_BOARD_HEIGHT_M },
     'track',
-    () => buildAdBoard(brand ?? { text: '', ink: 0, field: 0xf2f0e6, stripe: 0x1b1b20 }),
+    () => buildAdBoard(brand ?? BRANDS.white),
     { tiles: true },
   );
 
-const grandstand = (roof: boolean): PropSpec =>
-  aligned(
-    { length: GRANDSTAND_LENGTH_M, width: GRANDSTAND_DEPTH_M, height: roof ? 10 : 6.625 },
+const grandstand = (lengthM: number, depthM: number, more: GrandstandOptions = {}): PropSpec => {
+  const opts = { lengthM, depthM, ...more };
+  return aligned(
+    { length: lengthM, width: depthM, height: grandstandHeight(opts) },
     'track',
-    () => buildGrandstand({ roof }),
+    () => buildGrandstand(opts),
     { tiles: true, angles: 32, outline: 'soft' },
   );
+};
+
+/** A single standing person. `length` includes a flag held out to the side. */
+const person = (length: number, height: number, build: () => Vox): PropSpec =>
+  aligned({ length, width: 0.25, height }, 'track', build, { angles: 16 });
+
+const marshal = (pose: MarshalPose): PropSpec =>
+  pose === 'watching'
+    ? person(0.625, 1.75, () => buildMarshal(pose))
+    : person(1.375, 2.875, () => buildMarshal(pose));
+
+const spectators = (variant: number, length: number): PropSpec =>
+  aligned({ length, width: 1.125, height: 2 }, 'track', () => buildSpectators(variant), {
+    angles: 16,
+  });
 
 /** Every track-side prop: how to build it, how to bake it and how big it is. */
 export const PROP_SPECS: Readonly<Record<PropId, PropSpec>> = {
@@ -311,8 +394,55 @@ export const PROP_SPECS: Readonly<Record<PropId, PropSpec>> = {
   adBoard0: adBoard(AD_BRANDS[0]),
   adBoard1: adBoard(AD_BRANDS[1]),
   adBoard2: adBoard(AD_BRANDS[2]),
-  grandstand: grandstand(false),
-  grandstandRoof: grandstand(true),
+  grandstand: grandstand(GRANDSTAND_LENGTH_M, GRANDSTAND_DEPTH_M),
+  grandstandRoof: grandstand(GRANDSTAND_LENGTH_M, GRANDSTAND_DEPTH_M, { roof: true }),
+  pine0: round(9.25, 6.75, () => buildStonePine(0)),
+  pine1: round(9.625, 7, () => buildStonePine(1)),
+  pine2: round(10.25, 7, () => buildStonePine(2)),
+  olive0: round(5.375, 4.5, () => buildOlive(0)),
+  olive1: round(5.375, 4.375, () => buildOlive(1)),
+  adBarrierYellow: adBarrier('yellow'),
+  adBarrierGreen: adBarrier('green'),
+  adBarrierNavy: adBarrier('navy'),
+  adBarrierMaroon: adBarrier('maroon'),
+  adBarrierRed: adBarrier('red'),
+  adBarrierWhite: adBarrier('white'),
+  tecproBarrier: aligned(
+    { length: 2 * ABSORBER_LENGTH_M, width: ABSORBER_WIDTH_M, height: ABSORBER_HEIGHT_M },
+    'track',
+    buildAbsorberBarrier,
+    { tiles: true },
+  ),
+  grandstandCrowd: grandstand(CROWD_STAND_LENGTH_M, CROWD_STAND_DEPTH_M, { fill: 0.95, seed: 211 }),
+  marshal0: marshal('watching'),
+  marshal1: marshal('yellowFlag'),
+  marshal2: marshal('greenFlag'),
+  photographer: person(0.625, 1.75, buildPhotographer),
+  crowd0: spectators(0, 2.125),
+  crowd1: spectators(1, 2.125),
+  crowd2: spectators(2, 2.875),
+  bigScreen: aligned(
+    { length: SCREEN_WIDTH_M + 1.25, width: SCREEN_TOWER_DEPTH_M, height: SCREEN_TOWER_HEIGHT_M },
+    'track',
+    buildBigScreen,
+    { angles: 32, outline: 'soft' },
+  ),
+  bannerGantryYellow: bannerGantry('yellow'),
+  bannerGantryNavy: bannerGantry('navy'),
+  bannerGantryMaroon: bannerGantry('maroon'),
+  pitBuilding: aligned(
+    { length: PIT_MODULE_M, width: PIT_DEPTH_M, height: PIT_HEIGHT_M },
+    'track',
+    () => buildPitBuilding(BRANDS.yellow),
+    { tiles: true, angles: 32 },
+  ),
+  tent: aligned(
+    { length: TENT_SIZE_M, width: TENT_SIZE_M, height: TENT_HEIGHT_M },
+    'track',
+    buildTent,
+    { angles: 32 },
+  ),
+  parasol: round(PARASOL_HEIGHT_M, PARASOL_DIAMETER_M, buildParasol, { grain: 0 }),
 };
 
 export function isPropId(value: string): value is PropId {
@@ -321,5 +451,9 @@ export function isPropId(value: string): value is PropId {
 
 /** Size of a built volume in metres, for checking a spec against its model. */
 export function voxSizeMetres(v: Vox): { length: number; width: number; height: number } {
-  return { length: v.sx * M_PER_PX, width: v.sy * M_PER_PX, height: v.filledHeight() * M_PER_PX };
+  return {
+    length: v.sx * M_PER_VOX,
+    width: v.sy * M_PER_VOX,
+    height: v.filledHeight() * M_PER_VOX,
+  };
 }

@@ -9,10 +9,13 @@ Two cases on the Baku lap:
 
 Each sample moves along the track normal by the smallest amount that clears the obstacle. The shifts stay below
 MAX_SHIFT and are smoothed along the lap, so corner shapes do not change.
+
+Last, corners whose inside barrier would turn tighter than INSIDE_RADIUS are rounded just enough (T7, T8 and a few
+samples elsewhere): a street centre line can turn on the spot, a 12 m wide track cannot.
 """
 import numpy as np
 
-from geo import closed_length, load_features, smooth_closed, xy
+from geo import closed_length, curvature, load_features, smooth_closed, xy
 
 BARRIER = 0.6      # metres from the asphalt edge to the barrier (TrackWalls.BARRIER_SETBACK in the game)
 MARGIN = 0.5       # free space behind a barrier
@@ -24,9 +27,7 @@ HOLD = 10.0        # metres, a shift away from a building is held this far befor
 SIGMA = 6.0        # metres, smoothing of the shifts away from buildings
 LEG_SIGMA = 20.0   # metres, smoothing of the shifts away from the other leg (long and gentle, the kinks keep their shape)
 MAX_SHIFT = 3.0
-NARROW = 10.0      # metres: narrower than this is the castle section
-RELAX_ROUNDS = 10   # elastic band rounds in the narrow section (one round is about 2.8 m of Gaussian smoothing)
-RELAX_BLEND = 8.0  # metres, fade of the relaxing at the ends of the narrow section
+INSIDE_RADIUS = 6.0  # metres, the tightest the inside barrier of a corner may turn
 
 
 def frame(P):
@@ -117,23 +118,38 @@ def clear(P, width, step):
     return P + nrm * smooth[:, None], int(((lack_l > 0) | (lack_r > 0)).sum()), np.minimum(left, right), worst
 
 
+def open_corners(P, width):
+    """Round the centre line where the inside barrier would turn tighter than INSIDE_RADIUS (the OSM corner arcs
+    are street centre lines, a track as wide as the street cannot follow the tightest of them).
+    Returns (points, number of samples that were too tight)."""
+    P = P.copy()
+    limit = 1 / (width / 2 + BARRIER + INSIDE_RADIUS)
+    first = None
+    for _ in range(400):
+        tight = np.abs(curvature(P)) > limit
+        if first is None:
+            first = int(tight.sum())
+        if not tight.any():
+            break
+        near = np.convolve(np.r_[tight[-2:], tight, tight[:2]], np.ones(5), 'valid') > 0
+        band = (np.roll(P, 1, 0) + 2 * P + np.roll(P, -1, 0)) / 4
+        P[near] = band[near]
+    return P, first
+
+
 def fit(track):
     """Returns the shifted centre line (same samples as track['pts'])."""
     P = np.array(track['pts'])
     step = track['step']
     width = np.array(track['width'])
     Q, tight, room, worst = clear(P, width, step)
-    # Where the track is narrow (the castle) the barriers leave no room to straighten a bend while driving, so the
-    # line itself is relaxed there like an elastic band and pushed back off the walls after every round.
-    narrow = smooth_closed((width < NARROW).astype(float), RELAX_BLEND / step)[:, None]
-    for _ in range(RELAX_ROUNDS):
-        band = (np.roll(Q, 1, 0) + 2 * Q + np.roll(Q, -1, 0)) / 4
-        Q, _, _, _ = clear(Q + (band - Q) * narrow, width, step)
+    Q, rounded = open_corners(Q, width)
 
     left2, right2 = side_room(Q, building_points(Q))
     still = np.minimum(left2, right2) - width / 2
     _, worst2 = other_leg(Q, width, step)
     moved = np.hypot(*(Q - P).T)
+    print(f'clearance: {rounded} samples turned tighter than a {INSIDE_RADIUS:g} m inside barrier allows and were rounded')
     big = int(moved.argmax())
     print(f'clearance: {tight} samples too close to a building (least room {room.min():.1f} m at '
           f'{int(room.argmin()) * step:.0f} m), '

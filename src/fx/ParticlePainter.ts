@@ -9,7 +9,7 @@ import type { ParticleSystem } from './ParticleSystem';
 /** `ground`: chips lying on the road. `air`: everything that flies or floats. */
 export type ParticleLayer = 'ground' | 'air' | 'all';
 
-const MAX_PUFF_RADIUS = 11;
+const MAX_PUFF_RADIUS = 22;
 /** How much of a puff is left at each stage of its fade: opacity, and the share of pixels kept. */
 const PUFF_STAGES: readonly (readonly [fromLife: number, alpha: number, keep: number])[] = [
   [0.62, 0.58, 4],
@@ -24,7 +24,7 @@ const SPARK_CSS = SPARK_HEAT.map((c) => css(c));
 const SHADOW_CSS = 'rgb(0,0,0)';
 /** a chip blinks out over its last seconds */
 const CHIP_FADE = 1.2;
-const CULL = 14;
+const CULL = 28;
 
 /**
  * Draws the pool with whole pixels only: squares for sparks and chips, dithered discs for smoke.

@@ -47,6 +47,39 @@ Sürət və ötürmə dəyərləri F1 video oyun bələdçilərindəndir, real d
 - **[N]** Saat əqrəbinin əksinə dövrə xalis +360° sol dönüş tələb edir. Altı etibarlı 90° sol (T1, T2, T3, T8, T15, T16) 540° verir, deməli F1DA-nın "8 sol, 12 sağ" sayı yalnız bir neçə kinkin sağ olduğu halda mümkündür. Bu hesab istiqamətləri müəyyən etmir, sadəcə yoxlama vasitəsidir.
 - **[N]** T16-dan T1-ə qədər olan hissəni iki düz xətt və onları birləşdirən bir geniş sağ döngə kimi modelləmək olar ([Pirelli](https://www.pirelli.com/global/en-ww/race/racingspot/formula-1/f1-gp-everything-about-the-azerbaijan-grand-prix-53859) bu quruluşu təsvir edir).
 
+### Həndəsədən çıxan nəticə (2026-12-14, `tools/geo/build_track.py`)
+
+OSM küçə oxları üzrə marşrut qurulub, döngələr əyrilikdən tapılıb. Yuxarıdakı cədvəldəki ziddiyyətlər belə həll olunur **[N, OSM həndəsəsi]**:
+
+| Döngə | İstiqamət, bucaq | Apeks (m, startdan) | Min. radius (m, ox xətti) | Yer |
+|---|---|---|---|---|
+| T1 | Sol 94° | 232 | 16 | OSM raceway birləşdiricisi |
+| T2 | Sol 89° | 568 | 16 | OSM raceway birləşdiricisi |
+| T3 | Sol 85° | 1432 | 20 | OSM raceway birləşdiricisi |
+| T4 | Sağ 89° | 1660 | 21 | OSM raceway birləşdiricisi |
+| T5 | Sol 76° | 1992 | 23 | Neftçilər/Z. Əliyeva keçidi |
+| T6 | Sağ 71° | 2047 | 20 | Neftçilər/Z. Əliyeva keçidi |
+| T7 | Sağ 110° | 2443 | 16 | OSM raceway birləşdiricisi |
+| T8 | Sol 82° | 2635 | 14 | Əziz Əliyev küçəsi |
+| T9 | Sağ 47° | 2655 | 18 | Əziz Əliyev küçəsi |
+| T10 | Sol 42° | 2687 | 25 | Əziz Əliyev küçəsi |
+| T11 | Sağ 76° | 2739 | 14 | Qala çıxışı (service yol) |
+| T12 | Sol 92° | 2803 | 15 | Qala çıxışı (service yol) |
+| T13 | Sol 42° | 3207 | 64 | İstiqlaliyyət küçəsi |
+| T14 | Sol 21° | 3407 | 83 | İstiqlaliyyət küçəsi |
+| T15 | Sol 64° | 3651 | 16 | İstiqlaliyyət küçəsi |
+| T16 | Sol 89° | 4003 | 19 | OSM raceway birləşdiricisi |
+| T17 | Sağ 20° | 4207 | 62 | Neftçilər prospekti |
+| T18 | Sol 36° | 4435 | 82 | OSM raceway birləşdiricisi |
+| T19 | Sağ 42° | 4603 | 58 | OSM raceway birləşdiricisi |
+| T20 | Sağ 13° | 4951 | 169 | Neftçilər prospekti |
+
+- Ardıcıllıq: `LLLRLRRLRLRLLLLLRLRR` (13 sol, 7 sağ). Sol mənfi sağ = 344°, qapalı dövrə üçün gözlənilən 360°-yə yaxındır (qalanı nömrəsiz yüngül əyilmələrdir). F1DA-nın "8 sol, 12 sağ" sayı həndəsə ilə uyğun gəlmir.
+- Ox xəttinin uzunluğu 5962 m (rəsmi 6003 m, fərq -41 m, -0.68%). Start xətti OSM-də yoxdur, T1 apeksindən 230 m əvvələ qoyulub. T16 apeksindən T1 apeksinə 2191 m (rəsmi "2.2 km").
+- "1 km qərbə düz xətt" T2-T3 arasıdır (Xaqani küçəsi, 864 m apeksdən apeksə).
+- 7.6 m-lik ən dar yer OSM binaları ilə təsdiqlənir: T9-T10 arasında qala bürcü ilə qarşıdakı bina arasında boşluq 8.4 m-dir.
+- Hündürlük profili: SRTM 1" formadan, -24 m (start düzü) və +2.8 m (T13) nöqtələrinə kalibrlənib, ən dik yer T15-T16 enişi (~8%).
+
 **Pist zonasında rəsmi bağlanan küçələr [M]** (dövrə sırası ilə deyil): Neftçilər pr., Üzeyir Hacıbəyli, Puşkin, Bülbül pr., Xaqani, Nizami, İstiqlaliyyət, S. Vurğun, M. Lermontov, BMT-nin 50 illiyi, Azneft dairəsi, Salyan şosesi, Azərbaycan pr. ([APA](https://en.apa.az/social/baku-unveils-road-closures-and-traffic-arrangements-for-formula-1-524978), [Baku City Circuit](https://www.bakucitycircuit.com/news/from-15-september-road-closures-will-be-implemented-on-streets-within-the-baku-city-circuit)). Hansı döngənin hansı küçədə olduğu yazılmayıb.
 
 ## En və hündürlük: yalnız iki rəqəm rəsmidir
@@ -199,10 +232,10 @@ F1 və Sky ən çox qala hissəsini, köhnə şəhər divarlarını, dəniz kən
 | Mənbə | Nə verir | Lisenziya | Qeyd | Növ |
 |---|---|---|---|---|
 | [bacinger/f1-circuits `az-2016.geojson`](https://raw.githubusercontent.com/bacinger/f1-circuits/master/circuits/az-2016.geojson) | Pistin LineString-i, 86 nöqtə, qapalı | MIT, © 2019-2025 Tomislav Bacinger | bbox `[49.830927, 40.362541, 49.855189, 40.376148]`, start/son `[49.853247, 40.372688]`. Qeyri-rəsmi, Google My Maps-dən çəkilib | M ([repo](https://github.com/bacinger/f1-circuits)) |
-| OpenStreetMap | Küçə xətləri, binalar (`height`, `building:levels`, `roof:shape`), ağaclar, parklar | ODbL 1.0 | Pist adi küçələr kimi xəritələnib (məs. way [1279671250](https://www.openstreetmap.org/way/1279671250) `highway=primary`). `highway=raceway` və ya circuit relation tapılmadı | M (tag), N (lisenziya primar səhifədən oxunmadı) |
+| OpenStreetMap | Küçə xətləri, binalar (`height`, `building:levels`, `roof:shape`), ağaclar, parklar | ODbL 1.0 | Pist adi küçələr kimi xəritələnib (məs. way [1279671250](https://www.openstreetmap.org/way/1279671250) `highway=primary`). Düzəliş: yerli çıxarışda 8 `highway=raceway` birləşdiricisi (T1, T2, T3, T4, T7, T12 çıxışı, T16, sahil keçidi) və "Pit Lane" (way 1513267145) var, circuit relation yoxdur | M (tag), N (lisenziya primar səhifədən oxunmadı) |
 | [Copernicus DEM GLO-30](https://registry.opendata.aws/copernicus-dem/) | 30 m relyef, COG, `s3://copernicus-dem-30m/` | Copernicus lisenziyası ([PDF](https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf)), pulsuz | DSM-dir (bina və ağac daxil). Okean tayllarında data yoxdur. Earth Engine-də `COPERNICUS/DEM/GLO30` | M |
 | [Microsoft Global ML Building Footprints](https://github.com/microsoft/GlobalMLBuildingFootprints) | Bina konturları, bəzilərində hündürlük (qalanı -1) | CDLA Permissive 2.0 | GeoJSON, EPSG:4326, `dataset-links.csv` vasitəsilə | M |
-| SRTM | Alternativ DEM | yoxlanmadı | | N |
+| SRTM 1" (`elevation-tiles-prod` AWS, tayl N40E049) | 30 m relyef (DSM) | NASA, public domain | İstifadə olunan mənbə budur: GLO-30-da Azərbaycan taylı yoxdur. Kəsik: `tools/geo/baku-srtm1.json` | M |
 | Sentinel-2 | 10 m peyk şəkli | Copernicus, pulsuz | İzləmə üçün aşağı rezolyusiya | N |
 | Google/Bing/Maxar | Yüksək rezolyusiyalı peyk | Adətən oyunda paylamaq olmaz | Yalnız vizual istinad kimi | N |
 
@@ -220,16 +253,16 @@ F1 və Sky ən çox qala hissəsini, köhnə şəhər divarlarını, dəniz kən
 
 | Çatışmayan | Niyə vacibdir | Necə yoxlamaq |
 |---|---|---|
-| T5-T7, T9-T14, T17-T20 istiqamətləri | Pistin forması səhv olar | FIA 2025 xəritə şəklini bacinger xətti və peyk üzərinə qoy |
-| Hər döngənin küçəsi | Xətti OSM-ə yapışdırmaq üçün | OSM way-ləri + FIA xəritəsi + onboard video |
+| T5-T7, T9-T14, T17-T20 istiqamətləri | Pistin forması səhv olar | Həll olunub: OSM həndəsəsindən (yuxarıdakı cədvəl). FIA xəritəsi ilə göz yoxlaması hələ edilməyib |
+| Hər döngənin küçəsi | Xətti OSM-ə yapışdırmaq üçün | Həll olunub: OSM raceway birləşdiriciləri marşrutu təyin edir |
 | En (T8/T9 xaricində) | Yol meshi | OSM `width`/`lanes` tag-ları, peykdə divardan divara ölçmə |
-| Döngə üzrə hündürlük | Yoxuş/eniş hissi | DEM-i pist boyunca nümunələ (bu sessiyada API bloklandı) |
+| Döngə üzrə hündürlük | Yoxuş/eniş hissi | Həll olunub: `track.json` `elev` (SRTM forması, rəsmi iki nöqtəyə kalibrlənib). Mütləq dəqiqlik ±2-3 m |
 | Pit-leyn uzunluğu, giriş/çıxış nöqtələri, qaraj sayı | Pit modeli | Peyk şəkli, FIA xəritəsi |
 | Government House, Filarmoniya, Xalça Muzeyi, Park Bulvar, Qoşa Qala ölçüləri | Bina modelləri | OSM `height`/`building:levels`, Microsoft footprint, foto |
 | Qız qalasının pistdən görünməsi və məsafəsi | Kadr kompozisiyası | Onboard video, OSM-də məsafə ölçmə |
 | Ağacların mövqeyi | Səhnə | OSM `natural=tree`, peyk |
 | Lampa dirəkləri, tribuna tutumu, baryer km-i | Detal assetləri | Foto/video, mənbə tapılmadı |
-| OSM-də raceway/circuit relation | Hazır xətt ola bilər | Yuxarıdakı Overpass sorğusu |
+| OSM-də raceway/circuit relation | Hazır xətt ola bilər | Həll olunub: raceway birləşdiriciləri var, relation yoxdur |
 | Azərbaycan GLO-30 taylının buraxılıb-buraxılmadığı | Relyef mənbəyi | AWS-də `N40_00_E049_00` tipli taylı yoxla (ad təxmindir), yoxdursa SRTM |
 | Microsoft footprint hündürlük əhatəsi Bakı üçün | Bina hündürlükləri | Quadkey faylını yüklə, `height != -1` say |
 

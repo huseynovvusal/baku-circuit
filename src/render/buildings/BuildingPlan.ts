@@ -10,7 +10,8 @@ export type StyleId =
   | 'glass' // modern curtain-wall towers
   | 'mall' // big retail boxes
   | 'shed' // canopies, garages, pit buildings
-  | 'mosque'; // stone hall with a dome
+  | 'mosque' // stone hall with a dome
+  | 'rampart'; // the Old City wall: bare limestone with battlements
 
 export type LandmarkId = 'governmentHouse' | 'philharmonic' | 'carpetMuseum' | 'flameTower';
 
@@ -24,6 +25,8 @@ export interface BuildingFacts {
   readonly h: number | null;
   /** footprint area, square metres */
   readonly area: number;
+  /** length of the outline, metres (0 when not known) */
+  readonly perimeter?: number;
   /** footprint centre, world metres */
   readonly cx: number;
   readonly cy: number;
@@ -120,6 +123,12 @@ export function chance(seed: number, channel: number): number {
   return hash3(seed, seed >>> 16, channel) / 4294967296;
 }
 
+/** Long and thin: a free-standing wall drawn on the map as a building (the fortress wall is). */
+export function isWallLike(f: BuildingFacts): boolean {
+  const perimeter = f.perimeter ?? 0;
+  return perimeter > 100 && f.area / perimeter < 1.7;
+}
+
 export function chooseStyle(f: BuildingFacts, seed = seedOf(f)): StyleId {
   const landmark = landmarkOf(f);
   if (landmark) return LANDMARK_STYLE[landmark];
@@ -127,6 +136,7 @@ export function chooseStyle(f: BuildingFacts, seed = seedOf(f)): StyleId {
   const h = f.h;
   if (f.kind === 'mosque' || f.kind === 'synagogue' || /məscid|mescid/.test(name)) return 'mosque';
   if (SHED_KINDS.has(f.kind) || f.area < 14) return 'shed';
+  if (isWallLike(f)) return 'rampart';
   if (h !== null && h >= 34) {
     // tall slabs: some are late Soviet housing, the rest is new glass
     return HOME_KINDS.has(f.kind) && h < 60 && chance(seed, 1) < 0.55 ? 'soviet' : 'glass';
@@ -187,6 +197,7 @@ const DEFAULT_STOREYS: Readonly<Record<StyleId, readonly (readonly [number, numb
     [2, 3],
     [3, 2],
   ],
+  rampart: [[3, 1]],
 };
 
 /**

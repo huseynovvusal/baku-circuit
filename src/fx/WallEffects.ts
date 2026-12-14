@@ -1,6 +1,6 @@
 import type { Rgb } from '@/core/color';
 import { clamp } from '@/core/math';
-import { M_PER_PX } from '@/core/units';
+import { M_PER_VOX } from '@/core/units';
 import type { Car } from '@/sim/Car';
 import type { WallHitEvent } from '@/sim/types';
 import type { CarFxState } from './CarFxState';
@@ -231,7 +231,7 @@ export class WallEffects {
   /** A streak back along the wall where the car came from, and a scorched patch after a hard hit. */
   private marks(e: WallHitEvent, k: number, tx: number, ty: number): void {
     const length = clamp(0.4 + e.slide * 0.04 + e.impact * 0.06, 0.5, 4);
-    for (let d = 0; d <= length; d += M_PER_PX)
+    for (let d = 0; d <= length; d += M_PER_VOX)
       this.stamp(
         e.x - tx * d + e.nx * MARK_INSET,
         e.y - ty * d + e.ny * MARK_INSET,

@@ -10,7 +10,7 @@ shortest path through the street graph that visits them in that order. Two rules
 - `raceway` ways are cheaper than streets, `service` and `pedestrian` ways dearer.
 
 The OSM corner geometry is already drawn as arcs with nodes every 2 to 10 m, so the line is only smoothed lightly
-(Gaussian, sigma 2.5 m). That keeps the corner radii (8 to 20 m) and costs about 6 m of lap length.
+(Gaussian, sigma 3 m). That keeps the corner radii and costs about 8 m of lap length.
 The bacinger line (MIT) is no longer an input, only a cross-check.
 """
 import heapq

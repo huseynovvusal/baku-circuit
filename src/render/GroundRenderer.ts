@@ -1,11 +1,11 @@
-import { PX_PER_M } from '@/core/units';
+import { COARSE_SCALE, VOX_PER_M } from '@/core/units';
 import { Ground, GROUND_KINDS, type GroundPlan, type GroundShape } from '@/world/GroundPlan';
 import { makeSurface, type Surface } from './canvas';
 import type { FollowCamera } from './FollowCamera';
 import { groundColour, type Surround } from './GroundTexture';
 import { SQUASH } from './projection';
 
-/** Chunk size in world pixels (25.6 m). */
+/** Chunk size in ground units (coarse grid, 16 m). */
 const CS = 128;
 /** One pixel of overlap on every side hides the seams between rotated chunks. */
 const S = CS + 2;
@@ -44,18 +44,19 @@ export class GroundRenderer {
     budget: number,
   ): void {
     this.frame++;
-    // world pixel position of the screen centre, and a radius that covers the whole screen
+    // position of the screen centre in ground units, and a radius that covers the whole screen
     const [cxm, cym] = cam.toWorld(W / 2, H / 2);
-    const wcx = cxm * PX_PER_M;
-    const wcy = cym * PX_PER_M;
-    const vr = Math.hypot(W / 2, H / 2 / SQUASH) + 4;
-    const reach = CS * 0.75;
-    cam.applyGroundTransform(ctx);
+    const wcx = cxm * VOX_PER_M;
+    const wcy = cym * VOX_PER_M;
+    // the screen is in game pixels, the tiles in ground units
+    const vr = Math.hypot(W / 2, H / 2 / SQUASH) / COARSE_SCALE + 4;
+    const reach = CS * 0.75 * COARSE_SCALE;
+    cam.applyGroundTransform(ctx, VOX_PER_M);
     let left = budget;
     for (let cy = Math.floor((wcy - vr) / CS); cy <= Math.floor((wcy + vr) / CS); cy++)
       for (let cx = Math.floor((wcx - vr) / CS); cx <= Math.floor((wcx + vr) / CS); cx++) {
-        const mx = ((cx + 0.5) * CS) / PX_PER_M;
-        const my = ((cy + 0.5) * CS) / PX_PER_M;
+        const mx = ((cx + 0.5) * CS) / VOX_PER_M;
+        const my = ((cy + 0.5) * CS) / VOX_PER_M;
         const sx = cam.screenX(mx, my);
         const sy = cam.screenY(mx, my);
         if (sx < -reach || sx > W + reach || sy < -reach || sy > H + reach) continue;
@@ -76,8 +77,8 @@ export class GroundRenderer {
 
   /** Leave a mark on the ground at a world position (metres). Only tiles that already exist are marked. */
   stamp(x: number, y: number, sizePx: number, cssColour: string): void {
-    const px = x * PX_PER_M;
-    const py = y * PX_PER_M;
+    const px = x * VOX_PER_M;
+    const py = y * VOX_PER_M;
     const ch = this.chunks.get(GroundRenderer.key(Math.floor(px / CS), Math.floor(py / CS)));
     if (!ch) return;
     ch.surface.ctx.fillStyle = cssColour;

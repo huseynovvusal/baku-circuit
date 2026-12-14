@@ -1,5 +1,5 @@
 import type { Rgb } from '@/core/color';
-import { M_PER_PX } from '@/core/units';
+import { M_PER_VOX } from '@/core/units';
 import { MarkTrail } from './MarkTrail';
 import type { TyreSignals } from './TyreSignals';
 
@@ -46,7 +46,7 @@ export class CarFxState {
   wallNy = 0;
   scrapeSparksDue = 0;
   scrapeChipsDue = 0;
-  readonly scrapePen = new MarkTrail(M_PER_PX);
+  readonly scrapePen = new MarkTrail(M_PER_VOX);
 
   /** camera shake asked for by impacts and not yet collected, 0..1 */
   shake = 0;

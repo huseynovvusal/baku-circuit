@@ -1,3 +1,4 @@
+import { COARSE_SCALE } from '@/core/units';
 import { BakedSprite } from '@/render/BakedSprite';
 import { VoxelModel } from '@/voxel/VoxelModel';
 import { PROP_SPECS, type PropId, type PropInfo, type PropSpec } from './propSpecs';
@@ -22,7 +23,8 @@ export class PropCatalog {
     if (!sprite) {
       const spec = PROP_SPECS[id];
       const model = propModel(spec);
-      sprite = new BakedSprite(model, spec.angles);
+      // scenery models are built on the coarse grid
+      sprite = new BakedSprite(model, spec.angles, COARSE_SCALE);
       // the sprite is all that is drawn from now on; the slices of a big model take tens of megabytes
       model.release();
       this.sprites.set(id, sprite);

@@ -199,7 +199,14 @@ class WallPainter {
   private frame(x0: number, width: number): void {
     const s = this.spec;
     const b = this.brush;
-    if (s.cornicePx > 0) {
+    if (s.crenels) {
+      // merlons with dark gaps between them
+      for (let x = x0; x < x0 + width; x += 9) {
+        b.rect(s.trim, x, 1, Math.min(6, x0 + width - x), s.cornicePx - 1);
+        b.rect(s.dark, x + 6, 1, Math.min(3, Math.max(0, x0 + width - x - 6)), s.cornicePx - 1);
+      }
+      b.rect(s.dark, x0, s.cornicePx, width, 1);
+    } else if (s.cornicePx > 0) {
       b.rect(s.trim, x0, 1, width, s.cornicePx - 1);
       b.rect(s.dark, x0, s.cornicePx, width, 1);
       if (s.cornicePx >= 5)

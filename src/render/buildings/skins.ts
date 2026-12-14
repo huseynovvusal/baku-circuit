@@ -29,6 +29,8 @@ export interface FacadeSpec {
   readonly pilasters?: boolean;
   /** stone courses on the ground floor */
   readonly courses?: boolean;
+  /** battlements along the top */
+  readonly crenels?: boolean;
   /** woven ornament bands instead of windows (the Carpet Museum) */
   readonly carpet?: boolean;
   /** share of bays that get a window, 0..1 */
@@ -309,6 +311,34 @@ const BUILDERS: Readonly<Record<StyleId, (seed: number) => Skin>> = {
       roof: {
         field: ROOF_PALE,
         parapet: lighten(wall, 0.15),
+        parapetPx: 3,
+        pattern: 'gravel',
+        details: 'none',
+      },
+    };
+  },
+  rampart: () => {
+    const wall = 0xcdb98c;
+    return {
+      facade: {
+        wall,
+        trim: lighten(wall, 0.22),
+        dark: darken(wall, 0.6),
+        glass: GLASS_OLD,
+        accent: wall,
+        storeyPx: 24,
+        bayPx: 24,
+        cornicePx: 7,
+        minGroundPx: 100000,
+        windows: 'none',
+        ground: 'plain',
+        courses: true,
+        crenels: true,
+        fill: 0,
+      },
+      roof: {
+        field: [darken(wall, 0.8), darken(wall, 0.88), darken(wall, 0.94)],
+        parapet: lighten(wall, 0.18),
         parapetPx: 3,
         pattern: 'gravel',
         details: 'none',

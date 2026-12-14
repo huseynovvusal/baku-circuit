@@ -197,10 +197,17 @@ function flame(ring: Ring, h: number, skin: Skin): PrismSpec[] {
     }
   }
   const out: PrismSpec[] = [];
+  // the tiers above the first have no street level
+  const upper: Skin = { ...skin, facade: { ...skin.facade, minGroundPx: 0, ground: 'plain' } };
   for (let k = 0; k + 1 < FLAME_PROFILE.length; k++) {
     const [f0, width] = FLAME_PROFILE[k] ?? [0, 1];
     const [f1] = FLAME_PROFILE[k + 1] ?? [1, 0];
-    out.push({ ring: scaleRing(ring, tipX, tipY, width), z0: h * f0, z1: h * f1, skin });
+    out.push({
+      ring: scaleRing(ring, tipX, tipY, width),
+      z0: h * f0,
+      z1: h * f1,
+      skin: k === 0 ? skin : upper,
+    });
   }
   return out;
 }

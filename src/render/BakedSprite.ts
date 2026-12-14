@@ -23,9 +23,11 @@ export class BakedSprite {
   private readonly body: Atlas;
   private readonly shadow: Atlas | null;
 
+  /** @param scale game pixels per voxel: 1 for a full-detail model, 2 for one on the coarse grid */
   constructor(
     readonly model: VoxelModel,
     readonly angles: number,
+    private readonly scale = 1,
   ) {
     this.body = this.bakeBody();
     this.shadow = model.castsShadow ? this.bakeShadow() : null;
@@ -33,10 +35,10 @@ export class BakedSprite {
 
   /** How far the sprite reaches left/right of and above its anchor, for culling. */
   get reachX(): number {
-    return this.body.ax;
+    return this.body.ax * this.scale;
   }
   get reachUp(): number {
-    return this.body.ay;
+    return this.body.ay * this.scale;
   }
 
   draw(ctx: CanvasRenderingContext2D, sx: number, sy: number, angle: number): void {
@@ -62,10 +64,10 @@ export class BakedSprite {
       Math.floor(i / a.cols) * a.ch,
       a.cw,
       a.ch,
-      Math.round(sx) - a.ax,
-      Math.round(sy) - a.ay,
-      a.cw,
-      a.ch,
+      Math.round(sx) - a.ax * this.scale,
+      Math.round(sy) - a.ay * this.scale,
+      a.cw * this.scale,
+      a.ch * this.scale,
     );
   }
 

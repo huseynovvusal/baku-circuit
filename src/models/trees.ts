@@ -123,12 +123,11 @@ export function buildPlaneTree(variant: number): Vox {
   v.cylinder(c, c, 0, trunkTop + 6, (t) => 3.4 - t * 1, bark);
   v.cylinder(c, c, 0, 2, 4.4, bark);
   const crown = h - trunkTop;
-  const foliage = sunlit(planeFoliage(variant, trunkTop, h), {
-    x: c,
-    y: c,
-    z: h - (h - trunkTop) * 0.5,
-    radius: r,
-  });
+  const foliage = sunlit(
+    planeFoliage(variant, trunkTop, h),
+    { x: c, y: c, z: h - (h - trunkTop) * 0.5, radius: r },
+    0.2,
+  );
   const limbs = 5;
   for (let i = 0; i < limbs; i++) {
     const a = (i / limbs) * TAU + between(rnd, -0.3, 0.3);
@@ -206,40 +205,37 @@ export function buildCypress(variant: number): Vox {
 export function buildStonePine(variant: number): Vox {
   const rnd = mulberry32(5501 + variant * 113);
   const h = vx(between(rnd, 9, 12));
-  const r = vx(between(rnd, 3.1, 4.1));
-  const depth = vx(between(rnd, 2.6, 3.4));
-  const S = 2 * r + 12;
+  const r = vx(between(rnd, 3.3, 4.3));
+  const depth = vx(between(rnd, 1.9, 2.4));
+  const S = 2 * r + 4;
   const c = S / 2;
   const v = new Vox(S, S, h + 2);
   const base = h - depth;
-  const lean = between(rnd, 0, 7);
+  const lean = between(rnd, 0, 6);
   const leanDir = rnd() * TAU;
+  // the trunk leans across the model centre, so foot and crown are each half the lean away from it
   const at = (z: number): { x: number; y: number } => {
     const t = z / base;
-    return { x: c + Math.cos(leanDir) * lean * t * t, y: c + Math.sin(leanDir) * lean * t * t };
+    const off = lean * (t * t - 0.5);
+    return { x: c + Math.cos(leanDir) * off, y: c + Math.sin(leanDir) * off };
   };
   const top = at(base);
   const foliage = sunlit(
     leaves(0x1d4429, 0x2a5a34, 0x3d7543, 91 + variant),
-    { x: top.x, y: top.y, z: base + depth * 0.35, radius: r },
-    0.4,
+    { x: top.x, y: top.y, z: base + depth * 0.35, radius: r * 0.7 },
+    0.5,
   );
-  // the crown: a low dome with smaller domes on it, cut flat underneath
-  v.ellipsoid(top.x, top.y, base + 1, r * 0.9, r * 0.9, depth * 0.85, foliage);
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * TAU + between(rnd, -0.3, 0.3);
-    const d = r * between(rnd, 0.35, 0.62);
-    const rr = r * between(rnd, 0.36, 0.5);
-    const lift = between(rnd, 0.1, 0.45) * depth;
-    v.ellipsoid(
-      top.x + Math.cos(a) * d,
-      top.y + Math.sin(a) * d,
-      base + lift,
-      rr,
-      rr,
-      depth * 0.6,
-      foliage,
-    );
+  // the crown: a thin, wide plate with a ring of cushions on its rim and a few on top, flat underneath
+  v.ellipsoid(top.x, top.y, base + 1, r * 0.8, r * 0.8, depth * 0.6, foliage);
+  for (let i = 0; i < 10; i++) {
+    const onRim = i < 7;
+    const a = (i / (onRim ? 7 : 3)) * TAU + between(rnd, -0.3, 0.3);
+    const d = r * (onRim ? between(rnd, 0.62, 0.72) : between(rnd, 0.1, 0.35));
+    const rr = r * between(rnd, 0.26, 0.34);
+    const lift = (onRim ? between(rnd, 0, 0.25) : between(rnd, 0.35, 0.5)) * depth;
+    const x = top.x + Math.cos(a) * d;
+    const y = top.y + Math.sin(a) * d;
+    v.ellipsoid(x, y, base + lift, rr, rr, depth * 0.55, foliage);
   }
   v.cut(0, 0, 0, S, S, base - 1);
   v.repaint((_x, _y, z, col) => (z < base + 1 ? mix(col, 0x0f2416, 0.45) : null));
@@ -282,7 +278,7 @@ export function buildOlive(variant: number): Vox {
   const rnd = mulberry32(6607 + variant * 151);
   const h = vx(between(rnd, 4.2, 5.4));
   const r = vx(between(rnd, 1.9, 2.4));
-  const S = 2 * r + 10;
+  const S = 2 * r + 6;
   const c = S / 2;
   const v = new Vox(S, S, h + 2);
   const fork = vx(between(rnd, 1.2, 1.6));

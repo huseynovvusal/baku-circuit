@@ -1,7 +1,7 @@
 import { shade, type Rgb } from '@/core/color';
 import { TAU } from '@/core/math';
 import { hashf } from '@/core/rng';
-import { M_PER_PX, vx } from '@/core/units';
+import { M_PER_VOX, vx } from '@/core/units';
 import { Vox, VoxKind } from '@/voxel/Vox';
 import { limestone } from './paint';
 
@@ -59,13 +59,13 @@ const CENTRE_WORLD = { x: -490.7, y: 315.47 } as const;
 export const MAIDEN_TOWER = {
   /** world position (metres) the model centre, i.e. the sprite anchor, must be drawn at, with model angle 0 */
   anchor: {
-    x: CENTRE_WORLD.x + (SX / 2 - CX) * M_PER_PX,
-    y: CENTRE_WORLD.y + (SY / 2 - CY) * M_PER_PX,
+    x: CENTRE_WORLD.x + (SX / 2 - CX) * M_PER_VOX,
+    y: CENTRE_WORLD.y + (SY / 2 - CY) * M_PER_VOX,
   },
   /** centre of the cylinder relative to the model centre, metres, model axes */
-  cylinderOffset: { x: (CX - SX / 2) * M_PER_PX, y: (CY - SY / 2) * M_PER_PX },
-  radius: RADIUS * M_PER_PX,
-  height: HEIGHT * M_PER_PX,
+  cylinderOffset: { x: (CX - SX / 2) * M_PER_VOX, y: (CY - SY / 2) * M_PER_VOX },
+  radius: RADIUS * M_PER_VOX,
+  height: HEIGHT * M_PER_VOX,
 } as const;
 
 /** Signed distance of a point from the line through a directed edge, voxels (positive towards +y of it). */

@@ -1,4 +1,4 @@
-import { PX_PER_M } from '@/core/units';
+import { VOX_PER_M } from '@/core/units';
 import type { Track } from './track';
 import { BARRIER_SETBACK } from './TrackWalls';
 import type { Pt, WorldFile } from './types';
@@ -166,7 +166,7 @@ export class GroundPlan {
   }
 
   private line(kind: Ground, pts: readonly Pt[], widthMetres: number): void {
-    this.add(kind, pts, widthMetres * PX_PER_M);
+    this.add(kind, pts, widthMetres * VOX_PER_M);
   }
 
   private add(kind: Ground, pts: readonly Pt[], stroke: number): void {
@@ -177,8 +177,8 @@ export class GroundPlan {
     let x1 = -Infinity;
     let y1 = -Infinity;
     pts.forEach((p, i) => {
-      const x = p[0] * PX_PER_M;
-      const y = p[1] * PX_PER_M;
+      const x = p[0] * VOX_PER_M;
+      const y = p[1] * VOX_PER_M;
       flat[i * 2] = x;
       flat[i * 2 + 1] = y;
       x0 = Math.min(x0, x);

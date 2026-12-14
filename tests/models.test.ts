@@ -1,13 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { vx } from '@/core/units';
 import { buildConcreteBarrier, buildPlasticBarrier } from '@/models/barriers';
-import { BRANDS } from '@/models/brands';
+import { BANNER_COLOURS, BRANDS } from '@/models/brands';
 import { MAIDEN_TOWER } from '@/models/maidenTower';
 import { textWidth } from '@/models/pixelFont';
 import { isPropId, PROP_IDS, PropCatalog } from '@/models/PropCatalog';
 import { PROP_SPECS, voxSizeMetres } from '@/models/propSpecs';
 import { buildBrakeBoard, buildStartGantry } from '@/models/streetFurniture';
-import { buildBush, buildCypress, buildDatePalm, buildPlaneTree } from '@/models/trees';
+import {
+  buildBush,
+  buildCypress,
+  buildDatePalm,
+  buildOlive,
+  buildPlaneTree,
+  buildStonePine,
+} from '@/models/trees';
 import { Vox, VoxKind } from '@/voxel/Vox';
 
 const VOXEL_M = 0.125;
@@ -85,6 +92,21 @@ describe('prop catalogue', () => {
       faces: 'track',
     });
     expect(info.origin).toEqual({ x: 0, y: 0 });
+  });
+
+  it('has a fenced banner wall in every banner colour', () => {
+    for (const colour of BANNER_COLOURS) {
+      const id = `adBarrier${colour.charAt(0).toUpperCase()}${colour.slice(1)}`;
+      expect(isPropId(id), id).toBe(true);
+      if (!isPropId(id)) continue;
+      expect(PROP_SPECS[id]).toMatchObject({ length: 4, height: 3.5, tiles: true, faces: 'track' });
+    }
+  });
+
+  it('keeps the crowd grandstand an 8 x 12 m module', () => {
+    expect(PROP_SPECS.grandstandCrowd).toMatchObject({ length: 8, width: 12, tiles: true });
+    expect(PROP_SPECS.bigScreen.height).toBe(9);
+    expect(PROP_SPECS.marshal0.height).toBe(1.75);
   });
 
   it('recognises ids', () => {
@@ -178,12 +200,17 @@ describe('barriers tile', () => {
 });
 
 describe('variants', () => {
-  const builders = [buildDatePalm, buildPlaneTree, buildCypress, buildBush];
+  const builders = [buildDatePalm, buildPlaneTree, buildCypress, buildBush, buildStonePine];
 
   it('are deterministic', () => {
     for (const build of builders)
       for (let variant = 0; variant < 3; variant++)
         expect(same(build(variant), build(variant)), `${build.name} ${String(variant)}`).toBe(true);
+  });
+
+  it('olives come in two shapes, each stable', () => {
+    expect(same(buildOlive(0), buildOlive(0))).toBe(true);
+    expect(same(buildOlive(0), buildOlive(1))).toBe(false);
   });
 
   it('differ from each other', () => {

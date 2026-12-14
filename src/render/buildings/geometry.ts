@@ -314,9 +314,25 @@ export interface CellCut {
 export interface CutGrid {
   readonly x0: number;
   readonly y0: number;
-  readonly cell: number;
+  /** cell size along x and y, metres */
+  readonly cellX: number;
+  readonly cellY: number;
   readonly nx: number;
   readonly ny: number;
+}
+
+/** A grid over a box with cells of about `target` metres that divide the box evenly. */
+export function gridOver(box: Box, target: number): CutGrid {
+  const nx = Math.max(1, Math.round((box.x1 - box.x0) / target));
+  const ny = Math.max(1, Math.round((box.y1 - box.y0) / target));
+  return {
+    x0: box.x0,
+    y0: box.y0,
+    cellX: Math.max(1e-6, (box.x1 - box.x0) / nx),
+    cellY: Math.max(1e-6, (box.y1 - box.y0) / ny),
+    nx,
+    ny,
+  };
 }
 
 /**
@@ -327,8 +343,8 @@ export interface CutGrid {
 export function cutRing(ring: Ring, grid: CutGrid): CellCut[] {
   const n = ring.length >> 1;
   const lists = new Map<number, WallPiece[]>();
-  const cellOf = (v: number, origin: number, count: number): number =>
-    Math.min(count - 1, Math.max(0, Math.floor((v - origin) / grid.cell)));
+  const cellOf = (v: number, origin: number, size: number, count: number): number =>
+    Math.min(count - 1, Math.max(0, Math.floor((v - origin) / size)));
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
     const ax = at(ring, 2 * i);
@@ -336,16 +352,16 @@ export function cutRing(ring: Ring, grid: CutGrid): CellCut[] {
     const bx = at(ring, 2 * j);
     const by = at(ring, 2 * j + 1);
     const ts = [0, 1];
-    crossings(ax, bx, grid.x0, grid.cell, grid.nx, ts);
-    crossings(ay, by, grid.y0, grid.cell, grid.ny, ts);
+    crossings(ax, bx, grid.x0, grid.cellX, grid.nx, ts);
+    crossings(ay, by, grid.y0, grid.cellY, grid.ny, ts);
     ts.sort((p, q) => p - q);
     for (let k = 0; k + 1 < ts.length; k++) {
       const t0 = at(ts, k);
       const t1 = at(ts, k + 1);
       if (t1 - t0 < 1e-9) continue;
       const tm = (t0 + t1) / 2;
-      const ix = cellOf(ax + (bx - ax) * tm, grid.x0, grid.nx);
-      const iy = cellOf(ay + (by - ay) * tm, grid.y0, grid.ny);
+      const ix = cellOf(ax + (bx - ax) * tm, grid.x0, grid.cellX, grid.nx);
+      const iy = cellOf(ay + (by - ay) * tm, grid.y0, grid.cellY, grid.ny);
       const key = iy * grid.nx + ix;
       const list = lists.get(key);
       const piece = { edge: i, t0, t1 };
@@ -357,8 +373,8 @@ export function cutRing(ring: Ring, grid: CutGrid): CellCut[] {
   for (let iy = 0; iy < grid.ny; iy++)
     for (let ix = 0; ix < grid.nx; ix++) {
       const pieces = lists.get(iy * grid.nx + ix) ?? [];
-      const cx = grid.x0 + (ix + 0.5) * grid.cell;
-      const cy = grid.y0 + (iy + 0.5) * grid.cell;
+      const cx = grid.x0 + (ix + 0.5) * grid.cellX;
+      const cy = grid.y0 + (iy + 0.5) * grid.cellY;
       if (pieces.length === 0) {
         if (pointInRing(ring, cx, cy)) cells.push({ ix, iy, pieces, anchorX: cx, anchorY: cy });
         continue;
@@ -402,8 +418,8 @@ function anchorOf(
   let sy = 0;
   let count = 0;
   for (let k = 0; k < 4; k++) {
-    const x = grid.x0 + (ix + (k & 1)) * grid.cell;
-    const y = grid.y0 + (iy + (k >> 1)) * grid.cell;
+    const x = grid.x0 + (ix + (k & 1)) * grid.cellX;
+    const y = grid.y0 + (iy + (k >> 1)) * grid.cellY;
     if (!pointInRing(ring, x, y)) continue;
     sx += x;
     sy += y;

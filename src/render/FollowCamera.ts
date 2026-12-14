@@ -85,7 +85,7 @@ export class FollowCamera {
 
   /** How far a shaking camera may jump, in pixels. */
   get shakePixels(): number {
-    return this.shake * this.shake * 8;
+    return this.shake * this.shake * 14;
   }
 
   /** Free placement, for photo views. */
@@ -132,13 +132,16 @@ export class FollowCamera {
     return [(this.d * px - this.c * py) / det, (-this.b * px + this.a * py) / det];
   }
 
-  /** Canvas transform for drawing things laid out in world pixels (metres * PX_PER_M) on the ground. */
-  applyGroundTransform(ctx: CanvasRenderingContext2D): void {
+  /**
+   * Canvas transform for drawing things laid out flat on the ground on a grid of `unitsPerMetre`
+   * (the ground tiles use the coarse grid).
+   */
+  applyGroundTransform(ctx: CanvasRenderingContext2D, unitsPerMetre: number): void {
     ctx.setTransform(
-      this.a / PX_PER_M,
-      this.b / PX_PER_M,
-      this.c / PX_PER_M,
-      this.d / PX_PER_M,
+      this.a / unitsPerMetre,
+      this.b / unitsPerMetre,
+      this.c / unitsPerMetre,
+      this.d / unitsPerMetre,
       this.e,
       this.f,
     );

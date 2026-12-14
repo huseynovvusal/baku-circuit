@@ -1,17 +1,16 @@
-import { shade, type Rgb } from '@/core/color';
-import { hashf, mulberry32 } from '@/core/rng';
+import type { Rgb } from '@/core/color';
 import { vx } from '@/core/units';
 import { Vox, VoxKind } from '@/voxel/Vox';
 import { BRANDS, type Brand } from './brands';
+import { MARSHAL_OUTFIT, standingFigure } from './people';
 import { GLYPH_HEIGHT, textWidth, writeText } from './pixelFont';
+import { latticeColumn, STEEL, STEEL_DARK, trussBeam } from './truss';
 
 /**
  * Things that stand beside a street circuit. Convention for everything with a front: the front looks towards
  * +y. Model x runs along the long side. Every model is centred on the model centre unless noted.
  */
 
-const STEEL: Rgb = 0x8e949c;
-const STEEL_DARK: Rgb = 0x5c6068;
 const POLE: Rgb = 0x3b3f47;
 const BLACK: Rgb = 0x1b1b20;
 const WHITE: Rgb = 0xf2f0e6;
@@ -116,7 +115,7 @@ export function buildMarshalPost(signal: MarshalSignal = 'off'): Vox {
   // hand rail all round
   v.box(0, 0, rail - 1, W, D, rail, MARSHAL_ORANGE, VoxKind.Flat);
   v.cut(2, 2, rail - 1, W - 2, D - 2, rail);
-  marshal(v, 5, 6, deck);
+  standingFigure(v, 6, 6, deck, MARSHAL_OUTFIT);
   // mast and light panel
   v.box(W - 4, D - 4, deck, W - 2, D - 2, H - 9, POLE);
   v.box(W - 9, D - 4, H - 9, W, D - 2, H, BLACK);
@@ -133,19 +132,12 @@ export function buildMarshalPost(signal: MarshalSignal = 'off'): Vox {
   return v;
 }
 
-/** A standing figure in orange overalls with a white helmet, feet at (x, y, z). */
-function marshal(v: Vox, x: number, y: number, z: number): void {
-  v.box(x, y, z, x + 3, y + 2, z + 6, 0xd96a14);
-  v.box(x, y, z + 6, x + 3, y + 2, z + 11, MARSHAL_ORANGE);
-  v.box(x - 1, y, z + 7, x + 4, y + 2, z + 10, MARSHAL_ORANGE);
-  v.box(x, y, z + 11, x + 3, y + 2, z + 12, 0xd9a47c);
-  v.box(x, y, z + 12, x + 3, y + 2, z + 14, WHITE);
-}
-
 // ---------------------------------------------------------------- start gantry
 
 export const GANTRY_HEIGHT_M = 6.5;
 export const GANTRY_DEPTH_M = 1;
+/** clear width between the legs */
+export const GANTRY_SPAN_M = 18;
 export const START_LIGHT_PODS = 5;
 const LIGHT_ON: Rgb = 0xff2a1c;
 const LIGHT_OFF: Rgb = 0x4a1614;
@@ -157,29 +149,35 @@ export interface StartGantryOptions {
   lit?: number;
 }
 
-/**
- * Start gantry across the track: two lattice legs, a truss beam, and under its middle five light pods, each
- * with two red lights. The beam runs along model x; the lights look towards +y (towards the grid).
- */
-export function buildStartGantry(opts: StartGantryOptions = {}): Vox {
-  const span = vx(opts.spanM ?? 18);
-  const lit = opts.lit ?? START_LIGHT_PODS;
+/** The frame both gantries share: two lattice legs and a truss beam across the track, along model x. */
+interface GantryFrame {
+  readonly v: Vox;
+  readonly L: number;
+  readonly D: number;
+  readonly H: number;
+  /** level of the lower chord of the beam */
+  readonly beam: number;
+  readonly leg: number;
+}
+
+function gantryFrame(spanM: number): GantryFrame {
   const leg = 5;
-  const L = span + 2 * leg;
+  const L = vx(spanM) + 2 * leg;
   const D = vx(GANTRY_DEPTH_M);
   const H = vx(GANTRY_HEIGHT_M);
   const beam = H - 7;
   const v = new Vox(L, D, H);
-  for (const x0 of [0, L - leg]) latticeLeg(v, x0, leg, D, beam);
-  // truss: two chords and zig-zag bracing, with a chequered band on the front
-  v.box(0, 0, beam, L, D, beam + 1, STEEL);
-  v.box(0, 0, H - 1, L, D, H, STEEL);
-  for (let x = 0; x < L; x++) {
-    const k = x % 12;
-    const z = beam + 1 + (k < 6 ? k : 11 - k);
-    if (z < H - 1) v.set(x, 0, z, STEEL_DARK).set(x, D - 1, z, STEEL_DARK);
-    if (x % 12 === 0) v.box(x, 0, beam, x + 1, D, H, STEEL_DARK);
-  }
+  for (const x0 of [0, L - leg]) latticeColumn(v, x0, 0, leg, D, beam);
+  trussBeam(v, 0, L, 0, D, beam, H);
+  return { v, L, D, H, beam, leg };
+}
+
+/**
+ * Start gantry across the track: two lattice legs, a truss beam with a chequered band, and under its middle
+ * five light pods, each with two red lights. The lights look towards +y (towards the grid).
+ */
+export function buildStartGantry(opts: StartGantryOptions = {}): Vox {
+  const { v, L, D, H, beam, leg } = gantryFrame(opts.spanM ?? GANTRY_SPAN_M);
   v.box(
     leg,
     D - 1,
@@ -190,21 +188,31 @@ export function buildStartGantry(opts: StartGantryOptions = {}): Vox {
     (x, _y, z) => (((x >> 1) + (z >> 1)) % 2 === 0 ? BLACK : WHITE),
     VoxKind.Flat,
   );
-  lightPods(v, L / 2, D, beam, lit);
+  lightPods(v, L / 2, D, beam, opts.lit ?? START_LIGHT_PODS);
   return v;
 }
 
-/** A square lattice column: four corner tubes with rings and diagonals. */
-function latticeLeg(v: Vox, x0: number, size: number, depth: number, height: number): void {
-  for (const x of [x0, x0 + size - 1])
-    for (const y of [0, depth - 1]) v.box(x, y, 0, x + 1, y + 1, height, STEEL);
-  for (let z = 0; z < height; z++) {
-    const k = z % 8;
-    if (k === 0) v.box(x0, 0, z, x0 + size, depth, z + 1, STEEL_DARK);
-    const d = Math.min(size - 1, k < size ? k : 7 - k);
-    if (d >= 0) v.set(x0 + d, 0, z, STEEL_DARK).set(x0 + d, depth - 1, z, STEEL_DARK);
+/**
+ * Banner gantry across the track: the same frame with a printed banner on both faces of the beam. The name
+ * reads correctly from either side.
+ */
+export function buildBannerGantry(brand: Brand, spanM: number = GANTRY_SPAN_M): Vox {
+  const { v, L, D, H, beam, leg } = gantryFrame(spanM);
+  const z0 = beam - 3;
+  const paint = (_x: number, _y: number, z: number): Rgb =>
+    z === z0 || z === H - 1 ? brand.stripe : brand.field;
+  v.box(leg, 0, z0, L - leg, 2, H, paint, VoxKind.Flat);
+  v.box(leg, D - 2, z0, L - leg, D, H, paint, VoxKind.Flat);
+  const w = textWidth(brand.text);
+  const copies = 3;
+  const slot = (L - 2 * leg) / copies;
+  for (let i = 0; i < copies; i++) {
+    const x0 = Math.round(leg + i * slot + (slot - w) / 2);
+    for (const y of [D - 2, D - 1]) writeText(v, brand.text, brand.ink, { x: x0, y, zTop: H - 4 });
+    for (const y of [0, 1])
+      writeText(v, brand.text, brand.ink, { x: x0 + w - 1, y, zTop: H - 4, mirrored: true });
   }
-  v.box(x0 - 0, 0, 0, x0 + size, depth, 2, 0x9a9a94);
+  return v;
 }
 
 /** Five pods hung under the beam. Each is a black housing with two lights on the front. */
@@ -266,131 +274,4 @@ export function buildAdBoard(brand: AdBrand): Vox {
   const x0 = Math.floor((L - textWidth(brand.text)) / 2);
   for (const y of [2, 3]) writeText(v, brand.text, brand.ink, { x: x0, y, zTop: H - 3 });
   return v;
-}
-
-// ---------------------------------------------------------------- grandstand
-
-export const GRANDSTAND_LENGTH_M = 20;
-export const GRANDSTAND_DEPTH_M = 10;
-export const GRANDSTAND_ROWS = 12;
-
-const SEAT: Rgb = 0x2a5ea8;
-const DECK: Rgb = 0xa9abb0;
-const STEP: Rgb = 0xd8d4c8;
-const SHIRTS: readonly Rgb[] = [
-  0xd8342b, 0xf2f0e6, 0x2456c9, 0xf2c230, 0x2f9b4f, 0x23262e, 0xe8762c, 0x12a5c8, 0x8a8f98,
-  0xf2f0e6,
-];
-const SKIN: readonly Rgb[] = [0xe0b08a, 0xc98f66, 0xf0c8a0, 0x9a6a48];
-const HAIR: readonly Rgb[] = [0x2a2018, 0x4a3524, 0x1b1b20, 0xd8342b, 0xf2f0e6];
-
-/**
- * A 20 m section of temporary grandstand: twelve rows on a steel scaffold, stair aisles, and a crowd. The
- * low front edge is on the +y side (towards the track). Sections tile end to end along x. With `roof` a
- * cantilever canopy covers the upper rows.
- */
-export function buildGrandstand(opts: { roof?: boolean; seed?: number } = {}): Vox {
-  const L = vx(GRANDSTAND_LENGTH_M);
-  const D = vx(GRANDSTAND_DEPTH_M);
-  const tread = 6;
-  const riser = 3;
-  const first = vx(1.25);
-  const topDeck = first + (GRANDSTAND_ROWS - 1) * riser;
-  const back = topDeck + vx(1.25);
-  const roof = opts.roof ?? false;
-  const v = new Vox(L, D, roof ? back + vx(3.5) : back + 1);
-  const rnd = mulberry32(opts.seed ?? 77);
-  const rowY = (r: number): number => D - 8 - (r + 1) * tread;
-  const isAisle = (x: number): boolean => x % 80 >= 37 && x % 80 < 43;
-
-  scaffold(v, L, D, back);
-  for (let r = 0; r < GRANDSTAND_ROWS; r++) {
-    const y0 = rowY(r);
-    const z = first + r * riser;
-    v.box(0, y0, z - 1, L, y0 + tread, z, (x) => (isAisle(x) ? STEP : DECK));
-    v.box(0, y0 + tread - 1, z - riser, L, y0 + tread, z - 1, (x) =>
-      isAisle(x) ? STEP : STEEL_DARK,
-    );
-    for (let x = 1; x + 3 < L; x += 4) {
-      if (isAisle(x) || isAisle(x + 2)) continue;
-      v.box(x, y0 + 1, z, x + 3, y0 + 4, z + 1, SEAT);
-      v.box(x, y0 + 1, z + 1, x + 3, y0 + 2, z + 3, SEAT);
-      if (rnd() < 0.86) spectator(v, x, y0 + 2, z + 1, rnd);
-    }
-  }
-  // front fascia and rail, back wall, end rails
-  v.box(
-    0,
-    D - 8,
-    first - 6,
-    L,
-    D - 7,
-    first + 4,
-    (_x, _y, z) => (z >= first ? STEEL : z % 3 === 0 ? 0x2456c9 : WHITE),
-    VoxKind.Flat,
-  );
-  v.box(
-    0,
-    0,
-    topDeck - 2,
-    L,
-    1,
-    back,
-    (x, _y, z) => (z === back - 1 || x % 16 === 0 ? STEEL_DARK : 0x3d5f8f),
-    VoxKind.Flat,
-  );
-  if (roof) canopy(v, L, back);
-  return v;
-}
-
-/** Scaffold under the seats: standards on a grid with ledgers and braces, open enough to see through. */
-function scaffold(v: Vox, L: number, D: number, back: number): void {
-  const heightAt = (y: number): number =>
-    Math.max(6, Math.round(back - 10 - ((back - 20) * y) / (D - 8)));
-  for (let y = 0; y <= D - 8; y += 12)
-    for (let x = 0; x < L; x += 16) {
-      const top = heightAt(y);
-      v.box(x, y, 0, x + 1, y + 1, top, STEEL);
-      // diagonal brace on the back and on the ends
-      if (y === 0 || x === 0)
-        for (let k = 0; k < Math.min(top, 15); k++)
-          v.set(
-            x + (y === 0 ? k : 0),
-            y + (y === 0 ? 0 : (k * 11) / 15),
-            k * (top / 16),
-            STEEL_DARK,
-          );
-    }
-  for (let x = 0; x < L; x++)
-    for (const z of [8, 24]) if (z < back - 12) v.set(x, 0, z, STEEL_DARK);
-}
-
-/** A seated spectator: shirt, head, hair or cap. Some wave a little flag. */
-function spectator(v: Vox, x: number, y: number, z: number, rnd: () => number): void {
-  const shirt = SHIRTS[Math.floor(rnd() * SHIRTS.length)] ?? WHITE;
-  const skin = SKIN[Math.floor(rnd() * SKIN.length)] ?? 0xe0b08a;
-  const hair = HAIR[Math.floor(rnd() * HAIR.length)] ?? BLACK;
-  v.box(x, y, z, x + 3, y + 2, z + 3, shirt);
-  v.box(x + 1, y, z + 3, x + 2, y + 2, z + 4, skin);
-  v.box(x + 1, y, z + 4, x + 2, y + 2, z + 5, hair);
-  if (rnd() < 0.06) {
-    const flag = [0x12a5c8, 0xd8342b, 0x2f9b4f][Math.floor(rnd() * 3)] ?? WHITE;
-    v.box(x + 2, y + 1, z + 3, x + 3, y + 2, z + 8, WHITE, VoxKind.Flat);
-    v.box(x, y + 1, z + 6, x + 2, y + 2, z + 8, flag, VoxKind.Flat);
-  }
-}
-
-/** Canopy over the upper rows, carried by the rear columns. */
-function canopy(v: Vox, L: number, back: number): void {
-  const top = v.sz - 2;
-  const reach = vx(4.5);
-  for (let x = 0; x < L; x += 32) {
-    v.box(x, 0, back, x + 2, 2, top, STEEL);
-    for (let y = 0; y < reach; y++) v.set(x, y, top - 1 - Math.floor(y / 6), STEEL_DARK);
-  }
-  v.box(L - 2, 0, back, L, 2, top, STEEL);
-  v.box(0, 0, top, L, reach, top + 1, (x, y) =>
-    shade(0xe9e6dc, x % 32 === 0 || y === reach - 1 ? 0.8 : 0.96 + 0.06 * hashf(x >> 3, y >> 3, 2)),
-  );
-  v.box(0, reach - 1, top - 1, L, reach, top, 0x2456c9, VoxKind.Flat);
 }

@@ -1,4 +1,4 @@
-import { M_PER_PX } from '@/core/units';
+import { M_PER_VOX } from '@/core/units';
 import type { Car } from '@/sim/Car';
 import { MarkTrail, type StampFn } from './MarkTrail';
 import { RUBBER_MARK } from './palette';
@@ -6,7 +6,7 @@ import type { TyreSignals } from './TyreSignals';
 import { FORMULA_WHEELS, Wheel, WHEELS, type WheelLayout } from './WheelLayout';
 
 /** One stamp per game pixel of travel: the marks join up into lines at any speed. */
-const SPACING = M_PER_PX;
+const SPACING = M_PER_VOX;
 /** Signal levels below which a tyre leaves nothing. */
 const SLIDE_MARKS = 0.08;
 const LOCK_MARKS = 0.2;

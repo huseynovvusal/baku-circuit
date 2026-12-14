@@ -8,7 +8,7 @@ const MAX_PIXELS = 1_100_000;
  * 72 m on a desktop; a formula car is a third narrower than a rally car, so the camera sits closer to keep
  * the car a readable size. The speed zoom in Game closes in further when the car is slow.
  */
-const VIEW_METRES = { desktop: 46, short: 34, upright: 56 } as const;
+const VIEW_METRES = { desktop: 42, short: 30, upright: 50 } as const;
 
 /** True when the canvas already has this size, so a resize can be skipped. */
 function hasSize(canvas: HTMLCanvasElement, width: number, height: number): boolean {
@@ -63,7 +63,8 @@ export class GameView {
     }
     if (hasSize(this.canvas, this.width, this.height) && this.cssScale === k / dpr) return;
     this.cssScale = k / dpr;
-    this.closeFactor = (k + 1) / k;
+    // never closer than one and a half times: on a low-density screen k is 1 and doubling would be too much
+    this.closeFactor = Math.min(1.5, (k + 1) / k);
     this.anchorX = Math.round(this.width / 2);
     this.anchorY = Math.round(this.height * 0.7);
     const cv = this.canvas;
