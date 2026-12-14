@@ -5,7 +5,7 @@ import { startingCompound, Strategy } from '@/ai/Strategy';
 import type { Driver } from '@/drivers/Driver';
 import { PitStops } from '@/game/PitStops';
 import { RaceNeutral } from '@/game/RaceNeutral';
-import type { ForcedIncident } from '@/race/Neutralisation';
+import type { ForcedIncident, TrackState } from '@/race/Neutralisation';
 import { fixedStops } from '@/race/PitTypes';
 import { FORMATION_SPEED, RaceControl, type RaceEvent } from '@/race/RaceControl';
 import { slotCentre, startGrid } from '@/race/StartGrid';
@@ -19,9 +19,11 @@ import { SIM_DT, Simulation } from '@/sim/Simulation';
 import { fitTyres } from '@/sim/Tyres';
 import type { CarInput } from '@/sim/types';
 import { WallCollider } from '@/sim/WallCollider';
+import { bakuCorners, bakuPitLane, bakuTrack, bakuWorld } from '@/world/baku';
 import { overtakeLines } from '@/world/overtakeLines';
 import { PitLane } from '@/world/PitLane';
 import type { Track } from '@/world/track';
+import { TrackDressing } from '@/world/TrackDressing';
 import { TrackWalls } from '@/world/TrackWalls';
 
 /**
@@ -46,6 +48,12 @@ export interface FullRaceSetup {
   readonly seed?: number;
   /** hits below this are not reported, m/s */
   readonly minImpact?: number;
+  /** where the grid and the line stand, lap metres (the game's `?at=`; 0 = the real grid) */
+  readonly startAt?: number;
+  /** marshal posts, lap metres (the game's come from the track dressing); left out: one every 200 m */
+  readonly posts?: readonly number[];
+  /** stop after this many race seconds (left out: the end of the race) */
+  readonly maxTime?: number;
 }
 
 export interface FullRaceLog {
@@ -60,7 +68,33 @@ export interface FullRaceLog {
   readonly time: number;
   readonly classified: boolean;
   readonly stops: number;
+  /** every track state race control announced, with the race seconds */
+  readonly states: readonly { readonly state: TrackState; readonly time: number }[];
+  /** cars that touched the safety car (any impact) */
+  readonly scContacts: readonly {
+    readonly carId: number;
+    readonly impact: number;
+    readonly time: number;
+  }[];
+  /** car and wall hits over minImpact */
+  readonly hitCount: number;
 }
+
+/** The marshal posts of the Baku track dressing (src/game/Scenery.ts), lap metres. */
+export function bakuMarshalPosts(): number[] {
+  const walls = new TrackWalls(bakuTrack, new PitLane(bakuTrack));
+  const dressing = new TrackDressing(bakuTrack, walls, bakuWorld, {
+    corners: bakuCorners,
+    pitLane: bakuPitLane,
+  });
+  return dressing.placements
+    .filter((p) => p.kind === 'marshalPost')
+    .map((p) => bakuTrack.locate(p.x, p.y).d)
+    .sort((a, b) => a - b);
+}
+
+/** Where the plain game URL puts the grid and the line on Baku: 320 m before the Maiden Tower (gameScene.ts). */
+export const BAKU_TOWER_START = bakuTrack.locate(-491, 317).d - 320;
 
 const PLAYER_PLACE = 4;
 
@@ -73,13 +107,14 @@ export function runFullRace(track: Track, setup: FullRaceSetup): FullRaceLog {
   const profile = new SpeedProfile(track, FORMULA_SPEC);
   const sim = new Simulation(track, new WallCollider(new TrackWalls(track, lane).segments));
   const n = setup.cars;
+  const startAt = setup.startAt ?? 0;
   const grid = startGrid(n);
   const place = Math.min(PLAYER_PLACE, n - 1);
   const places = [place, ...grid.map((_, i) => i).filter((i) => i !== place)];
   const aware: typeof sim.cars = [];
   const drivers: Driver[] = places.map((p) => {
     const slot = grid[p] ?? { back: 0, offset: 0 };
-    sim.addCar(FORMULA_SPEC, slotCentre(slot, FORMULA_SPEC.length), slot.offset);
+    sim.addCar(FORMULA_SPEC, startAt + slotCentre(slot, FORMULA_SPEC.length), slot.offset);
     const style = p === place ? { pace: 1, line: 0 } : styleOf(p);
     return new RaceDriver(track, profile, aware, style, SIM_DT);
   });
@@ -98,7 +133,7 @@ export function runFullRace(track: Track, setup: FullRaceSetup): FullRaceLog {
     {
       laps: setup.laps,
       trackLength: track.length,
-      lineAt: 0,
+      lineAt: startAt,
       dt: SIM_DT,
       lights: rolling ? null : new StartLights(setup.seed ?? 1, SIM_DT),
       formation: setup.formation === true && !rolling,
@@ -109,6 +144,7 @@ export function runFullRace(track: Track, setup: FullRaceSetup): FullRaceLog {
         pace: (d) => profile.at(d),
         pitPosition: (id) => pits?.control.positionOf(id) ?? null,
         forced: setup.incidents ?? null,
+        ...(setup.posts ? { posts: setup.posts } : {}),
       },
     },
     sim.cars,
@@ -188,10 +224,12 @@ export function runFullRace(track: Track, setup: FullRaceSetup): FullRaceLog {
   const penalties: string[] = [];
   const log: string[] = [];
   const orders: { neutral: number[]; restart: number[] }[] = [];
+  const states: { state: TrackState; time: number }[] = [];
+  const scContacts: { carId: number; impact: number; time: number }[] = [];
   let gridReady: number | null = null;
   let stops = 0;
   const order = (): number[] => race.standings().map((s) => s.carId);
-  const maxTicks = Math.round((setup.laps * 200 + 900) / SIM_DT);
+  const maxTicks = Math.round((setup.maxTime ?? setup.laps * 200 + 900) / SIM_DT);
   const t = (): string => `${sim.time.toFixed(1)}s`;
   let scPlace = 'garage';
   let liningUp = false;
@@ -226,13 +264,33 @@ export function runFullRace(track: Track, setup: FullRaceSetup): FullRaceLog {
       sim.time <= Number(process.env.TRACE_TO ?? 1e9)
     )
       log.push(
-        `${t()} pit ` +
+        `${t()} pit sc ${race.flags?.safetyCar?.place ?? '-'} s=${race.flags?.safetyCar?.s.toFixed(1) ?? '-'} v=${race.flags?.safetyCar?.speed.toFixed(1) ?? '-'} | ` +
           process.env.TRACE_PIT.split(',')
             .map((k) => {
               const id = Number(k);
               const c = sim.cars[id];
               const pos = pitStops.control.positionOf(id);
               return `${k}:${pitStops.control.phaseOf(id) ?? '-'} s=${pos ? pos.s.toFixed(1) : '-'} lat=${pos && 'lateral' in pos ? String((pos as { lateral: number }).lateral.toFixed(1)) : ''} v=${c ? c.speed.toFixed(1) : ''} in=${JSON.stringify(inputs[id])}`;
+            })
+            .join(' | '),
+      );
+    // TRACE_CARS=<id>,<id>: lap metre, offset, speed, pedals and the car owed a place, every 0.25 s
+    if (
+      process.env.TRACE_CARS &&
+      sim.tick % 30 === 0 &&
+      sim.time >= Number(process.env.TRACE_FROM ?? 0) &&
+      sim.time <= Number(process.env.TRACE_TO ?? 1e9)
+    )
+      log.push(
+        `${t()} cars ` +
+          process.env.TRACE_CARS.split(',')
+            .map((k) => {
+              const c = sim.cars[Number(k)];
+              const i = inputs[Number(k)];
+              const owes = race.flags?.owes(Number(k)) ?? null;
+              return c
+                ? `${k}:${c.lapDistance.toFixed(1)}/${c.trackOffset.toFixed(1)}/${c.speed.toFixed(1)} t${(i?.throttle ?? 0).toFixed(2)} b${(i?.brake ?? 0).toFixed(2)}${owes === null ? '' : ` owes${String(owes)}`}${race.flags?.mayPass(Number(k)) === false ? '' : ' P'}`
+                : k;
             })
             .join(' | '),
       );
@@ -247,6 +305,7 @@ export function runFullRace(track: Track, setup: FullRaceSetup): FullRaceLog {
     }
     const events: RaceEvent[] = race.step(sim.cars, sim.tick, simEvents);
     neutral.afterStep(events);
+    for (const c of neutral.contacts) scContacts.push({ ...c, time: sim.time });
     for (const c of neutral.contacts)
       if (c.impact >= minImpact)
         hits.push(`${t()} safety car touched by car ${String(c.carId)} ${c.impact.toFixed(1)} m/s`);
@@ -309,6 +368,7 @@ export function runFullRace(track: Track, setup: FullRaceSetup): FullRaceLog {
     }
     for (const e of events) {
       if (e.type === 'trackState') {
+        states.push({ state: e.state, time: sim.time });
         log.push(
           `${t()} ${e.state}${e.resumption ? ' (resumption)' : ''} leader lap ${String(race.leaderLap)}`,
         );
@@ -343,5 +403,8 @@ export function runFullRace(track: Track, setup: FullRaceSetup): FullRaceLog {
     time: sim.time,
     classified: race.phase === 'classified',
     stops,
+    states,
+    scContacts,
+    hitCount: hits.length,
   };
 }

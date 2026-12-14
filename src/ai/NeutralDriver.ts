@@ -40,6 +40,11 @@ export class NeutralDriver implements Driver {
     private readonly tyre: ((car: Car) => number | null) | null = null,
     /** a red flag's standing restart: the drive to the car's grid box while the field lines up, else null */
     private readonly lineUp: ((car: Car) => CarInput | null) | null = null,
+    /**
+     * bodies the pit driver must keep its gap to besides the cars: the safety car where it is solid (turning
+     * into the lane ahead of the field); null: none
+     */
+    private readonly bodies: (() => readonly Car[]) | null = null,
   ) {}
 
   control(car: Car): CarInput {
@@ -76,12 +81,14 @@ export class NeutralDriver implements Driver {
     const pits = this.pits;
     const id = car.id;
     const box = this.lane.boxOf(id).s;
-    if (pits.phaseOf(id) === 'box') return { stopAt: box, leftFrom: null, holdAt: hold };
+    const bodies = this.bodies?.() ?? [];
+    if (pits.phaseOf(id) === 'box') return { stopAt: box, leftFrom: null, holdAt: hold, bodies };
     if (pits.stoppedThisVisit(id)) {
       const pos = pits.positionOf(id);
-      return { stopAt: null, leftFrom: pos && pos.s < box + DRIVE_OUT ? box : null, holdAt: hold };
+      const leftFrom = pos && pos.s < box + DRIVE_OUT ? box : null;
+      return { stopAt: null, leftFrom, holdAt: hold, bodies };
     }
     const target = pits.positionOf(id) ? pits.stopTarget(id) : null;
-    return { stopAt: target, leftFrom: null, holdAt: hold };
+    return { stopAt: target, leftFrom: null, holdAt: hold, bodies };
   }
 }

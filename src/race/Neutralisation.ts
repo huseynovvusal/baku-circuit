@@ -427,6 +427,11 @@ export class Neutralisation {
     return this.pendingPasses.find((p) => p.by === carId)?.of ?? null;
   }
 
+  /** The car that took this one's place where passing was not allowed and must let it by; null if none. */
+  owedBy(carId: number): number | null {
+    return this.pendingPasses.find((p) => p.of === carId)?.by ?? null;
+  }
+
   /** The car is in the queue behind the safety car. */
   queued(carId: number): boolean {
     return this.watch.get(carId)?.queued ?? false;

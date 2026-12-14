@@ -31,6 +31,8 @@ export interface DriverRules {
   followAir(carId: number): number;
   /** the car this one passed where passing was not allowed and must let by again, or null */
   owes(carId: number): number | null;
+  /** the car that passed this one where passing was not allowed and is letting it by again, or null */
+  owedBy?(carId: number): number | null;
 }
 
 /** How one opponent drives. Fixed per driver, so a race replays the same way. */
@@ -57,6 +59,8 @@ const PASS_WIDTH = 10;
 const PASS_MARGIN = 0.5;
 /** A pass carries on into a braking zone only with the nose this far up the other car, share of a length. */
 const WELL_ALONGSIDE = 0.5;
+/** A car giving back a place keeps at least this speed, m/s (above race control's stopped-car speed). */
+const LET_BY_CRAWL = 6;
 /** Off the grid, cars keep their column this far before taking their own line, metres. */
 const START_HOLD = 700;
 const GRID_LINE = 2.6;
@@ -173,29 +177,37 @@ export class RaceDriver implements Driver {
     // two abreast where the road narrows, or where passing is not allowed: the car behind gives way and
     // drops in line
     const noPass = !(this.rules?.mayPass(car.id) ?? true);
+    // a car that took this one's place under the no-pass rules lifts to give it back: it is not followed when
+    // alongside, or both would slow each other down to a standstill
+    const owedBy = this.rules?.owedBy?.(car.id) ?? null;
     // the narrowest the road gets just ahead and a little further on (where a pass would run)
-    const [narrowNear, narrowFar] = noPass
-      ? [0, 0]
-      : this.narrowest(d, Math.max(40, v * 2.5), Math.max(60, v * 2.5));
+    const [narrowNear, narrowFar] =
+      noPass && owedBy === null
+        ? [0, 0]
+        : this.narrowest(d, Math.max(40, v * 2.5), Math.max(60, v * 2.5));
     if (noPass || narrowNear < PASS_WIDTH) {
       const abreast = around.find(
         (n) =>
-          n.gap > 0 && n.gap < len + 2 && Math.abs(n.offset - car.trackOffset) < SIDE_GAP + 1.5,
+          n.gap > 0 &&
+          n.gap < len + 2 &&
+          n.car.id !== owedBy &&
+          Math.abs(n.offset - car.trackOffset) < SIDE_GAP + 1.5,
       );
       if (abreast && (!lead || abreast.gap < lead.gap)) lead = abreast;
     }
     // a place taken where passing is not allowed is given back: ease off until that car is ahead again
     const owed = this.rules?.owes(car.id) ?? null;
     const giveBack = owed === null ? undefined : around.find((n) => n.car.id === owed);
+    // never below a crawl: the other car may be stuck behind this one where the road is too narrow to pass
     const letBy =
-      giveBack && giveBack.gap > -(len + 8) ? Math.max(0, giveBack.speed - 3) : Infinity;
+      giveBack && giveBack.gap > -(len + 8) ? Math.max(LET_BY_CRAWL, giveBack.speed - 3) : Infinity;
     const follow = Math.min(
       lead ? this.followLimit(car, lead, brakes, horizon) : Infinity,
       this.rules?.speedCap(car) ?? Infinity,
       letBy,
     );
 
-    const passing = this.planPass(car, around, lead, free, follow, soon, room, narrowFar);
+    const passing = this.planPass(car, around, lead, free, follow, soon, room, narrowFar, owedBy);
     // a pass on the car this one had dropped in behind ends the giving way, or it would follow it for good
     if (passing && passing.target.car.id === this.yieldTo) this.yieldTo = null;
     // where the street narrows everyone closes up to the middle, the one line that clears both barriers
@@ -376,11 +388,14 @@ export class RaceDriver implements Driver {
     room: Room,
     /** the narrowest the road gets over the stretch a pass would take, metres */
     narrow: number,
+    /** the car letting this one by again (taking the place back is no offence), or null */
+    owedBy: number | null,
   ): { target: Neighbour; side: -1 | 1 } | null {
     const len = car.spec.length;
     const v = car.speed;
     // under a yellow, the VSC or the safety car no new pass, and one under way only if well alongside
-    const allowed = this.rules?.mayPass(car.id) ?? true;
+    const target = this.pass?.id ?? lead?.car.id ?? null;
+    const allowed = (this.rules?.mayPass(car.id) ?? true) || (target !== null && target === owedBy);
     const wide = allowed && narrow >= PASS_WIDTH;
     if (this.pass) {
       const id = this.pass.id;
