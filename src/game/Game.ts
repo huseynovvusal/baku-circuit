@@ -16,6 +16,7 @@ import { FollowCamera } from '@/render/FollowCamera';
 import { GameView } from '@/render/GameView';
 import { GroundRenderer } from '@/render/GroundRenderer';
 import { Scene, type SceneLayer } from '@/render/Scene';
+import { LapTimer } from '@/race/LapTimer';
 import type { Car } from '@/sim/Car';
 import { FORMULA_SPEC } from '@/sim/CarSpec';
 import { SIM_DT, Simulation } from '@/sim/Simulation';
@@ -69,6 +70,7 @@ export class Game {
   private readonly hud: Hud;
   private readonly jitter = mulberry32(7);
   private readonly player: Car;
+  private readonly timer: LapTimer;
   private effects: GameEffects | null = null;
   private last = 0;
 
@@ -94,6 +96,8 @@ export class Game {
         : new KeyboardDriver(window),
     );
     this.scene.add(this.cars);
+    // three equal sectors until the official timing lines are placed
+    this.timer = new LapTimer(track.length, [track.length / 3, (2 * track.length) / 3]);
     this.hud = new Hud(overlay, options.demo ? 'demo' : 'ox düymələri və ya WASD · boşluq: əyləc');
   }
 
@@ -147,6 +151,7 @@ export class Game {
         if (input) this.inputs[i] = input;
       });
       for (const e of this.sim.step(this.inputs)) this.events.push(e);
+      this.timer.update(this.player.lapDistance, this.sim.time);
     }
     for (const e of this.events)
       if (e.carId === this.player.id)
@@ -178,6 +183,6 @@ export class Game {
     this.scene.draw(v.ctx, v.shadows.ctx, this.cam, v.width, v.height);
     this.cars.drawGhosts(v.ctx, this.cam);
     this.effects?.draw(v.ctx, this.cam);
-    this.hud.update(this.player);
+    this.hud.update(this.player, this.timer.times);
   }
 }

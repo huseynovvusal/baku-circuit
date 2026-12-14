@@ -1,3 +1,4 @@
+import { formatLapTime, type LapTimes } from '@/race/LapTimer';
 import type { Car } from '@/sim/Car';
 
 /** Upper speed of each gear in km/h, eight forward gears. */
@@ -10,12 +11,16 @@ export function gearAt(kmh: number, reversing: boolean): string {
   return String(i < 0 ? GEAR_TOPS.length + 1 : i + 1);
 }
 
-/** The driver's instruments: speed and gear. Plain DOM on top of the game canvas. */
+/** The driver's instruments: speed, gear and lap times. Plain DOM on top of the game canvas. */
 export class Hud {
   private readonly speed = document.createElement('span');
   private readonly gear = document.createElement('span');
   private readonly note = document.createElement('div');
+  private readonly lap = document.createElement('div');
+  private readonly current = document.createElement('div');
+  private readonly record = document.createElement('div');
   private shown = '';
+  private shownTimes = '';
 
   constructor(parent: HTMLElement, hint: string) {
     const root = document.createElement('div');
@@ -30,16 +35,34 @@ export class Hud {
     dash.append(this.gear, this.speed, unit);
     this.note.className = 'note';
     this.note.textContent = hint;
-    root.append(dash, this.note);
+    const timing = document.createElement('div');
+    timing.className = 'timing';
+    this.lap.className = 'lap';
+    this.current.className = 'current';
+    this.record.className = 'record';
+    timing.append(this.lap, this.current, this.record);
+    root.append(timing, dash, this.note);
     parent.append(root);
   }
 
-  update(car: Car): void {
+  update(car: Car, times: LapTimes): void {
+    this.showTimes(times);
     const kmh = Math.round(car.speed * 3.6);
     const text = `${gearAt(kmh, car.forwardSpeed < -0.5)}|${String(kmh)}`;
     if (text === this.shown) return;
     this.shown = text;
     this.gear.textContent = gearAt(kmh, car.forwardSpeed < -0.5);
     this.speed.textContent = String(kmh);
+  }
+
+  private showTimes(t: LapTimes): void {
+    // tenths while the lap runs: the full time is shown once it is set
+    const running = t.current === null ? 'çıxış dövrəsi' : formatLapTime(t.current).slice(0, -2);
+    const text = `${String(t.laps + 1)}|${running}|${formatLapTime(t.last)}|${formatLapTime(t.best)}`;
+    if (text === this.shownTimes) return;
+    this.shownTimes = text;
+    this.lap.textContent = `dövrə ${String(t.laps + 1)}`;
+    this.current.textContent = running;
+    this.record.textContent = `son ${formatLapTime(t.last)} · ən yaxşı ${formatLapTime(t.best)}`;
   }
 }
