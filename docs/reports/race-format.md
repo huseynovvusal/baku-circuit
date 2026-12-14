@@ -588,3 +588,61 @@ Sources added: 22. Formula 1, "What tyres will the teams and drivers have for th
 https://www.formula1.com/en/latest/article/what-tyres-will-the-teams-and-drivers-have-for-the-2026-azerbaijan-grand-prix.1UFiasleBnLs9s0hyRCpS0 ;
 23. GPblog, "One stop, three routes: how Azerbaijan GP strategy could unfold",
 https://www.gpblog.com/en/analysis/one-stop-three-routes-how-azerbaijan-gp-strategy-could-unfold
+
+## Phase 5: championship, sprint, replays, broadcast cards (built 2026-12-14)
+
+Red flag moved to phase 4. Everything below is outside `src/sim`; the race logic added is pure and tick based.
+
+**Files.**
+- `src/race/Championship.ts` (pure): calendar, season, results, driver and team standings, `parseSeason`.
+- `src/race/replay/bytes.ts`, `inputCodec.ts`, `Replay.ts`, `ReplayTap.ts`: codec, file format, recorder, player.
+- `src/scenes/raceExtras.ts`, `src/scenes/replayScene.ts`: recorder and cards on race pages, replay page.
+- `src/ui/seasonStore.ts`, `ChampionshipPanel.ts`, `season.css`: season in localStorage, "ÇEMPİONAT" panel.
+- `src/ui/replayStore.ts`, `ReplayViewer.ts`, `replay.css`: storage, export/import, viewer bar.
+- `src/ui/BroadcastCards.ts`, `broadcast.css`: grid, driver intro, laps to go / final lap, podium.
+- Changed: `classification.ts` (`SPRINT_POINTS`, points table argument), `raceDistance.ts` (`SPRINT_LAPS`),
+  `Session.ts` (`'sprint'` qualifying format), `weekend.ts`, `flow.ts`, `shell.ts`, `weekendScene.ts`,
+  `gameScene.ts`, `main.ts`, `menuScreens.ts`, `SessionMenu.ts`.
+- Hooks in shared files: `RaceConfig.points` in `RaceControl.ts`; `GameOptions.inputs` (an `InputTap`),
+  `GameOptions.points`, `Game.timeScale`, `Game.follow`, `Game.freeCam` and the `followed` getter in `Game.ts`.
+- Tests: `tests/championship.test.ts`, `tests/replay.test.ts`.
+
+**Points.** Grand Prix 25-18-15-12-10-8-6-4-2-1, sprint 8-7-6-5-4-3-2-1. There is no fastest-lap point: it was
+dropped from 2025 and the 2026 sporting rules do not bring it back. Points are always recomputed from positions
+(also when a stored season is parsed), so a forged localStorage value cannot add points.
+
+**Tie-break.** Points, then countback over Grand Prix finishes (wins, then seconds, and so on), then seat order.
+Teams use the same countback over all their cars. Sprint results are left out of the countback [verify against
+the 2026 sporting regulations, art. on championship ties].
+
+**Season.** Key `pgp.season`. Default calendar: 6 rounds at Baku, sprint weekends at rounds 2 and 5. A result is
+stored once per race (idempotent) when the race page has `round=`. Menu entry "ÇEMPİONAT" shows the calendar,
+drivers' and teams' tables (← → switches tab), "YENİ MÖVSÜM" (two clicks) and the next session.
+
+**Sprint.** 17 laps, sprint points, Sprint Qualifying SQ1/SQ2/SQ3 of 7/6/5 minutes with the same knockout cuts as
+qualifying (phase 2A session code). Sprint weekend order: practice, SQ, sprint, GP qualifying, GP.
+
+**Replay.** The recorder takes every car's raw `CarInput` before the start hold and pit filters. Numbers are
+quantized to 1/1024 and the quantized values are what the live sim gets, so playback is bit exact. Keys come from
+`Object.entries`, so new `CarInput` fields (`limiter`, `pit`, `overtake`) are recorded without codec changes.
+- Frame per tick: count of new key names, then per car a varint mask of changed keys plus zigzag deltas.
+- File: `PGPR`, version byte, header JSON (track, game options, cars, start tick, ticks, leader lap ticks, end
+  state hash), frames. Hash: FNV-1a over all car fields.
+- Size: about 1.5 KB/s gzipped for 10 cars (one lap, 10 cars: 0.24 MB). A 51-lap race with 20 cars is about
+  20 MB. Stored gzipped in IndexedDB (`pgp`/`replays`/`last`), limit 40 MB; recording stops at 48 MB raw and the
+  header says `truncated`.
+- Playback re-runs the sim and compares the hash at the end: "YOXLAMA ✓ EYNİ" or "✗ FƏRQLİ". Checked in the
+  browser (10 cars, 1 lap: same hash) and in `tests/replay.test.ts` (6 cars, 25 s, tampered input changes it).
+- Viewer: play/pause (Space), 0.5x/1x/2x/4x (1-4), jump to lap, followed car (↑↓), free camera (C, WASD/QE),
+  file export/import.
+
+**URLs.** `?scene=replay` (`seek=<tick>`, `follow=<car>`, `speed=`, `free=1`), `savereplay=1` (save at once),
+`season=demo` (demo standings), `panel=season|sessions`, `fmt=sprint` (menu), `sprint=1`, `round=<n>`.
+
+**Open.**
+- HUD telemetry and the timing tower highlight still follow car 0 in replays, not the followed car.
+- A backward lap jump reloads the page with `seek=` (the sim only runs forward).
+- The timing tower title says "QRAN PRİ" and the result screen says "YARIŞIN NƏTİCƏSİ" in a sprint (Hud and
+  RaceResult text).
+- Cross-browser float determinism is not guaranteed; a replay is checked against the same engine build.
+- Live races now drive cars with quantized inputs (steps of 1/1024).
