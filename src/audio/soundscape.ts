@@ -20,6 +20,9 @@ export function newZones(): ZoneWeights {
   return { sea: 0, park: 0, stone: 0, crowd: 0, city: 0 };
 }
 
+/** The parts of the map the soundscape reads. */
+export type SoundscapeWorld = Pick<WorldFile, 'sea' | 'coastline' | 'parks' | 'trees' | 'buildings'>;
+
 /** What the map needs: something that knows where a lap distance is. */
 export interface LapPath {
   readonly length: number;
@@ -85,9 +88,25 @@ export class SoundscapeMap {
 
   static build(
     path: LapPath,
-    world: Pick<WorldFile, 'sea' | 'coastline' | 'parks' | 'trees' | 'buildings'>,
+    world: SoundscapeWorld,
     options: SoundscapeOptions = {},
   ): SoundscapeMap {
+    const steps = SoundscapeMap.building(path, world, options);
+    for (;;) {
+      const r = steps.next();
+      if (r.done) return r.value;
+    }
+  }
+
+  /**
+   * The same build cut into small pieces: each `next()` works out one sample, so a caller can spread the
+   * work over idle time (about 0.2 ms a sample on the Baku map) and never stall a frame.
+   */
+  static *building(
+    path: LapPath,
+    world: SoundscapeWorld,
+    options: SoundscapeOptions = {},
+  ): Generator<void, SoundscapeMap> {
     const step = options.step ?? 10;
     const L = path.length;
     const shore = [...world.coastline, ...world.sea];
@@ -103,6 +122,7 @@ export class SoundscapeMap {
     });
     const samples: ZoneWeights[] = [];
     for (let d = 0; d < L; d += step) {
+      yield;
       const [x, y] = path.pointAt(d);
       const near = (r: number): number =>
         houses.reduce((n, h) => n + (Math.hypot(h[0] - x, h[1] - y) < r ? 1 : 0), 0);

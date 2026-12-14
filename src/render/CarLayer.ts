@@ -163,15 +163,19 @@ class CarSprite implements SceneItem {
     ctx.globalAlpha = 1;
   }
 
-  /** Screen area the car can cover at (sx, sy), whatever way it faces. */
-  fitBox(sx: number, sy: number): void {
+  /** Screen area the car covers at (sx, sy) facing `angle` on screen, with a pixel or two to spare. */
+  fitBox(sx: number, sy: number, angle: number): void {
     const { sw, sh, n } = this.model;
-    const r = Math.hypot(sw, sh) / 2 + 2;
+    const c = Math.abs(Math.cos(angle));
+    const s = Math.abs(Math.sin(angle));
+    // lean and steered wheels reach a few pixels past the still model
+    const ex = (c * sw + s * sh) / 2 + 4;
+    const ey = ((s * sw + c * sh) / 2) * SQUASH + 4;
     const b = this.box;
-    b.x0 = sx - r;
-    b.x1 = sx + r;
-    b.y0 = sy - r * SQUASH - n - 2;
-    b.y1 = sy + r * SQUASH;
+    b.x0 = sx - ex;
+    b.x1 = sx + ex;
+    b.y0 = sy - ey - n;
+    b.y1 = sy + ey;
   }
 
   sx(cam: FollowCamera): number {
@@ -252,7 +256,7 @@ export class CarLayer implements SceneLayer {
       if (!s.visible) continue;
       s.depth = sy;
       s.covered = false;
-      s.fitBox(sx, sy);
+      s.fitBox(sx, sy, s.shown.heading + cam.phi);
       out.push(s);
     }
   }
