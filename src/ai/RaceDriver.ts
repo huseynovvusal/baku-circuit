@@ -184,7 +184,8 @@ export class RaceDriver implements Driver {
     // a place taken where passing is not allowed is given back: ease off until that car is ahead again
     const owed = this.rules?.owes(car.id) ?? null;
     const giveBack = owed === null ? undefined : around.find((n) => n.car.id === owed);
-    const letBy = giveBack && giveBack.gap > -(len + 8) ? Math.max(0, giveBack.speed - 3) : Infinity;
+    const letBy =
+      giveBack && giveBack.gap > -(len + 8) ? Math.max(0, giveBack.speed - 3) : Infinity;
     const follow = Math.min(
       lead ? this.followLimit(car, lead, brakes, horizon) : Infinity,
       this.rules?.speedCap(car) ?? Infinity,

@@ -12,7 +12,9 @@ import { FORMULA_SPEC } from '@/sim/CarSpec';
 import { SIM_DT, Simulation } from '@/sim/Simulation';
 import type { CarInput } from '@/sim/types';
 import { WallCollider } from '@/sim/WallCollider';
+import { aidsFor } from '@/sim/DriverAids';
 import { bakuTrack } from '@/world/baku';
+import { overtakeLines } from '@/world/overtakeLines';
 import { PitLane } from '@/world/PitLane';
 import { TrackWalls } from '@/world/TrackWalls';
 import { gameStyle } from './raceRun';
@@ -37,6 +39,8 @@ it('race with a forced incident', { timeout: 600000 }, () => {
   const lane = new PitLane(track);
   const profile = new SpeedProfile(track, FORMULA_SPEC);
   const sim = new Simulation(track, new WallCollider(new TrackWalls(track, lane).segments));
+  // the game's aids: Straight Mode and Overtake Mode, switched off by race control while neutralised
+  sim.aids = aidsFor(track, overtakeLines(track), true);
   const grid = startGrid(n);
   const place = Math.min(PLAYER_PLACE, n - 1);
   const places = [place, ...grid.map((_, i) => i).filter((i) => i !== place)];
@@ -104,6 +108,7 @@ it('race with a forced incident', { timeout: 600000 }, () => {
     pits,
     lane,
     dt: SIM_DT,
+    aids: () => sim.aids,
   });
   for (const d of drivers) d.rules = neutral.rules;
   const stack = drivers.map((d) => neutral.wrap((pits as PitStops).wrap(d)));
@@ -146,7 +151,7 @@ it('race with a forced incident', { timeout: 600000 }, () => {
     for (const e of raceEvents) {
       if (e.type === 'trackState') {
         log.push(
-          `  ${sim.time.toFixed(1)}s ${e.state}${e.resumption ? ' (resumption)' : ''} leader lap ${String(race.leaderLap)}`,
+          `  ${sim.time.toFixed(1)}s ${e.state}${e.resumption ? ' (resumption)' : ''} leader lap ${String(race.leaderLap)} aids ot=${String(sim.aids.overtake)} sm=${String(sim.aids.straight)}`,
         );
         if (e.state !== 'green' && neutralFrom === null) {
           neutralFrom = sim.tick;

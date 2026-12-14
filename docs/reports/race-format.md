@@ -737,3 +737,48 @@ Motorsport.com qualifying report, https://www.motorsport.com/f1/news/f1-azerbaij
 https://www.autosport.com/f1/news/f1-2026-engine-regs-to-include-355km-h-kers-style-override-boost-system/10593072/ ;
 ESPN, "2026 F1 rules: what's new", https://africa.espn.com/racing/f1/story/_/id/48090668/ (4 MJ store, 8.0/8.5 MJ
 race recovery, +0.5 MJ Overtake).
+
+## Phase 4B: neutralisation (yellow, VSC, safety car, red flag)
+
+**Built.**
+- `race/Neutralisation.ts` (owned by `RaceControl.flags`, deterministic, stepped after every sim step with the
+  step's `SimEvent`s). Track states `green`, `vsc`, `vscEnding`, `sc`, `scIn`, `red`, `suspended`. Marshal sectors
+  start at the marshal posts of the dressing (`Scenery.posts`; a post every 200 m without them).
+- Incidents: a car stopped on the track (under 3 m/s for 1 s), a heavy wall hit (impact 20+), a car off the
+  track, or `?incident=<lap m>@<s>&type=yellow|vsc|sc|red`. Response: yellow in the sector and the one before
+  (double yellow when the car is on the track), escalated to VSC when the car stays stopped (5 s), to SC for a
+  stopped car where the road is narrow (under 10 m) or an impact of 35+, red at 55+. Yellows cap the speed to
+  0.85 (double 0.6) of the racing line 120 m before the sector.
+- No passing under yellow, VSC, SC or red: a pass not given back within 3 s costs 5 s (yellow) or 10 s
+  (VSC/SC). Taking back a place just lost is no offence. Overtake Mode is stripped from the input, and
+  `sim.aids.overtake` and `sim.aids.straight` are off until green (`RaceNeutral.holdAids`).
+- VSC: a delta reference per car (0.62 of the speed profile); the HUD shows the delta. At least 12 s, then
+  `VSC BİTİR` for 10 s, then green.
+- Safety car (`race/SafetyCar.ts`, model `models/safetyCar.ts`, invented marque "Qaya", white with a teal and
+  amber stripe, amber/green light bar): leaves the pit lane in front of the leader, the field queues (22 m gap,
+  delta 0.62 until in the queue), lapped cars unlap, pit stops allowed. `SC PİTƏ GİRİR` when the queue is formed
+  (or after 150 s); green at the next line crossing once the SC is in the pit lane.
+- Red flag: every car is taken into the pit lane (`ai/NeutralDriver.ts`) and queues in race order in the fast
+  lane; then `DAYANDIRILIB` for 15 s with a free tyre change; resumption behind the SC (rolling restart).
+- Render: `render/MarshalLayer.ts` (post light panels yellow/green/red, flag marshals waving yellow, green when
+  cleared). HUD: flag box in `SessionInfo` (`İKİQAT SARI`, `VSC`, `VSC BİTİR`, `SC TREKDƏ`, `SC PİTƏ GİRİR`,
+  `QIRMIZI BAYRAQ`, `DAYANDIRILIB`) with the delta. Race-control and engineer lines in `ui/radio.ts`.
+- AI: speed cap from the rules, extra 9 m in the SC queue, no new pass under no-pass rules, a car alongside
+  ahead is followed, a place taken is given back (`DriverRules` in `ai/RaceDriver.ts`).
+
+**Probe** (`TYPE=sc|vsc|red AT=2600 TIME=150 CARS=10 LAPS=5 npx vitest run --config tools/ai/vitest.config.ts
+tools/ai/neutral.test.ts`, aids on):
+
+| | Neutral from | Green | Hits over 2 m/s | Order kept | Penalties |
+|---|---|---|---|---|---|
+| VSC | 157 s | 187 s | 0 | yes | 0 |
+| SC | 157 s | 504 s | 0 | yes | 0 |
+| Red | 157 s (suspended 356 s) | 563 s | 0 | yes | 0 |
+
+Before the give-back fix, two cars running side by side in the SC queue swapped places for laps and drew 11
+penalties in one run; now none.
+
+**Open.** Restart after a red flag is rolling behind the SC, not a standing start from the grid. The SC can wait
+up to a lap in the garage until the leader nears the pit exit. No red flag in the marshals' hands (light panels
+only). The player can drive through the safety car (it is not a sim car; passing it is penalised). The result
+screen shows the new penalty reasons as the generic stewards' line. `TimingTower` has no SC/VSC marker.

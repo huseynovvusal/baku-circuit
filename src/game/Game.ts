@@ -351,6 +351,7 @@ export class Game {
         lane: this.pitLane,
         strategy: options.boxLaps ? null : this.strategy,
         dt: SIM_DT,
+        aids: () => this.sim.aids,
       });
       this.neutral = neutral;
       for (const d of racers) d.rules = neutral.rules;

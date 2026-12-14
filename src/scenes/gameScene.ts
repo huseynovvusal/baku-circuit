@@ -28,7 +28,8 @@ const MAIDEN_TOWER = [-491, 317] as const;
  * the frames and takes the sound, see audio/capture.ts and tools/perf/recordAv.mjs), formation=1 (a formation
  * lap before the start lights; puts the grid at at=0), ff=1 or ff=<n> (the formation lap runs 8 or n times
  * faster), wide=1 with demo=1 (the autopilot runs wide at the marked corners: track-limits test), box=<laps>
- * (every car boxes at the end of those laps), tyres=0 (no tyre model), tyrerule=0 (no two-compound rule).
+ * (every car boxes at the end of those laps), tyres=0 (no tyre model), tyrerule=0 (no two-compound rule),
+ * incident=<lap metres>@<race seconds> with type=yellow|vsc|sc|red (a forced incident, default sc).
  * A bare URL opens the title screen and then the main menu (as `session=menu`), the autopilot racing behind.
  */
 export function runGame(

@@ -5,6 +5,7 @@ import type { PitStrategy } from '@/race/PitTypes';
 import type { RaceControl, RaceEvent } from '@/race/RaceControl';
 import { Car } from '@/sim/Car';
 import { FORMULA_SPEC, type CarSpec } from '@/sim/CarSpec';
+import type { AidSettings } from '@/sim/DriverAids';
 import { fitTyres } from '@/sim/Tyres';
 import type { PitLane } from '@/world/PitLane';
 import type { Track } from '@/world/track';
@@ -33,6 +34,11 @@ export interface RaceNeutralOptions {
   readonly strategy?: PitStrategy | null;
   /** seconds per simulation step */
   readonly dt: number;
+  /**
+   * The simulation's aids (read each step, the object may be replaced): Overtake Mode and Straight Mode are
+   * switched off under the VSC, the safety car and the red flag, and back to what they were at green.
+   */
+  readonly aids?: () => AidSettings;
 }
 
 /**
@@ -44,6 +50,8 @@ export class RaceNeutral {
   /** the safety car as a car (drawn by the car layer, seen by the drivers); never stepped by the simulation */
   readonly safetyCar = new Car(SAFETY_CAR_ID, SAFETY_CAR_SPEC);
   readonly rules: DriverRules;
+  /** Overtake Mode and Straight Mode as they were before the neutralisation; null at green */
+  private aidsBefore: { overtake: boolean; straight: boolean } | null = null;
 
   constructor(private readonly o: RaceNeutralOptions) {
     const race = o.race;
@@ -75,12 +83,31 @@ export class RaceNeutral {
   /** After each race-control step: the safety car follows its path; tyres change while the race is stopped. */
   afterStep(events: readonly RaceEvent[]): void {
     this.place();
+    this.holdAids();
     for (const e of events)
       if (e.type === 'trackState' && e.state === 'suspended')
         for (const car of this.o.cars) {
           if (this.o.race.standingOf(car.id)?.status !== 'running') continue;
           fitTyres(car.tyres, this.o.strategy?.nextCompound(car.id) ?? 'medium');
         }
+  }
+
+  /** Overtake Mode and Straight Mode off while the race is neutralised; what they were comes back at green. */
+  private holdAids(): void {
+    const aids = this.o.aids?.();
+    const flags = this.o.race.flags;
+    if (!aids?.enabled || !flags) return;
+    const state = flags.state;
+    const neutral = state !== 'green';
+    if (neutral) {
+      this.aidsBefore ??= { overtake: aids.overtake, straight: aids.straight };
+      aids.overtake = false;
+      aids.straight = false;
+    } else if (this.aidsBefore) {
+      aids.overtake = this.aidsBefore.overtake;
+      aids.straight = this.aidsBefore.straight;
+      this.aidsBefore = null;
+    }
   }
 
   /** The safety car on the track as the drivers and the renderer see it; out of the list while it is not. */
