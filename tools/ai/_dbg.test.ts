@@ -9,7 +9,7 @@ it('dbg', () => {
     cars: Number(process.env.CARS ?? 10),
     laps: 3,
     fixedWalls: process.env.WALLFIX === '1',
-    startAt: 300,
+    startAt: Number(process.env.AT ?? 300),
     maxTime: T1,
     onStep: (sim, inp, drv) => {
       if (sim.time < T0 || sim.tick % Number(process.env.EVERY ?? 12)) return;

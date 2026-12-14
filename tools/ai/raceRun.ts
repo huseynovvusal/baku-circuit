@@ -1,7 +1,7 @@
 import { AutoDriver } from '@/ai/AutoDriver';
 import { RaceDriver, type DriverStyle } from '@/ai/RaceDriver';
 import { SpeedProfile } from '@/ai/SpeedProfile';
-import { startGrid } from '@/race/StartGrid';
+import { slotCentre, startGrid } from '@/race/StartGrid';
 import { FORMULA_SPEC } from '@/sim/CarSpec';
 import { SIM_DT, Simulation } from '@/sim/Simulation';
 import type { CarInput } from '@/sim/types';
@@ -33,7 +33,7 @@ export interface Pass {
 export interface RaceSetup {
   readonly cars: number;
   readonly laps: number;
-  /** lap metres of the grid slot that the game gives the player (place 4) */
+  /** lap metres the painted grid is moved by, as the game's startAt (0 = the real grid) */
   readonly startAt: number;
   /** hits below this are not recorded, m/s */
   readonly minImpact?: number;
@@ -88,10 +88,9 @@ export function runRace(track: Track, setup: RaceSetup): RaceResult {
   const profile = new SpeedProfile(track, FORMULA_SPEC);
   const grid = startGrid(setup.cars);
   const place = Math.min(PLAYER_GRID_PLACE, setup.cars - 1);
-  const mine = grid[place] ?? { back: 0, offset: 0 };
   const drivers: RaceDriver[] = [];
   grid.forEach((slot, i) => {
-    sim.addCar(FORMULA_SPEC, setup.startAt + mine.back - slot.back, slot.offset);
+    sim.addCar(FORMULA_SPEC, setup.startAt + slotCentre(slot, FORMULA_SPEC.length), slot.offset);
     const style = i === place ? { pace: 1, line: 0 } : gameStyle(i);
     drivers.push(new RaceDriver(track, profile, sim.cars, style, SIM_DT));
   });
