@@ -1,0 +1,183 @@
+import { AutoDriver } from '@/ai/AutoDriver';
+import { SpeedProfile } from '@/ai/SpeedProfile';
+import { FixedLoop } from '@/core/FixedLoop';
+import { mulberry32 } from '@/core/rng';
+import type { Driver } from '@/drivers/Driver';
+import { KeyboardDriver } from '@/drivers/KeyboardDriver';
+import {
+  buildFormulaCar,
+  CAR_HEIGHT_VOX,
+  CAR_LENGTH_VOX,
+  CAR_WIDTH_VOX,
+  LIVERIES,
+} from '@/models/formulaCar';
+import { CarLayer } from '@/render/CarLayer';
+import { FollowCamera } from '@/render/FollowCamera';
+import { GameView } from '@/render/GameView';
+import { GroundRenderer } from '@/render/GroundRenderer';
+import { Scene, type SceneLayer } from '@/render/Scene';
+import type { Car } from '@/sim/Car';
+import { FORMULA_SPEC } from '@/sim/CarSpec';
+import { SIM_DT, Simulation } from '@/sim/Simulation';
+import type { CarInput, SimEvent } from '@/sim/types';
+import { WallCollider } from '@/sim/WallCollider';
+import { Hud } from '@/ui/Hud';
+import { GroundPlan } from '@/world/GroundPlan';
+import type { Track } from '@/world/track';
+import { TrackWalls } from '@/world/TrackWalls';
+import type { WorldFile } from '@/world/types';
+import { VoxelModel } from '@/voxel/VoxelModel';
+
+export interface GameOptions {
+  /** the autopilot drives instead of the keyboard */
+  readonly demo: boolean;
+  /** lap distance to start from, metres */
+  readonly startAt: number;
+  /** simulate exactly this many seconds, draw one frame and stop: repeatable screenshots */
+  readonly freezeAt: number | null;
+  /** height of the game screen in game pixels; null picks the reference camera distance */
+  readonly viewHeight: number | null;
+}
+
+/** Something drawn over the finished scene and fed by what happened in the simulation. */
+export interface GameEffects {
+  update(
+    cars: readonly Car[],
+    inputs: readonly CarInput[],
+    events: readonly SimEvent[],
+    dt: number,
+  ): void;
+  draw(ctx: CanvasRenderingContext2D, cam: FollowCamera): void;
+}
+
+/**
+ * The composition root: builds the simulation, the drivers and the renderers and runs the frame loop.
+ * It owns no game rules itself. Simulation steps are fixed and input-driven; everything here that touches
+ * the clock, the keyboard or the canvas stays outside the simulation.
+ */
+export class Game {
+  readonly sim: Simulation;
+  readonly scene = new Scene();
+  readonly ground: GroundRenderer;
+  readonly cam = new FollowCamera();
+  private readonly view: GameView;
+  private readonly cars: CarLayer;
+  private readonly drivers: Driver[] = [];
+  private readonly inputs: CarInput[] = [];
+  private readonly events: SimEvent[] = [];
+  private readonly loop = new FixedLoop(SIM_DT);
+  private readonly hud: Hud;
+  private readonly jitter = mulberry32(7);
+  private readonly player: Car;
+  private effects: GameEffects | null = null;
+  private last = 0;
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    overlay: HTMLElement,
+    world: WorldFile,
+    private readonly track: Track,
+    private readonly options: GameOptions,
+  ) {
+    const walls = new TrackWalls(track);
+    this.sim = new Simulation(track, new WallCollider(walls.segments));
+    this.view = new GameView(canvas, options.viewHeight);
+    this.ground = new GroundRenderer(new GroundPlan(world, track));
+    this.cars = new CarLayer(
+      Math.ceil(Math.hypot(CAR_LENGTH_VOX, CAR_WIDTH_VOX) / 2) + 2,
+      CAR_HEIGHT_VOX + 4,
+    );
+    this.player = this.addCar(0, options.startAt, 0);
+    this.drivers.push(
+      options.demo
+        ? new AutoDriver(track, new SpeedProfile(track, FORMULA_SPEC))
+        : new KeyboardDriver(window),
+    );
+    this.scene.add(this.cars);
+    this.hud = new Hud(overlay, options.demo ? 'demo' : 'ox düymələri və ya WASD · boşluq: əyləc');
+  }
+
+  /** Add scenery (buildings, props) to the sorted scene. */
+  addLayer(layer: SceneLayer): this {
+    this.scene.add(layer);
+    return this;
+  }
+
+  setEffects(effects: GameEffects): this {
+    this.effects = effects;
+    return this;
+  }
+
+  start(onFrame: () => void): void {
+    this.cam.follow(this.player, this.track, 0, true);
+    if (this.options.freezeAt !== null) {
+      const frames = Math.round(this.options.freezeAt * 60);
+      for (let i = 0; i < frames; i++) this.advance(2, 1 / 60);
+      this.render();
+      onFrame();
+      addEventListener('resize', () => {
+        this.render();
+      });
+      return;
+    }
+    const frame = (now: number): void => {
+      const elapsed = this.last === 0 ? 0 : Math.min(0.1, (now - this.last) / 1000);
+      this.last = now;
+      this.advance(this.loop.advance(elapsed), elapsed);
+      this.render();
+      onFrame();
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+
+  private addCar(livery: number, lapDistance: number, offset: number): Car {
+    const car = this.sim.addCar(FORMULA_SPEC, lapDistance, offset);
+    const colours = LIVERIES[livery % LIVERIES.length] ?? LIVERIES[0];
+    if (colours) this.cars.add(car, VoxelModel.fromVox(buildFormulaCar(colours)));
+    return car;
+  }
+
+  /** Run simulation steps, then let the camera and the effects catch up by `dt` seconds. */
+  private advance(steps: number, dt: number): void {
+    this.events.length = 0;
+    for (let s = 0; s < steps; s++) {
+      this.sim.cars.forEach((car, i) => {
+        const input = this.drivers[i]?.control(car);
+        if (input) this.inputs[i] = input;
+      });
+      for (const e of this.sim.step(this.inputs)) this.events.push(e);
+    }
+    for (const e of this.events)
+      if (e.carId === this.player.id)
+        this.cam.shake = Math.max(this.cam.shake, Math.min(1, e.impact / 14));
+    this.cam.follow(this.player, this.track, dt);
+    this.effects?.update(this.sim.cars, this.inputs, this.events, dt);
+  }
+
+  private render(): void {
+    const v = this.view;
+    v.resize(innerWidth, innerHeight, window.devicePixelRatio || 1);
+    const shake = this.cam.shakePixels;
+    this.cam.update(
+      v.anchorX,
+      v.anchorY,
+      (this.jitter() - 0.5) * shake,
+      (this.jitter() - 0.5) * shake,
+    );
+    v.slide(this.cam.subX, this.cam.subY);
+    v.ctx.fillStyle = '#cbc2ad';
+    v.ctx.fillRect(0, 0, v.width, v.height);
+    this.ground.draw(
+      v.ctx,
+      this.cam,
+      v.width,
+      v.height,
+      this.options.freezeAt === null ? 6 : 10000,
+    );
+    this.scene.draw(v.ctx, v.shadows.ctx, this.cam, v.width, v.height);
+    this.cars.drawGhosts(v.ctx, this.cam);
+    this.effects?.draw(v.ctx, this.cam);
+    this.hud.update(this.player);
+  }
+}

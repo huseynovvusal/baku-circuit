@@ -1,5 +1,6 @@
 import { runCityPreview } from '@/scenes/cityPreview';
 import { runGallery } from '@/scenes/gallery';
+import { runGame } from '@/scenes/gameScene';
 import { runMapScene } from '@/scenes/mapScene';
 
 function required<T>(value: T | null, what: string): T {
@@ -15,7 +16,7 @@ const ready = (): void => {
   document.documentElement.dataset.ready = '1';
 };
 
-const scene = new URLSearchParams(location.search).get('scene') ?? 'map';
+const scene = new URLSearchParams(location.search).get('scene') ?? 'game';
 document.documentElement.dataset.scene = scene;
 switch (scene) {
   case 'gallery':
@@ -25,6 +26,9 @@ switch (scene) {
   case 'city':
     runCityPreview(canvas, ready);
     break;
-  default:
+  case 'map':
     runMapScene(canvas, hud, ready);
+    break;
+  default:
+    runGame(canvas, document.body, ready);
 }

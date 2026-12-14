@@ -15,8 +15,8 @@ export const CAR_WIDTH_VOX = 16;
 export const CAR_HEIGHT_VOX = 9;
 
 const W = CAR_WIDTH_VOX;
-const TYRE = 0x17171c;
-const TYRE_WALL = 0x2d2d36;
+const TYRE = 0x23232a;
+const TYRE_WALL = 0x191920;
 const COMPOUND = 0xf2c230;
 const RIM = 0x9a9aa6;
 const CARBON = 0x26262e;
@@ -118,17 +118,16 @@ export function buildFormulaCar(l: Livery): Vox {
   wheel(v, 32, W - 3, 3);
 
   // front wing: main plane, two flaps a side, endplates
-  v.box(40, 1, 0, 45, 15, 1, l.wing, VoxKind.Flat);
+  v.box(40, 1, 0, 45, 15, 1, l.body, VoxKind.Flat);
   pair(44, 1, 0, 45, 4, 1, null);
   pair(39, 1, 1, 42, 6, 2, l.accent, VoxKind.Flat);
-  pair(39, 2, 2, 40, 6, 3, l.wing, VoxKind.Flat);
-  pair(39, 0, 0, 45, 1, 3, l.accent, VoxKind.Flat);
+  pair(39, 2, 2, 40, 6, 3, l.body, VoxKind.Flat);
+  pair(39, 0, 0, 45, 1, 3, l.wing, VoxKind.Flat);
 
   // rear wing: endplates, main plane, flap, beam wing, pylon, rain light
-  pair(0, 4, 2, 5, 5, 8, l.accent, VoxKind.Flat);
-  v.box(1, 5, 6, 5, 11, 7, l.wing, VoxKind.Flat);
-  v.box(0, 5, 7, 3, 11, 8, l.body, VoxKind.Flat);
-  v.box(0, 7, 7, 3, 9, 8, WHITE, VoxKind.Flat);
+  pair(0, 4, 2, 5, 5, 8, l.wing, VoxKind.Flat);
+  v.box(1, 5, 6, 5, 11, 7, l.body, VoxKind.Flat);
+  v.box(0, 5, 7, 3, 11, 8, l.accent, VoxKind.Flat);
   v.box(2, 5, 3, 4, 11, 4, CARBON, VoxKind.Flat);
   v.box(3, 7, 3, 5, 9, 6, CARBON);
   v.box(2, 7, 2, 3, 9, 3, TAIL_LIGHT, VoxKind.Emissive);

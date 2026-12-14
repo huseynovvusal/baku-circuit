@@ -4,6 +4,11 @@ import type { Car } from '@/sim/Car';
 import type { Track } from '@/world/track';
 import { SQUASH } from './projection';
 
+const DEAD_ZONE = 0.24;
+const MAX_TURN = 1.25;
+const MAX_OFF = 1.4;
+const LEAD_SECONDS = 0.24;
+
 /**
  * Chase camera. It turns with the run of the road ahead, not with the steering wheel: small bends leave it
  * alone and a real corner swings it round. Maps world metres to game pixels.
@@ -31,38 +36,53 @@ export class FollowCamera {
   subX = 0;
   subY = 0;
 
+  /**
+   * Same behaviour and constants as the Dustline Rally chase camera, in metres: the view turns towards the
+   * mean direction of the road over the next screen or so, ignores bends under 0.24 rad, turns at 1.25 rad/s
+   * at most, never looks more than 1.4 rad away from the direction of travel, and leads the car by 0.24 s.
+   */
   follow(car: Car, track: Track, dt: number, snap = false): void {
     const v = car.speed;
-    const moving = v > 5 && car.forwardSpeed > 0;
+    const moving = v > 4 && car.forwardSpeed > 0;
+    const travel = moving ? Math.atan2(car.vy, car.vx) : car.heading;
     let target = this.angle;
     let rate = 1.5;
     if (moving || snap) {
-      // mean direction of the road over the next stretch, longer at speed
-      const span = Math.max(40, v * 1.3);
+      // a formula car covers a screen in under a second, so the stretch looked at grows with speed
+      const span = Math.max(70, v);
       let sx = 0;
       let sy = 0;
-      for (let s = 8; s <= span; s += 8) {
+      for (let s = 3; s <= span; s += 5) {
         const h = track.headingAt(car.lapDistance + s);
         sx += Math.cos(h);
         sy += Math.sin(h);
       }
       target = Math.atan2(sy, sx);
-      rate = 1.3 + clamp(v / 60, 0, 0.9);
+      rate = 1.15 + clamp(v / 40, 0, 0.6);
     }
-    const dead = 0.2;
-    let err = angDiff(target, this.angle);
     if (snap) this.angle = target;
     else {
-      err = sign(err) * Math.max(0, Math.abs(err) - dead);
-      this.angle += clamp(err * Math.min(1, dt * rate), -1.5 * dt, 1.5 * dt);
+      let err = angDiff(target, this.angle);
+      err = sign(err) * Math.max(0, Math.abs(err) - DEAD_ZONE);
+      this.angle += clamp(err * Math.min(1, dt * rate), -MAX_TURN * dt, MAX_TURN * dt);
+      if (moving) {
+        const off = angDiff(this.angle, travel);
+        if (Math.abs(off) > MAX_OFF)
+          this.angle =
+            travel + sign(off) * (MAX_OFF + (Math.abs(off) - MAX_OFF) * Math.max(0, 1 - dt * 5));
+      }
     }
-    // look ahead of the car, more at speed
     const k = snap ? 1 : Math.min(1, dt * 2.2);
-    this.lookX += (car.vx * 0.24 - this.lookX) * k;
-    this.lookY += (car.vy * 0.24 - this.lookY) * k;
+    this.lookX += (car.vx * LEAD_SECONDS - this.lookX) * k;
+    this.lookY += (car.vy * LEAD_SECONDS - this.lookY) * k;
     this.x = car.x + this.lookX;
     this.y = car.y + this.lookY;
     this.shake = Math.max(0, this.shake - dt * 3.2);
+  }
+
+  /** How far a shaking camera may jump, in pixels. */
+  get shakePixels(): number {
+    return this.shake * this.shake * 8;
   }
 
   /** Free placement, for photo views. */
