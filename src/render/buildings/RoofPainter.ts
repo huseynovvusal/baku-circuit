@@ -1,17 +1,19 @@
 import { css, mix, shade, type Rgb } from '@/core/color';
 import { hash3 } from '@/core/rng';
-import { PX_PER_M } from '@/core/units';
+import { VOX_PER_M } from '@/core/units';
 import { makeSurface } from '../canvas';
 import { OUTLINE_CSS } from '../projection';
 import { ringBox, type Ring } from './geometry';
 import { placeRoofDetails, type RoofDetail } from './roofDetails';
 import type { RoofSpec } from './skins';
 
-/** Clear pixels around the roof in its image. */
+/** Roofs are painted on the coarse grid, like the ground they are drawn like. */
+export const ROOF_TEXELS_PER_M = VOX_PER_M;
+/** Clear texels around the roof in its image. */
 const PAD = 2;
 
 /**
- * The roof of one block as an image in the building's local frame, one texel per game pixel, with hard
+ * The roof of one block as an image in the building's local frame, on the coarse grid, with hard
  * edges. It is drawn turned and squashed like the ground, lifted to the height of the roof.
  */
 export class RoofTexture {
@@ -19,7 +21,7 @@ export class RoofTexture {
 
   constructor(
     readonly canvas: HTMLCanvasElement,
-    /** local pixel position of texel (0, 0) */
+    /** position of texel (0, 0) in the local frame, texels */
     readonly x0: number,
     readonly y0: number,
   ) {
@@ -33,17 +35,17 @@ export class RoofPainter {
   static cost(ring: Ring): number {
     const box = ringBox(ring);
     return (
-      (Math.ceil((box.x1 - box.x0) * PX_PER_M) + 2 * PAD) *
-      (Math.ceil((box.y1 - box.y0) * PX_PER_M) + 2 * PAD)
+      (Math.ceil((box.x1 - box.x0) * ROOF_TEXELS_PER_M) + 2 * PAD) *
+      (Math.ceil((box.y1 - box.y0) * ROOF_TEXELS_PER_M) + 2 * PAD)
     );
   }
 
   paint(ring: Ring, spec: RoofSpec, seed: number): RoofTexture {
     const box = ringBox(ring);
-    const w = Math.ceil((box.x1 - box.x0) * PX_PER_M) + 2 * PAD;
-    const h = Math.ceil((box.y1 - box.y0) * PX_PER_M) + 2 * PAD;
-    const x0 = box.x0 * PX_PER_M - PAD;
-    const y0 = box.y0 * PX_PER_M - PAD;
+    const w = Math.ceil((box.x1 - box.x0) * ROOF_TEXELS_PER_M) + 2 * PAD;
+    const h = Math.ceil((box.y1 - box.y0) * ROOF_TEXELS_PER_M) + 2 * PAD;
+    const x0 = box.x0 * ROOF_TEXELS_PER_M - PAD;
+    const y0 = box.y0 * ROOF_TEXELS_PER_M - PAD;
     const { canvas, ctx } = makeSurface(w, h);
     this.mask(ctx, ring, x0, y0, spec.parapetPx);
     const img = ctx.getImageData(0, 0, w, h);
@@ -69,8 +71,8 @@ export class RoofPainter {
   ): void {
     ctx.beginPath();
     for (let i = 0; i < ring.length; i += 2) {
-      const x = (ring[i] ?? 0) * PX_PER_M - x0;
-      const y = (ring[i + 1] ?? 0) * PX_PER_M - y0;
+      const x = (ring[i] ?? 0) * ROOF_TEXELS_PER_M - x0;
+      const y = (ring[i + 1] ?? 0) * ROOF_TEXELS_PER_M - y0;
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
@@ -147,10 +149,10 @@ export class RoofPainter {
     y0: number,
     spec: RoofSpec,
   ): void {
-    const x = Math.round(d.x * PX_PER_M - x0);
-    const y = Math.round(d.y * PX_PER_M - y0);
-    const w = Math.round(d.w * PX_PER_M);
-    const h = Math.round(d.h * PX_PER_M);
+    const x = Math.round(d.x * ROOF_TEXELS_PER_M - x0);
+    const y = Math.round(d.y * ROOF_TEXELS_PER_M - y0);
+    const w = Math.round(d.w * ROOF_TEXELS_PER_M);
+    const h = Math.round(d.h * ROOF_TEXELS_PER_M);
     const box = (colour: Rgb | string, bx: number, by: number, bw: number, bh: number): void => {
       ctx.fillStyle = typeof colour === 'string' ? colour : css(colour);
       ctx.fillRect(bx, by, bw, bh);

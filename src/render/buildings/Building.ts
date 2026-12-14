@@ -24,6 +24,7 @@ import {
 } from './geometry';
 import { massBuilding } from './massing';
 import { Prism, type LocalMatrix } from './Prism';
+import { ROOF_TEXELS_PER_M } from './RoofPainter';
 import type { PrismPainter } from './PrismPainter';
 import type { ViewFrame } from './ViewFrame';
 
@@ -106,10 +107,16 @@ class CellItem implements SceneItem {
     const { ix, iy } = this.cut;
     const w = roof.canvas.width;
     const h = roof.canvas.height;
-    const x0 = ix === 0 ? 0 : Math.floor((g.x0 + ix * g.cellX) * PX_PER_M - roof.x0) - 1;
-    const x1 = ix === g.nx - 1 ? w : Math.ceil((g.x0 + (ix + 1) * g.cellX) * PX_PER_M - roof.x0) + 1;
-    const y0 = iy === 0 ? 0 : Math.floor((g.y0 + iy * g.cellY) * PX_PER_M - roof.y0) - 1;
-    const y1 = iy === g.ny - 1 ? h : Math.ceil((g.y0 + (iy + 1) * g.cellY) * PX_PER_M - roof.y0) + 1;
+    const x0 = ix === 0 ? 0 : Math.floor((g.x0 + ix * g.cellX) * ROOF_TEXELS_PER_M - roof.x0) - 1;
+    const x1 =
+      ix === g.nx - 1
+        ? w
+        : Math.ceil((g.x0 + (ix + 1) * g.cellX) * ROOF_TEXELS_PER_M - roof.x0) + 1;
+    const y0 = iy === 0 ? 0 : Math.floor((g.y0 + iy * g.cellY) * ROOF_TEXELS_PER_M - roof.y0) - 1;
+    const y1 =
+      iy === g.ny - 1
+        ? h
+        : Math.ceil((g.y0 + (iy + 1) * g.cellY) * ROOF_TEXELS_PER_M - roof.y0) + 1;
     b.painter.roof(ctx, b, b.base, x0, y0, Math.min(w, x1) - x0, Math.min(h, y1) - y0);
   }
 

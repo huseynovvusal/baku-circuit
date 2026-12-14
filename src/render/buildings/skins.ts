@@ -6,7 +6,7 @@ export type WindowKind = 'arch' | 'rect' | 'small' | 'ribbon' | 'curtain' | 'non
 /** How the ground floor looks. */
 export type GroundKind = 'doors' | 'arcade' | 'shop' | 'curtain' | 'posts' | 'plain';
 
-/** Everything the facade painter needs. Sizes are game pixels (8 per metre). */
+/** Everything the facade painter needs. Sizes are units of 1/8 m. */
 export interface FacadeSpec {
   readonly wall: Rgb;
   /** frames, cornices, pilasters */
@@ -29,6 +29,8 @@ export interface FacadeSpec {
   readonly pilasters?: boolean;
   /** stone courses on the ground floor */
   readonly courses?: boolean;
+  /** a creeper may grow up some of the walls */
+  readonly ivy?: boolean;
   /** battlements along the top */
   readonly crenels?: boolean;
   /** woven ornament bands instead of windows (the Carpet Museum) */
@@ -117,6 +119,7 @@ const BUILDERS: Readonly<Record<StyleId, (seed: number) => Skin>> = {
         ground: 'doors',
         woodBalconies: chance(seed, 14) < 0.55,
         courses: true,
+        ivy: chance(seed, 17) < 0.3,
         fill: 0.62,
       },
       roof: {
@@ -143,9 +146,10 @@ const BUILDERS: Readonly<Record<StyleId, (seed: number) => Skin>> = {
         minGroundPx: 22,
         windows: 'arch',
         ground: chance(seed, 15) < 0.4 ? 'shop' : 'doors',
-        balconies: chance(seed, 14) < 0.5,
+        balconies: chance(seed, 14) < 0.65,
         pilasters: chance(seed, 16) < 0.5,
         courses: true,
+        ivy: chance(seed, 17) < 0.45,
         fill: 1,
       },
       roof: {

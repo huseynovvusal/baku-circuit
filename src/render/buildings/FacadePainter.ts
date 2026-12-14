@@ -4,26 +4,44 @@ import { makeSurface } from '../canvas';
 import { storeyLayout } from './BuildingPlan';
 import type { FacadeSpec } from './skins';
 
-/** Walls up to this height are painted whole; taller ones repeat a block of storeys. */
-const FULL_BAKE_PX = 512;
+/**
+ * Facades are laid out in units of 1/8 m (the coarse grid of the scenery models) and painted `q` texels to
+ * the unit, so half units are single texels at full detail.
+ */
+/** Walls up to this height (units) are painted whole; taller ones repeat a block of storeys. */
+const FULL_BAKE = 320;
 /** Storeys in the repeated block of a tall wall. */
 const BLOCK_STOREYS = 8;
-/** Clear pixels between two walls in the strip. */
+/** Clear texels between two walls in the strip. */
 const GUTTER = 2;
 
-/** Fills whole-pixel rectangles and remembers the colour, so runs of one colour cost one style change. */
+const IRON: Rgb = 0x2e2d38;
+const LEAVES: readonly Rgb[] = [0x3f6b34, 0x4f7f3c, 0x5c9146, 0x355a2e];
+
+/** Fills rectangles given in units from the top left corner of the current wall, on whole texels. */
 class Brush {
+  /** texel column where the current wall starts */
+  ox = 0;
   private last = -1;
 
-  constructor(readonly ctx: CanvasRenderingContext2D) {}
+  constructor(
+    readonly ctx: CanvasRenderingContext2D,
+    readonly q: number,
+  ) {}
 
   rect(colour: Rgb, x: number, y: number, w: number, h: number): void {
-    if (w <= 0 || h <= 0) return;
+    const q = this.q;
+    const x0 = Math.round(x * q);
+    const x1 = Math.round((x + w) * q);
+    const y0 = Math.round(y * q);
+    const y1 = Math.round((y + h) * q);
+    if (x1 <= x0 || y1 <= y0) return;
     if (colour !== this.last) {
       this.ctx.fillStyle = css(colour);
       this.last = colour;
     }
-    this.ctx.fillRect(x, y, w, h);
+    // row 0 of the strip is kept clear
+    this.ctx.fillRect(this.ox + x0, 1 + y0, x1 - x0, y1 - y0);
   }
 
   /** Forget the colour after something else changed the fill style. */
@@ -34,29 +52,30 @@ class Brush {
 
 /**
  * All walls of one block painted side by side in one image, as if the outline were unrolled: wall 0 on the
- * left, each wall as long as it is in the world (8 pixels per metre). One clear row above and one below
- * keep the top and bottom edges hard when a wall is drawn sheared.
+ * left, each wall as long as it is in the world. One clear row above and one below keep the top and bottom
+ * edges hard when a wall is drawn sheared.
  */
 export class FacadeStrip {
   readonly bytes: number;
 
   constructor(
     readonly canvas: HTMLCanvasElement,
-    /** where each wall starts in the strip, pixels */
+    /** where each wall starts in the strip, texels */
     private readonly offsets: Float32Array,
-    private readonly wallPx: number,
-    private readonly cornicePx: number,
-    private readonly storeyPx: number,
+    /** height of the real wall, texels */
+    readonly wallTx: number,
+    private readonly corniceTx: number,
+    private readonly storeyTx: number,
     /** upper storeys of the real wall and of the painted image */
     private readonly upper: number,
     private readonly baked: number,
-    private readonly groundPx: number,
+    private readonly groundTx: number,
   ) {
     this.bytes = canvas.width * canvas.height * 4;
   }
 
   /**
-   * Draw the stretch u0..u1 (pixels along the wall) of a wall. The context must be set up so that x runs
+   * Draw the stretch u0..u1 (texels along the wall) of a wall. The context must be set up so that x runs
    * along the wall, y straight down, and the origin is the top of the wall where it starts.
    */
   drawWall(ctx: CanvasRenderingContext2D, edge: number, u0: number, u1: number): void {
@@ -64,20 +83,20 @@ export class FacadeStrip {
     const w = u1 - u0;
     const img = this.canvas;
     if (this.baked === this.upper) {
-      ctx.drawImage(img, sx, 0, w, this.wallPx + 2, u0, -1, w, this.wallPx + 2);
+      ctx.drawImage(img, sx, 0, w, this.wallTx + 2, u0, -1, w, this.wallTx + 2);
       return;
     }
     // a tall wall: the top with its block of storeys, the block again as often as needed, the ground floor
-    const block = this.baked * this.storeyPx;
-    const top = 1 + this.cornicePx + block;
-    ctx.drawImage(img, sx, 0, w, top, u0, -1, w, top + 1);
-    let y = this.cornicePx + block;
+    const block = this.baked * this.storeyTx;
+    const top = 1 + this.corniceTx + block;
+    ctx.drawImage(img, sx, 0, w, top, u0, -1, w, top);
+    let y = this.corniceTx + block;
     for (let left = this.upper - this.baked; left > 0; left -= this.baked) {
-      const rows = Math.min(left, this.baked) * this.storeyPx;
-      ctx.drawImage(img, sx, 1 + this.cornicePx, w, rows, u0, y, w, rows + 1);
+      const rows = Math.min(left, this.baked) * this.storeyTx;
+      ctx.drawImage(img, sx, 1 + this.corniceTx, w, rows, u0, y, w, rows);
       y += rows;
     }
-    ctx.drawImage(img, sx, top, w, this.groundPx + 1, u0, y, w, this.groundPx + 1);
+    ctx.drawImage(img, sx, top, w, this.groundTx + 1, u0, y, w, this.groundTx + 1);
   }
 }
 
@@ -91,22 +110,36 @@ export class FacadePainter {
     for (let y = 0; y < 64; y++)
       for (let x = 0; x < 64; x++) {
         const r = rnd();
-        if (r < 0.07) tile.ctx.fillStyle = 'rgba(0,0,0,0.07)';
-        else if (r < 0.12) tile.ctx.fillStyle = 'rgba(255,255,255,0.1)';
+        if (r < 0.06) tile.ctx.fillStyle = 'rgba(0,0,0,0.06)';
+        else if (r < 0.11) tile.ctx.fillStyle = 'rgba(255,255,255,0.09)';
         else continue;
         tile.ctx.fillRect(x, y, 1, 1);
       }
     this.speckle = tile.canvas;
   }
 
+  /** Texels a strip would take, for choosing the detail level before painting. */
+  static cost(perimeterUnits: number, wallUnits: number, spec: FacadeSpec, q: number): number {
+    const fit = storeyLayout(wallUnits, spec.storeyPx, spec.cornicePx, spec.minGroundPx);
+    const baked = wallUnits <= FULL_BAKE ? fit.upper : Math.min(fit.upper, BLOCK_STOREYS);
+    return perimeterUnits * q * (spec.cornicePx + baked * spec.storeyPx + fit.groundPx) * q;
+  }
+
   /**
-   * @param lengths wall lengths in pixels, in outline order
-   * @param wallPx wall height in pixels
+   * @param lengths wall lengths in texels, in outline order
+   * @param wallUnits wall height in units of 1/8 m
+   * @param q texels per unit
    */
-  paint(lengths: ArrayLike<number>, wallPx: number, spec: FacadeSpec, seed: number): FacadeStrip {
-    const fit = storeyLayout(wallPx, spec.storeyPx, spec.cornicePx, spec.minGroundPx);
-    const baked = wallPx <= FULL_BAKE_PX ? fit.upper : Math.min(fit.upper, BLOCK_STOREYS);
-    const height = spec.cornicePx + baked * spec.storeyPx + fit.groundPx;
+  paint(
+    lengths: ArrayLike<number>,
+    wallUnits: number,
+    spec: FacadeSpec,
+    seed: number,
+    q: number,
+  ): FacadeStrip {
+    const fit = storeyLayout(wallUnits, spec.storeyPx, spec.cornicePx, spec.minGroundPx);
+    const baked = wallUnits <= FULL_BAKE ? fit.upper : Math.min(fit.upper, BLOCK_STOREYS);
+    const height = (spec.cornicePx + baked * spec.storeyPx + fit.groundPx) * q;
     const offsets = new Float32Array(lengths.length);
     let width = GUTTER;
     for (let i = 0; i < lengths.length; i++) {
@@ -115,35 +148,36 @@ export class FacadePainter {
     }
     const surface = makeSurface(width, height + 2);
     const ctx = surface.ctx;
-    const brush = new Brush(ctx);
     // the wall colour runs through the gutters, so a sample that lands just past a wall end still is wall
-    brush.rect(spec.wall, 0, 1, width, height);
+    ctx.fillStyle = css(spec.wall);
+    ctx.fillRect(0, 1, width, height);
     const pattern = ctx.createPattern(this.speckle, 'repeat');
     if (pattern) {
       ctx.fillStyle = pattern;
       ctx.fillRect(0, 1, width, height);
-      brush.reset();
     }
-    const wall = new WallPainter(brush, spec, seed, baked, fit.groundPx);
+    const wall = new WallPainter(new Brush(ctx, q), spec, seed, baked, fit.groundPx);
     for (let i = 0; i < lengths.length; i++)
-      wall.paint(offsets[i] ?? 0, Math.max(1, Math.round(lengths[i] ?? 0)), i);
+      wall.paint(offsets[i] ?? 0, Math.max(1, Math.round(lengths[i] ?? 0)) / q, i);
     return new FacadeStrip(
       surface.canvas,
       offsets,
-      wallPx,
-      spec.cornicePx,
-      spec.storeyPx,
+      wallUnits * q,
+      spec.cornicePx * q,
+      spec.storeyPx * q,
       fit.upper,
       baked,
-      fit.groundPx,
+      fit.groundPx * q,
     );
   }
 }
 
-/** Paints one wall after another into a strip. Row 1 of the strip is the top of the wall. */
+/** Paints one wall after another into a strip. All sizes here are units; y = 0 is the top of the wall. */
 class WallPainter {
   private readonly groundTop: number;
   private readonly bottom: number;
+  private wallIndex = 0;
+  private width = 0;
 
   constructor(
     private readonly brush: Brush,
@@ -152,13 +186,17 @@ class WallPainter {
     private readonly storeys: number,
     private readonly groundPx: number,
   ) {
-    this.groundTop = 1 + spec.cornicePx + storeys * spec.storeyPx;
+    this.groundTop = spec.cornicePx + storeys * spec.storeyPx;
     this.bottom = this.groundTop + groundPx;
   }
 
-  paint(x0: number, width: number, wallIndex: number): void {
+  /** @param width length of the wall in units */
+  paint(originTexel: number, width: number, wallIndex: number): void {
     const s = this.spec;
     const b = this.brush;
+    b.ox = originTexel;
+    this.wallIndex = wallIndex;
+    this.width = width;
     const curtain = s.windows === 'curtain';
     const bay = Math.min(s.bayPx, Math.max(8, width - 6));
     const margin = curtain ? 0 : 5;
@@ -167,27 +205,39 @@ class WallPainter {
       : width >= 14
         ? Math.max(0, Math.floor((width - 2 * margin) / bay))
         : 0;
-    const start = curtain ? x0 : x0 + Math.floor((width - count * bay) / 2);
-    if (s.courses) this.courses(x0, width);
-    if (s.carpet) this.carpet(x0, width);
+    const start = curtain ? 0 : Math.floor((width - count * bay) / 2);
+    if (s.courses) this.courses();
+    if (s.ivy && width >= 28 && (this.roll(201, 0) & 7) < 2) this.ivy();
+    if (s.carpet) this.carpet();
     for (let storey = 0; storey < this.storeys; storey++) {
-      const y = 1 + s.cornicePx + storey * s.storeyPx;
+      const y = s.cornicePx + storey * s.storeyPx;
+      if (s.windows === 'rect') {
+        // floor slab line of a panel block
+        b.rect(shade(s.wall, 0.9), 0, y, width, 0.5);
+        if ((this.roll(storey, 300) & 3) === 0 && count > 1) this.aircon(start + bay - 3, y + 15);
+      }
       for (let i = 0; i < count; i++)
-        this.window(start + i * bay, y, bay, this.roll(wallIndex, i, storey), storey);
-      if (s.windows === 'rect') b.rect(shade(s.wall, 0.93), x0, y, width, 1);
+        this.window(start + i * bay, y, bay, this.roll(i, storey), storey);
     }
-    if (s.woodBalconies && this.storeys > 0 && count >= 2)
-      this.woodBalcony(start, bay, count, wallIndex);
+    if (s.windows === 'rect' && this.storeys > 2 && count > 2)
+      b.rect(
+        shade(s.wall, 0.72),
+        start + count * bay + 1,
+        s.cornicePx,
+        0.5,
+        this.bottom - s.cornicePx,
+      );
+    if (s.woodBalconies && this.storeys > 0 && count >= 2) this.woodBalcony(start, bay, count);
     if (s.pilasters && this.storeys > 0)
-      for (let i = 0; i <= count; i++)
-        b.rect(s.trim, start + i * bay - 1, 1 + s.cornicePx, 2, this.storeys * s.storeyPx);
-    this.ground(x0, width, start, bay, count, wallIndex);
-    this.frame(x0, width);
+      for (let i = 0; i <= count; i++) this.pilaster(start + i * bay);
+    this.ground(start, bay, count);
+    this.frame();
+    if (s.courses && width >= 20 && !s.crenels) this.quoins();
   }
 
-  /** A number in 0..255 for one opening. */
-  private roll(wallIndex: number, bayIndex: number, storey: number): number {
-    return hash3(this.seed + wallIndex * 131, bayIndex, storey + 17) & 255;
+  /** A number in 0..255 for one opening of the current wall. */
+  private roll(bayIndex: number, storey: number): number {
+    return hash3(this.seed + this.wallIndex * 131, bayIndex, storey + 17) & 255;
   }
 
   private glass(roll: number): Rgb {
@@ -196,60 +246,120 @@ class WallPainter {
   }
 
   /** Cornice, the band over the ground floor and the plinth. */
-  private frame(x0: number, width: number): void {
+  private frame(): void {
     const s = this.spec;
     const b = this.brush;
+    const width = this.width;
+    const c = s.cornicePx;
     if (s.crenels) {
-      // merlons with dark gaps between them
-      for (let x = x0; x < x0 + width; x += 9) {
-        b.rect(s.trim, x, 1, Math.min(6, x0 + width - x), s.cornicePx - 1);
-        b.rect(s.dark, x + 6, 1, Math.min(3, Math.max(0, x0 + width - x - 6)), s.cornicePx - 1);
+      // merlons with dark gaps between them, and arrow slits lower down
+      for (let x = 0; x < width; x += 9) {
+        b.rect(s.trim, x, 0, Math.min(6, width - x), c - 1);
+        b.rect(shade(s.trim, 0.9), x, c - 2, Math.min(6, width - x), 1);
+        b.rect(s.dark, x + 6, 0, Math.min(3, Math.max(0, width - x - 6)), c - 1);
       }
-      b.rect(s.dark, x0, s.cornicePx, width, 1);
-    } else if (s.cornicePx > 0) {
-      b.rect(s.trim, x0, 1, width, s.cornicePx - 1);
-      b.rect(s.dark, x0, s.cornicePx, width, 1);
-      if (s.cornicePx >= 5)
-        for (let x = x0 + 1; x < x0 + width; x += 3) b.rect(s.dark, x, s.cornicePx - 2, 1, 1);
+      b.rect(s.dark, 0, c - 1, width, 0.5);
+      b.rect(shade(s.wall, 0.86), 0, c - 0.5, width, 1);
+      for (let x = 13; x + 2 < width; x += 27) {
+        b.rect(s.dark, x, c + 12, 1, 6);
+        b.rect(shade(s.wall, 1.08), x + 1, c + 12, 0.5, 6);
+      }
+    } else if (c > 0) {
+      b.rect(s.trim, 0, 0, width, c - 1);
+      b.rect(mix(s.trim, 0xffffff, 0.35), 0, 0, width, 0.5);
+      b.rect(shade(s.trim, 0.9), 0, c - 2, width, 0.5);
+      b.rect(s.dark, 0, c - 1, width, 1);
+      b.rect(shade(s.wall, 0.86), 0, c, width, 1);
+      if (c >= 5) for (let x = 0.5; x < width; x += 1.5) b.rect(s.dark, x, c - 3, 0.5, 1);
     }
     if (this.storeys > 0 && s.windows !== 'curtain' && s.ground !== 'plain') {
-      b.rect(s.trim, x0, this.groundTop, width, 1);
-      b.rect(shade(s.wall, 0.8), x0, this.groundTop + 1, width, 1);
+      b.rect(s.trim, 0, this.groundTop - 0.5, width, 1.5);
+      b.rect(shade(s.wall, 0.78), 0, this.groundTop + 1, width, 0.5);
     }
-    if (s.ground !== 'posts' && this.groundPx > 6)
-      b.rect(shade(s.wall, 0.8), x0, this.bottom - 2, width, 2);
+    if (s.ground !== 'posts' && this.groundPx > 6) {
+      b.rect(shade(s.wall, 0.84), 0, this.bottom - 3, width, 3);
+      b.rect(shade(s.wall, 0.94), 0, this.bottom - 3, width, 0.5);
+      b.rect(shade(s.wall, 0.68), 0, this.bottom - 0.5, width, 0.5);
+    }
   }
 
-  private courses(x0: number, width: number): void {
-    const tone = shade(this.spec.wall, 0.93);
-    for (let y = this.groundTop + 4; y < this.bottom - 2; y += 4)
-      this.brush.rect(tone, x0, y, width, 1);
+  /** Limestone ashlar: faint bed joints all the way up, staggered blocks on the ground floor. */
+  private courses(): void {
+    const b = this.brush;
+    const s = this.spec;
+    const width = this.width;
+    const faint = shade(s.wall, 0.95);
+    const joint = shade(s.wall, 0.88);
+    for (let y = s.cornicePx + 3; y < this.groundTop; y += 3) b.rect(faint, 0, y, width, 0.5);
+    let row = 0;
+    for (let y = this.groundTop + 3; y < this.bottom - 3; y += 3, row++) {
+      b.rect(joint, 0, y, width, 0.5);
+      for (let x = row & 1 ? 3 : 0; x < width; x += 6) b.rect(joint, x, y - 3, 0.5, 3);
+    }
+  }
+
+  /** Dressed corner stones at both ends of the wall. */
+  private quoins(): void {
+    const b = this.brush;
+    const s = this.spec;
+    const tone = mix(s.wall, s.trim, 0.6);
+    const line = shade(s.wall, 0.82);
+    let k = 0;
+    for (let y = s.cornicePx + 1; y + 3 <= this.bottom - 3; y += 3, k++) {
+      const w = k & 1 ? 2 : 3;
+      b.rect(tone, 0, y, w, 2.5);
+      b.rect(line, 0, y + 2.5, w, 0.5);
+      b.rect(tone, this.width - w, y, w, 2.5);
+      b.rect(line, this.width - w, y + 2.5, w, 0.5);
+    }
+  }
+
+  /** A creeper climbing from the ground at one end of the wall. Windows are painted over it later. */
+  private ivy(): void {
+    const b = this.brush;
+    const roll = this.roll(202, 1);
+    const span = Math.min(this.width - 4, 14 + (roll % 20));
+    const left = roll & 64 ? 2 : this.width - span - 2;
+    const reach = Math.min(this.bottom - this.spec.cornicePx - 4, 18 + ((roll >> 2) % 40));
+    for (let x = 0; x < span; x += 0.5) {
+      // tallest near the middle of the patch, ragged at the top
+      const t = 1 - Math.abs((x / span) * 2 - 1);
+      const top = reach * (0.35 + 0.65 * t) * (0.8 + (hash3(this.seed, x * 2, 7) & 63) / 160);
+      for (let y = 0; y < top; y += 0.5) {
+        const h = hash3(this.seed + this.wallIndex, x * 2 + 1000, y * 2);
+        if ((h & 15) < (y > top - 3 ? 9 : 3)) continue;
+        b.rect(LEAVES[(h >> 4) & 3] ?? 0x3f6b34, left + x, this.bottom - 3 - y, 0.5, 0.5);
+      }
+    }
   }
 
   /** Bands of woven ornament across the whole wall. */
-  private carpet(x0: number, width: number): void {
+  private carpet(): void {
     const s = this.spec;
     const b = this.brush;
-    const top = 1 + s.cornicePx;
+    const width = this.width;
+    const top = s.cornicePx;
     const h = this.groundTop - top;
     if (h < 12) return;
     const band = Math.max(4, Math.round(h * 0.16));
-    b.rect(s.accent, x0, top + 2, width, band);
-    b.rect(s.accent, x0, top + h - band - 2, width, band);
-    b.rect(s.dark, x0, top + 2 + band, width, 1);
-    b.rect(s.dark, x0, top + h - band - 3, width, 1);
+    b.rect(s.accent, 0, top + 2, width, band);
+    b.rect(s.accent, 0, top + h - band - 2, width, band);
+    b.rect(s.dark, 0, top + 2 + band, width, 0.5);
+    b.rect(s.dark, 0, top + h - band - 2.5, width, 0.5);
     const mid = top + (h >> 1);
     const r = Math.max(3, Math.min(9, (h - 2 * band - 10) >> 1));
-    for (let cx = x0 + r + 2; cx + r < x0 + width; cx += 2 * r + 4)
-      for (let k = -r; k <= r; k++) {
+    for (let cx = r + 2; cx + r < width; cx += 2 * r + 4)
+      for (let k = -r; k <= r; k += 0.5) {
         const half = r - Math.abs(k);
-        b.rect(s.accent, cx - half, mid + k, 2 * half + 1, 1);
-        if (half > 2) b.rect(s.trim, cx - half + 2, mid + k, 2 * half - 3, 1);
-        if (half > 4) b.rect(s.dark, cx - half + 4, mid + k, 2 * half - 7, 1);
+        b.rect(s.accent, cx - half, mid + k, 2 * half + 0.5, 0.5);
+        if (half > 2) b.rect(s.trim, cx - half + 2, mid + k, 2 * half - 3.5, 0.5);
+        if (half > 4) b.rect(s.dark, cx - half + 4, mid + k, 2 * half - 7.5, 0.5);
+        if (half > 6) b.rect(s.accent, cx - half + 6, mid + k, 2 * half - 11.5, 0.5);
       }
-    for (let x = x0 + 1; x < x0 + width - 1; x += 4) {
-      b.rect(s.trim, x, top + 2 + (band >> 1), 2, 1);
-      b.rect(s.trim, x, top + h - 2 - (band >> 1) - 1, 2, 1);
+    for (let x = 1; x < width - 1; x += 2) {
+      const up = Math.floor(x / 2) & 1 ? 0.5 : 0;
+      b.rect(s.trim, x, top + 2 + (band >> 1) - up, 1, 0.5);
+      b.rect(s.trim, x, top + h - 2 - (band >> 1) - 1 + up, 1, 0.5);
     }
   }
 
@@ -260,16 +370,18 @@ class WallPainter {
     switch (s.windows) {
       case 'arch': {
         const w = Math.max(6, Math.min(12, Math.round(bay * 0.42) & ~1));
-        const h = sp - 10;
+        const h = sp - 9;
         const ox = x + ((bay - w) >> 1);
         const oy = y + 4;
         this.arch(ox, oy, w, h, this.glass(roll), s.trim);
-        b.rect(s.dark, ox + (w >> 1) - 1 + (w & 1), oy + 1, 1, h - 1);
-        b.rect(s.dark, ox, oy + Math.round(h * 0.36), w, 1);
+        this.glazing(ox, oy, w, h, true);
+        // keystone, sill and the shadow under it
+        b.rect(s.trim, ox + w / 2 - 1, oy - 2, 2, 1.5);
         b.rect(s.trim, ox - 2, oy + h, w + 4, 1);
-        b.rect(shade(s.wall, 0.8), ox - 1, oy + h + 1, w + 2, 1);
-        if (s.balconies && storey === this.storeys - 1 && (roll & 3) !== 0)
-          this.railing(ox - 3, oy + h - 5, w + 6);
+        b.rect(shade(s.wall, 0.76), ox - 1.5, oy + h + 1, w + 3, 0.5);
+        const top = storey === 0 && this.storeys > 2;
+        const french = s.balconies && (top || ((roll & 7) < 3 && storey < this.storeys - 1));
+        if (french) this.stoneBalcony(ox - 3, oy + h + 0.5, w + 6);
         break;
       }
       case 'rect': {
@@ -277,15 +389,28 @@ class WallPainter {
         const h = 12;
         const ox = x + 6;
         const oy = y + 5;
-        b.rect(shade(s.wall, 0.93), x, y, 1, sp);
+        const glass = this.glass(roll);
         b.rect(s.trim, ox - 1, oy - 1, w + 2, h + 2);
-        b.rect(this.glass(roll), ox, oy, w, h);
-        b.rect(mix(this.glass(roll), 0xffffff, 0.25), ox, oy, w, 1);
-        b.rect(s.trim, ox + Math.round(w * 0.38), oy, 1, h);
-        if (s.balconies && ((hash3(this.seed, x & 1023, 3) & 3) !== 0 || (roll & 7) === 0)) {
-          b.rect(s.accent, ox - 3, oy + h - 4, w + 6, 6);
-          b.rect(mix(s.accent, 0xffffff, 0.35), ox - 3, oy + h - 4, w + 6, 1);
-          b.rect(s.dark, ox - 3, oy + h + 2, w + 6, 1);
+        b.rect(glass, ox, oy, w, h);
+        b.rect(mix(glass, 0xffffff, 0.22), ox, oy, w, 0.5);
+        b.rect(mix(glass, 0xffffff, 0.12), ox + 0.5, oy + 1, w * 0.38 - 1, h * 0.4);
+        b.rect(s.trim, ox + Math.round(w * 0.38), oy, 0.5, h);
+        b.rect(s.trim, ox, oy + 3.5, Math.round(w * 0.38), 0.5);
+        if ((roll & 31) === 5) b.rect(0xd9c9a0, ox + 0.5, oy + 0.5, w - 1, h * 0.6);
+        b.rect(shade(s.wall, 0.8), ox - 1, oy + h + 1, w + 2, 0.5);
+        if (
+          s.balconies &&
+          ((hash3(this.seed, Math.round(x) & 1023, 3) & 3) !== 0 || (roll & 7) === 0)
+        ) {
+          const by = oy + h - 4;
+          b.rect(s.accent, ox - 3, by, w + 6, 6);
+          b.rect(mix(s.accent, 0xffffff, 0.35), ox - 3, by, w + 6, 0.5);
+          for (let px = ox - 1; px < ox + w + 2; px += 3)
+            b.rect(shade(s.accent, 0.86), px, by + 1, 0.5, 5);
+          b.rect(IRON, ox - 3, by - 1.5, w + 6, 0.5);
+          b.rect(IRON, ox - 3, by - 1.5, 0.5, 1.5);
+          b.rect(IRON, ox + w + 2.5, by - 1.5, 0.5, 1.5);
+          b.rect(s.dark, ox - 3, by + 6, w + 6, 1);
         }
         break;
       }
@@ -293,66 +418,119 @@ class WallPainter {
         if (roll > s.fill * 255) return;
         const ox = x + ((bay - 6) >> 1) + ((roll >> 3) % 3) - 1;
         const oy = y + 7;
-        b.rect(s.trim, ox - 1, oy - 1, 8, 1);
-        b.rect(this.glass(roll), ox, oy, 6, 9);
-        b.rect(s.dark, ox + 3, oy, 1, 9);
-        b.rect(s.trim, ox - 1, oy + 9, 8, 1);
+        const glass = this.glass(roll);
+        b.rect(shade(s.wall, 0.8), ox - 1, oy - 0.5, 8, 10.5);
+        b.rect(s.trim, ox - 1.5, oy - 1.5, 9, 1);
+        b.rect(glass, ox, oy, 6, 9);
+        b.rect(mix(glass, 0xffffff, 0.18), ox + 0.5, oy + 0.5, 2, 3);
+        b.rect(s.accent, ox + 2.75, oy, 0.5, 9);
+        b.rect(s.accent, ox, oy + 3, 6, 0.5);
+        b.rect(s.trim, ox - 1.5, oy + 9, 9, 1);
+        b.rect(shade(s.wall, 0.76), ox - 1, oy + 10, 8, 0.5);
         if ((roll & 7) < 2) {
-          b.rect(s.accent, ox - 2, oy, 2, 9);
-          b.rect(s.accent, ox + 6, oy, 2, 9);
+          // wooden shutters, folded back
+          for (const sx of [ox - 2.5, ox + 6.5]) {
+            b.rect(s.accent, sx, oy, 2, 9);
+            for (let k = 1; k < 9; k += 1.5) b.rect(shade(s.accent, 0.75), sx, oy + k, 2, 0.5);
+          }
         }
         break;
       }
       case 'ribbon': {
         if (((roll >> 2) & 255) > s.fill * 255 && storey !== this.storeys - 1) return;
-        b.rect(this.glass(roll), x, y + 9, bay, sp - 18);
+        const glass = this.glass(roll);
+        b.rect(glass, x, y + 9, bay, sp - 18);
+        b.rect(mix(glass, 0xffffff, 0.2), x, y + 9, bay, 0.5);
         b.rect(s.trim, x, y + 8, bay, 1);
-        b.rect(s.dark, x, y + sp - 9, bay, 1);
-        b.rect(s.trim, x, y + 9, 1, sp - 18);
+        b.rect(s.dark, x, y + sp - 9, bay, 0.5);
+        for (let px = x; px < x + bay; px += 4) b.rect(s.trim, px, y + 9, 0.5, sp - 18);
         break;
       }
       case 'curtain': {
         const g = s.glass;
         // long diagonal streaks of lighter panes, as a glass wall mirrors the sky
-        const streak = (x * 3 + y * 5) >> 6;
+        const streak = (Math.round(x) * 3 + Math.round(y) * 5) >> 6;
         const tone = g[(streak + (roll > 200 ? 1 : 0) + (roll < 24 ? 2 : 0)) % g.length] ?? s.wall;
-        b.rect(s.dark, x, y, bay, 5);
-        b.rect(tone, x + 1, y + 5, bay - 1, sp - 5);
-        b.rect(mix(tone, s.trim, 0.35), x, y + 5, 1, sp - 5);
-        b.rect(mix(tone, 0xffffff, 0.3), x + 1, y + 5, bay - 1, 1);
+        b.rect(s.dark, x, y, bay, 4);
+        b.rect(shade(s.dark, 1.15), x, y + 0.5, bay, 0.5);
+        b.rect(tone, x, y + 4, bay, sp - 4);
+        b.rect(mix(tone, 0xffffff, 0.28), x + 0.5, y + 4, bay - 0.5, 0.5);
+        b.rect(mix(tone, 0xffffff, 0.1), x + 1, y + 5, bay * 0.3, sp - 7);
+        b.rect(mix(tone, s.trim, 0.55), x, y, 0.5, sp);
         break;
       }
       default:
     }
   }
 
-  /** An opening with a rounded head and a light frame. */
+  /** An opening with a round head and a light frame. x, y is the top left of the glass. */
   private arch(x: number, y: number, w: number, h: number, fill: Rgb, frame: Rgb): void {
     const b = this.brush;
-    b.rect(frame, x - 1, y + 1, w + 2, h - 1);
-    b.rect(frame, x, y, w, 1);
-    b.rect(frame, x + 1, y - 1, w - 2, 1);
-    b.rect(fill, x, y + 2, w, h - 2);
-    b.rect(fill, x + 1, y + 1, w - 2, 1);
-    b.rect(fill, x + 2, y, w - 4, 1);
-    b.rect(mix(fill, 0xffffff, 0.22), x + 1, y + 2, w - 2, 1);
+    const r = w / 2;
+    for (let t = 0; t < r; t += 0.5) {
+      const half = Math.sqrt(r * r - (r - t - 0.5) * (r - t - 0.5));
+      b.rect(frame, x + r - half - 1, y + t - 1, 2 * half + 2, 1.5);
+    }
+    b.rect(frame, x - 1, y + r - 0.5, w + 2, h - r + 0.5);
+    for (let t = 0; t < r; t += 0.5) {
+      const half = Math.sqrt(r * r - (r - t - 0.5) * (r - t - 0.5));
+      b.rect(fill, x + r - half, y + t, 2 * half, 0.5);
+    }
+    b.rect(fill, x, y + r, w, h - r);
+    b.rect(mix(fill, 0xffffff, 0.2), x + 1, y + r + 0.5, r - 1.5, (h - r) * 0.45);
+    b.rect(shade(fill, 0.8), x, y + r, w, 0.5);
   }
 
-  /** An iron balcony rail on a slab. */
-  private railing(x: number, y: number, w: number): void {
+  /** The bars of a casement window in an opening made by `arch`. */
+  private glazing(x: number, y: number, w: number, h: number, light: boolean): void {
+    const b = this.brush;
+    const bar = light ? mix(this.spec.trim, 0x8a7a5a, 0.35) : this.spec.dark;
+    const r = w / 2;
+    b.rect(bar, x + r - 0.25, y + 0.5, 0.5, h - 0.5);
+    b.rect(bar, x, y + r, w, 0.5);
+    if (h - r > 8) b.rect(bar, x, y + r + (h - r) / 2, w, 0.5);
+  }
+
+  /** A stone slab on brackets with an iron rail. x, y is the top left of the slab. */
+  private stoneBalcony(x: number, y: number, w: number): void {
     const s = this.spec;
     const b = this.brush;
-    b.rect(0x33323c, x, y, w, 1);
-    for (let i = x; i < x + w; i += 2) b.rect(0x33323c, i, y + 1, 1, 4);
-    b.rect(s.trim, x - 1, y + 5, w + 2, 2);
-    b.rect(s.dark, x, y + 7, w, 1);
+    b.rect(s.trim, x, y, w, 1);
+    b.rect(shade(s.trim, 0.82), x, y + 1, w, 0.5);
+    b.rect(shade(s.wall, 0.72), x + 1, y + 1.5, 1, 1.5);
+    b.rect(shade(s.wall, 0.72), x + w - 2, y + 1.5, 1, 1.5);
+    b.rect(IRON, x, y - 5, w, 0.5);
+    b.rect(IRON, x, y - 1, w, 0.5);
+    for (let px = x; px <= x + w - 0.5; px += 1) b.rect(IRON, px, y - 5, 0.5, 5);
+    for (let px = x + 2; px + 1.5 <= x + w - 2; px += 3) b.rect(IRON, px, y - 3.5, 1.5, 0.5);
+  }
+
+  /** A flat column between two bays, with a capital and a base. */
+  private pilaster(x: number): void {
+    const s = this.spec;
+    const b = this.brush;
+    const top = s.cornicePx;
+    const h = this.storeys * s.storeyPx;
+    b.rect(s.trim, x - 1, top, 2, h);
+    b.rect(shade(s.trim, 0.88), x + 0.5, top, 0.5, h);
+    b.rect(s.trim, x - 1.5, top + 1, 3, 1.5);
+    b.rect(s.trim, x - 1.5, top + h - 2, 3, 1.5);
+  }
+
+  /** The outdoor box of an air conditioner. */
+  private aircon(x: number, y: number): void {
+    const b = this.brush;
+    b.rect(0xd6d8da, x, y, 4, 3);
+    b.rect(0x8f959b, x + 0.5, y + 0.5, 2, 2);
+    b.rect(0x5a6068, x + 1, y + 1, 1, 1);
+    b.rect(0x9aa0a6, x, y + 3, 4, 0.5);
   }
 
   /** A closed timber balcony with a row of small panes, one storey above the street. */
-  private woodBalcony(start: number, bay: number, count: number, wallIndex: number): void {
+  private woodBalcony(start: number, bay: number, count: number): void {
     const s = this.spec;
     const b = this.brush;
-    const roll = this.roll(wallIndex, 99, 0);
+    const roll = this.roll(99, 0);
     if ((roll & 3) === 0) return;
     const span = Math.min(count, 2 + (roll % 2));
     const first = (roll >> 2) % (count - span + 1);
@@ -360,101 +538,158 @@ class WallPainter {
     const w = span * bay - 4;
     const y = this.groundTop - s.storeyPx + 4;
     const h = s.storeyPx - 7;
+    const dark = shade(s.accent, 0.7);
     b.rect(s.accent, x, y, w, h);
-    b.rect(shade(s.accent, 0.72), x, y, w, 1);
-    b.rect(shade(s.accent, 0.72), x, y + h - 1, w, 1);
-    for (let px = x + 2; px + 3 <= x + w - 1; px += 5) b.rect(0x33393f, px, y + 3, 3, 7);
-    b.rect(shade(s.wall, 0.7), x + 1, y + h, w - 2, 1);
-    b.rect(shade(s.accent, 0.6), x + 2, y + h, 2, 3);
-    b.rect(shade(s.accent, 0.6), x + w - 4, y + h, 2, 3);
+    b.rect(mix(s.accent, 0xffffff, 0.2), x - 0.5, y - 1, w + 1, 1);
+    b.rect(dark, x, y, w, 0.5);
+    for (let px = x + 1; px + 3 <= x + w; px += 4) {
+      b.rect(0x33393f, px, y + 2.5, 3, 7);
+      b.rect(0x4c555e, px + 0.5, y + 3, 1, 2.5);
+      b.rect(dark, px + 1.25, y + 2.5, 0.5, 7);
+      b.rect(dark, px, y + 5.5, 3, 0.5);
+    }
+    // panelled apron and the brackets that carry it
+    for (let px = x + 1; px + 3 <= x + w; px += 4) b.rect(dark, px, y + 11.5, 3, h - 13.5);
+    b.rect(dark, x, y + h - 1, w, 1);
+    b.rect(shade(s.wall, 0.7), x + 1, y + h, w - 2, 0.5);
+    for (const bx of [x + 1.5, x + w - 3]) {
+      b.rect(dark, bx, y + h, 1.5, 3);
+      b.rect(dark, bx, y + h + 3, 0.5, 1);
+    }
   }
 
-  private ground(
-    x0: number,
-    width: number,
-    start: number,
-    bay: number,
-    count: number,
-    wallIndex: number,
-  ): void {
+  private ground(start: number, bay: number, count: number): void {
     const s = this.spec;
     const b = this.brush;
     const top = this.groundTop;
     const h = this.groundPx;
+    const width = this.width;
     if (h < 10) return;
     if (s.ground === 'posts') {
-      b.rect(shade(s.wall, 0.42), x0, top + 3, width, h - 3);
-      for (let x = x0; x < x0 + width; x += s.bayPx) b.rect(s.wall, x, top + 3, 2, h - 3);
-      b.rect(s.wall, x0 + width - 2, top + 3, 2, h - 3);
+      b.rect(shade(s.wall, 0.42), 0, top + 3, width, h - 3);
+      for (let x = 0; x < width; x += s.bayPx) {
+        b.rect(s.wall, x, top + 3, 2, h - 3);
+        b.rect(shade(s.wall, 0.8), x + 1.5, top + 3, 0.5, h - 3);
+      }
+      b.rect(s.wall, width - 2, top + 3, 2, h - 3);
       return;
     }
-    const door = count > 0 ? this.roll(wallIndex, 77, 1) % count : -1;
-    const wantsDoor = (this.roll(wallIndex, 78, 1) & 3) !== 0 || count >= 4;
+    const door = count > 0 ? this.roll(77, 1) % count : -1;
+    const wantsDoor = (this.roll(78, 1) & 3) !== 0 || count >= 4;
     for (let i = 0; i < count; i++) {
       const x = start + i * bay;
-      const roll = this.roll(wallIndex, i, 200);
+      const roll = this.roll(i, 200);
       const isDoor = wantsDoor && i === door;
       switch (s.ground) {
         case 'arcade': {
           const w = bay - 8;
-          this.arch(x + 4, top + 5, w, h - 5, shade(s.wall, 0.3), s.trim);
-          if (w >= 10)
-            b.rect(
-              this.glass(roll),
-              x + 7,
-              top + Math.round(h * 0.45),
-              w - 6,
-              h - Math.round(h * 0.45),
-            );
+          const ah = h - 6;
+          this.arch(x + 4, top + 5, w, ah, shade(s.wall, 0.34), s.trim);
+          // imposts where the arch springs
+          b.rect(s.trim, x + 2.5, top + 5 + w / 2 - 1, 2, 1);
+          b.rect(s.trim, x + bay - 4.5, top + 5 + w / 2 - 1, 2, 1);
+          if (w >= 10) {
+            const gy = top + 5 + Math.round(ah * 0.4);
+            const glass = this.glass(roll);
+            b.rect(shade(s.wall, 0.5), x + 6, gy - 1, w - 4, this.bottom - gy - 2);
+            b.rect(glass, x + 6.5, gy, w - 5, this.bottom - gy - 3);
+            b.rect(mix(glass, 0xffffff, 0.2), x + 6.5, gy, w - 5, 0.5);
+            b.rect(shade(s.wall, 0.5), x + 4 + w / 2 - 0.25, gy, 0.5, this.bottom - gy - 3);
+          }
           break;
         }
         case 'shop': {
-          b.rect(s.dark, x + 2, top + 6, bay - 4, h - 8);
-          b.rect(this.glass(roll), x + 3, top + 7, bay - 6, h - 10);
-          b.rect(mix(this.glass(roll), 0xffffff, 0.25), x + 3, top + 7, bay - 6, 1);
-          if (isDoor) b.rect(s.dark, x + (bay >> 1), top + 7, 1, h - 9);
+          const glass = this.glass(roll);
+          b.rect(s.dark, x + 2, top + 6, bay - 4, h - 9);
+          b.rect(glass, x + 2.5, top + 6.5, bay - 5, h - 11);
+          b.rect(mix(glass, 0xffffff, 0.25), x + 2.5, top + 6.5, bay - 5, 0.5);
+          b.rect(mix(glass, 0xffffff, 0.1), x + 3.5, top + 8, (bay - 5) * 0.3, h - 15);
+          b.rect(s.dark, x + 2, this.bottom - 6, bay - 4, 0.5);
+          if (isDoor) {
+            b.rect(s.dark, x + bay / 2 - 3, top + 8, 0.5, h - 11);
+            b.rect(s.dark, x + bay / 2 + 2.5, top + 8, 0.5, h - 11);
+            b.rect(0xd8c890, x + bay / 2 + 1.5, top + h / 2 + 2, 0.5, 2);
+          } else b.rect(s.dark, x + bay / 2 - 0.25, top + 6.5, 0.5, h - 12);
           if ((roll & 3) !== 0) {
-            b.rect(s.accent, x + 1, top + 3, bay - 2, 3);
-            b.rect(shade(s.accent, 0.7), x + 1, top + 6, bay - 2, 1);
-          }
+            // striped awning
+            for (let px = x + 1; px < x + bay - 1; px += 2) {
+              b.rect(s.accent, px, top + 2.5, 1, 3.5);
+              b.rect(0xece6d6, px + 1, top + 2.5, 1, 3.5);
+            }
+            b.rect(shade(s.accent, 0.7), x + 1, top + 6, bay - 2, 0.5);
+          } else b.rect(shade(s.accent, 0.9), x + 3, top + 3, bay - 6, 2.5);
           break;
         }
         case 'curtain': {
           const tone = this.glass(roll >> 1);
           b.rect(s.dark, x, top, bay, 4);
-          b.rect(shade(tone, 0.82), x + 1, top + 4, bay - 1, h - 6);
-          b.rect(mix(tone, s.trim, 0.35), x, top + 4, 1, h - 6);
-          if (isDoor) b.rect(s.accent, x + 2, top + h - 20, bay - 3, 1);
+          b.rect(shade(tone, 0.8), x, top + 4, bay, h - 6);
+          b.rect(mix(tone, s.trim, 0.55), x, top, 0.5, h - 2);
+          b.rect(mix(tone, 0xffffff, 0.2), x + 0.5, top + 4, bay - 0.5, 0.5);
+          if (isDoor) {
+            b.rect(s.accent, x + 1, this.bottom - 21, bay - 1.5, 1);
+            b.rect(shade(tone, 0.6), x + bay / 2, this.bottom - 20, 0.5, 18);
+          }
           break;
         }
         case 'doors': {
-          if (isDoor) {
-            const w = Math.max(6, Math.min(10, bay - 10));
-            const dh = Math.min(h - 5, 18);
-            this.arch(x + ((bay - w) >> 1), this.bottom - dh, w, dh, s.accent, s.trim);
-            b.rect(shade(s.accent, 0.7), x + (bay >> 1), this.bottom - dh + 2, 1, dh - 2);
-          } else if (s.windows === 'small') {
+          if (isDoor) this.door(x, bay);
+          else if (s.windows === 'small') {
             if (roll < 110) {
-              b.rect(this.glass(roll), x + ((bay - 5) >> 1), top + 6, 5, 7);
-              b.rect(s.trim, x + ((bay - 5) >> 1) - 1, top + 13, 7, 1);
+              const ox = x + ((bay - 5) >> 1);
+              b.rect(shade(s.wall, 0.8), ox - 0.5, top + 5.5, 6, 8);
+              b.rect(this.glass(roll), ox, top + 6, 5, 7);
+              b.rect(IRON, ox + 1.5, top + 6, 0.5, 7);
+              b.rect(IRON, ox + 3.5, top + 6, 0.5, 7);
+              b.rect(s.trim, ox - 1, top + 13, 7, 1);
             }
           } else if (s.windows === 'rect') {
             const w = bay - 12;
+            const glass = this.glass(roll);
             b.rect(s.trim, x + 5, top + 5, w + 2, 13);
-            b.rect(this.glass(roll), x + 6, top + 6, w, 11);
-            b.rect(s.trim, x + 6 + Math.round(w * 0.38), top + 6, 1, 11);
+            b.rect(glass, x + 6, top + 6, w, 11);
+            b.rect(mix(glass, 0xffffff, 0.2), x + 6, top + 6, w, 0.5);
+            b.rect(s.trim, x + 6 + Math.round(w * 0.38), top + 6, 0.5, 11);
+            for (let px = x + 6.5; px < x + 6 + w; px += 1.5) b.rect(IRON, px, top + 6, 0.5, 11);
           } else if (s.windows === 'arch') {
             const w = Math.max(6, Math.min(12, Math.round(bay * 0.42) & ~1));
             const wh = Math.min(h - 10, 16);
             const ox = x + ((bay - w) >> 1);
             this.arch(ox, top + 5, w, wh, this.glass(roll), s.trim);
-            b.rect(s.dark, ox + (w >> 1) - 1 + (w & 1), top + 6, 1, wh - 1);
+            this.glazing(ox, top + 5, w, wh, true);
             b.rect(s.trim, ox - 2, top + 5 + wh, w + 4, 1);
+            b.rect(shade(s.wall, 0.76), ox - 1.5, top + 6 + wh, w + 3, 0.5);
           }
           break;
         }
         default:
       }
     }
+  }
+
+  /** A panelled double door under a fanlight, with a step. */
+  private door(x: number, bay: number): void {
+    const s = this.spec;
+    const b = this.brush;
+    const w = Math.max(6, Math.min(10, bay - 10));
+    const dh = Math.min(this.groundPx - 5, 19);
+    const ox = x + ((bay - w) >> 1);
+    const oy = this.bottom - dh - 1;
+    const dark = shade(s.accent, 0.68);
+    this.arch(ox, oy, w, dh, s.accent, s.trim);
+    // fanlight in the arch
+    const r = w / 2;
+    for (let t = 1; t < r; t += 0.5) {
+      const half = Math.sqrt(r * r - (r - t - 0.5) * (r - t - 0.5)) - 1;
+      if (half > 0) b.rect(0x3a4250, ox + r - half, oy + t, 2 * half, 0.5);
+    }
+    b.rect(dark, ox, oy + r, w, 0.5);
+    b.rect(dark, ox + r - 0.25, oy + r, 0.5, dh - r);
+    for (const px of [ox + 1, ox + r + 0.75]) {
+      b.rect(dark, px, oy + r + 1.5, r - 2, (dh - r) * 0.4);
+      b.rect(dark, px, oy + r + 2.5 + (dh - r) * 0.4, r - 2, (dh - r) * 0.4 - 2);
+    }
+    b.rect(0xd8c890, ox + r + 0.5, oy + r + (dh - r) / 2, 0.5, 1);
+    b.rect(shade(s.wall, 1.08), ox - 2, this.bottom - 1, w + 4, 1);
   }
 }

@@ -1,10 +1,9 @@
-import { PX_PER_M } from '@/core/units';
 import { OUTLINE_CSS, OUTLINE_RGB, SHADOW_DX, SHADOW_DY } from '../projection';
 import { FacadePainter } from './FacadePainter';
 import { SHADE_LEVELS } from './geometry';
 import { PixelLine } from './PixelLine';
 import type { LocalMatrix, Prism } from './Prism';
-import { RoofPainter } from './RoofPainter';
+import { ROOF_TEXELS_PER_M, RoofPainter } from './RoofPainter';
 
 /** What is laid over a wall for each brightness step: a little white on the lit side, black on the others. */
 const SHADE_STYLE: readonly (string | null)[] = [
@@ -28,7 +27,7 @@ export class PrismPainter {
   private readonly facades = new FacadePainter();
   private readonly roofs = new RoofPainter();
   /** silhouette edges */
-  private readonly outline = new PixelLine(OUTLINE_CSS);
+  private readonly outline = new PixelLine(OUTLINE_CSS, 2);
   /** edges inside the shape: between two lit walls, between a wall and its roof */
   private readonly crease = new PixelLine(
     `rgba(${String(OUTLINE_RGB[0])},${String(OUTLINE_RGB[1])},${String(OUTLINE_RGB[2])},0.45)`,
@@ -40,7 +39,7 @@ export class PrismPainter {
   bake(p: Prism): number {
     let bytes = 0;
     if (!p.strip) {
-      p.strip = this.facades.paint(p.lengthsPx, p.wallPx, p.skin.facade, p.seed);
+      p.strip = this.facades.paint(p.lengthsTx, p.wallUnits, p.skin.facade, p.seed, p.q);
       bytes += p.strip.bytes;
     }
     if (!p.roof) {
@@ -61,7 +60,7 @@ export class PrismPainter {
     const y0 = p.sy[edge] ?? 0;
     const dx = (p.sx[next] ?? 0) - x0;
     const dy = (p.sy[next] ?? 0) - y0;
-    const len = p.lengthsPx[edge] ?? 1;
+    const len = p.lengthsTx[edge] ?? 1;
     const kx = dx / len;
     if (kx <= 0) return;
     // one screen pixel more where the wall goes on, so two stretches never leave a seam between them
@@ -70,12 +69,12 @@ export class PrismPainter {
     const endsAtCorner = t1 >= 1 && (p.corner[next] === 1 || p.facing[next] === 0);
     const u0 = startsAtCorner ? 0 : Math.max(-1, t0 * len - more);
     const u1 = endsAtCorner ? len : Math.min(len + 1, t1 * len + more);
-    ctx.setTransform(kx, dy / len, 0, 1, x0, y0 - p.topPx);
+    ctx.setTransform(kx, dy / len, 0, p.texel, x0, y0 - p.topPx);
     strip.drawWall(ctx, edge, u0, u1);
     const style = SHADE_STYLE[p.shade[edge] ?? 1];
     if (style) {
       ctx.fillStyle = style;
-      ctx.fillRect(u0, 0, u1 - u0, p.wallPx);
+      ctx.fillRect(u0, 0, u1 - u0, strip.wallTx);
     }
     const xa = x0 + dx * Math.max(0, t0);
     const ya = y0 + dy * Math.max(0, t0) - p.basePx;
@@ -136,7 +135,7 @@ export class PrismPainter {
   ): void {
     const roof = p.roof;
     if (!roof || w <= 0 || h <= 0) return;
-    const k = 1 / PX_PER_M;
+    const k = 1 / ROOF_TEXELS_PER_M;
     ctx.setTransform(m.m11 * k, m.m12 * k, m.m21 * k, m.m22 * k, m.tx, m.ty - p.topPx);
     ctx.drawImage(roof.canvas, x, y, w, h, roof.x0 + x, roof.y0 + y, w, h);
   }

@@ -1,7 +1,7 @@
-import { PX_PER_M } from '@/core/units';
+import { PX_PER_M, VOX_PER_M } from '@/core/units';
 import { SQUASH } from '../projection';
-import type { FacadeStrip } from './FacadePainter';
-import { edgeLength, wallShadeLevel, type Ring } from './geometry';
+import { FacadePainter, type FacadeStrip } from './FacadePainter';
+import { edgeLength, ringPerimeter, wallShadeLevel, type Ring } from './geometry';
 import type { RoofTexture } from './RoofPainter';
 import type { Skin } from './skins';
 
@@ -15,6 +15,11 @@ export interface LocalMatrix {
   readonly ty: number;
 }
 
+/** A facade strip with more texels than this is painted at half detail. */
+const FINE_TEXEL_LIMIT = 7_000_000;
+/** Canvases wider than this are not safe everywhere. */
+const MAX_STRIP_WIDTH = 16000;
+
 /** Walls that meet at more than this angle get a corner line, degrees. */
 const CORNER_DEG = 33;
 
@@ -24,8 +29,14 @@ const CORNER_DEG = 33;
  */
 export class Prism {
   readonly n: number;
-  /** wall lengths, pixels */
-  readonly lengthsPx: Float32Array;
+  /** facade texels per unit of 1/8 m: 2 at full detail, 1 for the few giant buildings */
+  readonly q: number;
+  /** screen pixels per facade texel */
+  readonly texel: number;
+  /** wall lengths, facade texels */
+  readonly lengthsTx: Float32Array;
+  /** wall height in units of 1/8 m */
+  readonly wallUnits: number;
   /** 1 where the outline turns sharply at a vertex */
   readonly corner: Uint8Array;
   /** screen position of the outline at ground level, this frame */
@@ -50,18 +61,26 @@ export class Prism {
   ) {
     const n = ring.length >> 1;
     this.n = n;
-    this.lengthsPx = new Float32Array(n);
+    this.lengthsTx = new Float32Array(n);
     this.corner = new Uint8Array(n);
     this.sx = new Float32Array(n);
     this.sy = new Float32Array(n);
     this.facing = new Uint8Array(n);
     this.shade = new Uint8Array(n);
-    this.topPx = Math.round(z1 * PX_PER_M);
-    this.wallPx = Math.max(1, Math.round((z1 - z0) * PX_PER_M));
+    const unitPx = PX_PER_M / VOX_PER_M;
+    this.wallUnits = Math.max(1, Math.round((z1 - z0) * VOX_PER_M));
+    this.topPx = Math.round(z1 * VOX_PER_M) * unitPx;
+    this.wallPx = this.wallUnits * unitPx;
     this.basePx = this.topPx - this.wallPx;
+    const perimeter = ringPerimeter(ring) * VOX_PER_M;
+    const fine =
+      perimeter * 2 <= MAX_STRIP_WIDTH &&
+      FacadePainter.cost(perimeter, this.wallUnits, skin.facade, 2) <= FINE_TEXEL_LIMIT;
+    this.q = fine ? 2 : 1;
+    this.texel = unitPx / this.q;
     const limit = Math.cos((CORNER_DEG * Math.PI) / 180);
     for (let i = 0; i < n; i++) {
-      this.lengthsPx[i] = edgeLength(ring, i) * PX_PER_M;
+      this.lengthsTx[i] = edgeLength(ring, i) * VOX_PER_M * this.q;
       const h = (i + n - 1) % n;
       const j = (i + 1) % n;
       const ux = (ring[2 * i] ?? 0) - (ring[2 * h] ?? 0);

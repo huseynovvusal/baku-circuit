@@ -1,7 +1,7 @@
 import { makeSurface } from '../canvas';
 
 /** Longest stretch drawn by one call, pixels. */
-const SPAN = 1024;
+const SPAN = 2048;
 
 /**
  * One pixel wide lines with hard pixels at any angle. The canvas would smooth a stroked line; instead a
@@ -12,14 +12,23 @@ export class PixelLine {
   private readonly across: HTMLCanvasElement;
   private readonly down: HTMLCanvasElement;
 
-  constructor(cssColour: string) {
-    const h = makeSurface(SPAN, 3);
+  /** strip size across the line: the line itself and a clear pixel on each side */
+  private readonly size: number;
+
+  /** @param thickness line width in pixels */
+  constructor(
+    cssColour: string,
+    private readonly thickness = 1,
+  ) {
+    const size = thickness + 2;
+    this.size = size;
+    const h = makeSurface(SPAN, size);
     h.ctx.fillStyle = cssColour;
-    h.ctx.fillRect(0, 1, SPAN, 1);
+    h.ctx.fillRect(0, 1, SPAN, thickness);
     this.across = h.canvas;
-    const v = makeSurface(3, SPAN);
+    const v = makeSurface(size, SPAN);
     v.ctx.fillStyle = cssColour;
-    v.ctx.fillRect(1, 0, 1, SPAN);
+    v.ctx.fillRect(1, 0, thickness, SPAN);
     this.down = v.canvas;
   }
 
@@ -39,10 +48,10 @@ export class PixelLine {
   vertical(ctx: CanvasRenderingContext2D, x: number, y0: number, y1: number): void {
     const top = Math.round(Math.min(y0, y1));
     const len = Math.round(Math.max(y0, y1)) - top;
-    ctx.setTransform(1, 0, 0, 1, x - 1, top);
+    ctx.setTransform(1, 0, 0, 1, x - 1 - (this.thickness >> 1), top);
     for (let v = 0; v < len; v += SPAN) {
       const n = Math.min(SPAN, len - v);
-      ctx.drawImage(this.down, 0, 0, 3, n, 0, v, 3, n);
+      ctx.drawImage(this.down, 0, 0, this.size, n, 0, v, this.size, n);
     }
   }
 
@@ -57,18 +66,20 @@ export class PixelLine {
     // half a pixel more at each end, so lines that meet in a corner leave no hole
     ctx.setTransform(1, dy / dx, 0, 1, x, y);
     const len = dx + 1;
+    const size = this.size;
     for (let u = 0; u < len; u += SPAN) {
       const n = Math.min(SPAN, len - u);
-      ctx.drawImage(this.across, 0, 0, n, 3, u - 0.5, -1.5, n, 3);
+      ctx.drawImage(this.across, 0, 0, n, size, u - 0.5, -size / 2, n, size);
     }
   }
 
   private steep(ctx: CanvasRenderingContext2D, x: number, y: number, dx: number, dy: number): void {
     ctx.setTransform(1, 0, dx / dy, 1, x, y);
     const len = dy + 1;
+    const size = this.size;
     for (let v = 0; v < len; v += SPAN) {
       const n = Math.min(SPAN, len - v);
-      ctx.drawImage(this.down, 0, 0, 3, n, -1.5, v - 0.5, 3, n);
+      ctx.drawImage(this.down, 0, 0, size, n, -size / 2, v - 0.5, size, n);
     }
   }
 }
