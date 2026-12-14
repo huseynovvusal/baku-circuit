@@ -7,6 +7,10 @@ import { hex } from './format';
 export interface ResultTag {
   readonly code: string;
   readonly name: string;
+  readonly first?: string;
+  /** surname in capitals */
+  readonly last?: string;
+  readonly teamName?: string;
   readonly team: number;
 }
 
@@ -84,7 +88,7 @@ export class RaceResult {
     head.append(title, sub);
     const table = document.createElement('div');
     table.className = 'res-rows';
-    const labels = ['', '', 'SÜRÜCÜ', 'DÖV', 'VAXT', 'CƏRİMƏ', 'XAL'];
+    const labels = ['', '', 'SÜRÜCÜ', 'KOMANDA', 'DÖV', 'VAXT', 'CƏRİMƏ', 'XAL'];
     const top = document.createElement('div');
     top.className = 'res-row res-labels';
     for (const l of labels) top.append(cell(l));
@@ -95,14 +99,21 @@ export class RaceResult {
       row.className = r.classified ? 'res-row' : 'res-row out';
       const bar = cell('', 'bar');
       bar.style.background = hex(tag?.team ?? 0x888888);
+      const name = cell('', 'name');
+      if (tag?.first !== undefined && tag.last !== undefined) {
+        const last = document.createElement('b');
+        last.textContent = tag.last;
+        name.append(`${tag.first} `, last);
+      } else name.textContent = tag?.name ?? `#${String(r.carId)}`;
       row.append(
         cell(String(r.position), 'pos'),
         bar,
-        cell(tag?.name ?? `#${String(r.carId)}`, 'name'),
+        name,
+        cell(tag?.teamName ?? '', 'team'),
         cell(String(r.laps), 'laps'),
         cell(resultTimeText(r), 'time'),
         cell(r.penalty > 0 ? `+${String(r.penalty)} S` : '', 'pen'),
-        cell(r.points > 0 ? String(r.points) : '', 'pts'),
+        cell(r.points > 0 ? `+${String(r.points)}` : '', 'pts'),
       );
       table.append(row);
     }

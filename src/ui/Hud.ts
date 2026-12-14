@@ -31,7 +31,12 @@ const YELLOW_SECONDS = 5;
 /** A car in the race and the paint it wears (the part of Game's Entry the graphics need). */
 export interface HudEntry {
   readonly car: Car;
-  readonly livery: { readonly number: number; readonly body: number; readonly trim: number };
+  readonly livery: {
+    readonly team: string;
+    readonly number: number;
+    readonly body: number;
+    readonly trim: number;
+  };
 }
 
 /**
@@ -82,6 +87,9 @@ export class Hud {
       tags.set(car.id, {
         code: driver.code,
         name: `${driver.first.charAt(0)}. ${driver.last.toLocaleUpperCase('az')}`,
+        first: driver.first,
+        last: driver.last.toLocaleUpperCase('az'),
+        teamName: livery.team.toLocaleUpperCase('az'),
         team,
       });
       colours.set(car.id, hex(team));

@@ -8,7 +8,12 @@ const HOLD = 6;
 /** Name tag of a car for the banner. */
 export interface Tag {
   readonly code: string;
+  /** short form for tight places: "T. QASIMLI" */
   readonly name: string;
+  readonly first: string;
+  /** surname in capitals */
+  readonly last: string;
+  readonly teamName: string;
   readonly team: number;
 }
 
@@ -73,7 +78,9 @@ export class Popups {
     this.bannerBar.className = 'bar';
     this.bannerTag.className = 'bn-code';
     this.bannerTime.className = 'bn-time';
-    this.banner.append(title, this.bannerBar, this.bannerTag, this.bannerTime);
+    const watch = document.createElement('i');
+    watch.className = 'watch';
+    this.banner.append(watch, title, this.bannerBar, this.bannerTag, this.bannerTime);
     const column = document.createElement('div');
     column.className = 'left-col';
     column.append(this.banner, this.box);
@@ -152,7 +159,9 @@ export class Popups {
     if (board.fastestSerial !== this.bannerSerial && board.fastestId !== null) {
       this.bannerSerial = board.fastestSerial;
       const tag = this.tags.get(board.fastestId);
-      this.bannerTag.textContent = tag ? tag.name : '';
+      const last = document.createElement('b');
+      last.textContent = tag?.last ?? '';
+      this.bannerTag.replaceChildren(tag ? `${tag.first} ` : '', last);
       this.bannerBar.style.background = hex(tag?.team ?? 0x888888);
       this.bannerTime.textContent = formatLapTime(board.fastestLap);
       this.bannerUntil = time + HOLD;
