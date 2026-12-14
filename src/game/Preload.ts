@@ -84,9 +84,11 @@ export function startWhenLoaded(
     screen.close();
     const route: number[] = [];
     let frames = 0;
+    let topSpeed = 0;
     game.start(() => {
       if (player) {
         const d = player.lapDistance;
+        topSpeed = Math.max(topSpeed, player.speed);
         game.ground.want(
           lapRoute(track, d - ROUTE_STEP, d + aheadMetres(player.speed), route),
           GROUND_REACH,
@@ -97,6 +99,9 @@ export function startWhenLoaded(
           ...game.ground.stats,
           lateBuildings: scenery.buildings.lateBakes - report.buildings,
           propsWaiting: scenery.catalog.waiting,
+          tiles: game.ground.cacheSize.tiles,
+          lap: player ? Math.round(player.lapDistance) : 0,
+          topKmh: Math.round(topSpeed * 3.6),
         });
       onFrame();
     });
