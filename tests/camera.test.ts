@@ -5,6 +5,7 @@ import {
   Director,
   Framing,
   framingFor,
+  farSlack,
   readAhead,
   type TrackReading,
 } from '@/render/camera/Director';
@@ -88,6 +89,11 @@ describe('crispLevels', () => {
     expect(crispLevels(2)).toEqual([1]);
     expect(crispLevels(3)).toEqual([1, 4 / 3]);
     expect(crispLevels(4)).toEqual([1, 1.25]);
+    // one step out where the screen can draw it
+    expect(crispLevels(2, 0.5)).toEqual([0.5, 1]);
+    expect(crispLevels(3, 2 / 3)).toEqual([2 / 3, 1, 4 / 3]);
+    // a step out that is not crisp is refused
+    expect(crispLevels(2, 0.6)).toEqual([1]);
     for (const k of [3, 4, 5, 6])
       for (const z of crispLevels(k)) {
         expect(z).toBeLessThanOrEqual(1.34);
@@ -231,6 +237,48 @@ describe('Director', () => {
       3,
     );
     expect(new Set(zooms)).toEqual(new Set([1]));
+  });
+});
+
+describe('far view', () => {
+  const far = (t: TrackReading, d: number, v: number, current: Framing): Framing =>
+    framingFor(readAhead(t, d, v), v, current, readAhead(t, d, v, farSlack(current)));
+
+  it('pulls back on a fast open straight and comes in before the braking for a corner', () => {
+    const t = road(undefined, bendAt(3000));
+    expect(far(t, 0, 80, Framing.Wide)).toBe(Framing.Far);
+    // too slow to be worth it
+    expect(far(t, 0, 50, Framing.Wide)).toBe(Framing.Wide);
+    // braking from 80 for a 22 m/s bend takes about 120 m: the far view ends well before that
+    expect(far(t, 3000 - 250, 80, Framing.Far)).toBe(Framing.Wide);
+    expect(far(t, 3000 - 500, 80, Framing.Far)).toBe(Framing.Far);
+  });
+
+  it('has hysteresis on speed', () => {
+    const t = road();
+    expect(far(t, 0, 55, Framing.Wide)).toBe(Framing.Wide);
+    expect(far(t, 0, 55, Framing.Far)).toBe(Framing.Far);
+    expect(far(t, 0, 40, Framing.Far)).toBe(Framing.Wide);
+  });
+
+  it('eases out to the far level and back, resting only on crisp levels', () => {
+    const d = new Director();
+    d.setLevels(crispLevels(2, 0.5));
+    const t = road(undefined, bendAt(2400));
+    d.update(t, { lapDistance: 0, speed: 80 }, 0, true);
+    expect(d.zoom).toBe(0.5);
+    expect(d.reach).toBe(0.5);
+    let last = d.zoom;
+    for (let i = 0; i < 60 * 30; i++) {
+      const s = (80 * i) / 60;
+      if (s > 2300) break;
+      const z = d.update(t, { lapDistance: s, speed: 80 }, 1 / 60);
+      expect(Math.abs(z - last)).toBeLessThan(0.03);
+      last = z;
+    }
+    // back at the base view before the braking point (about 120 m before the bend)
+    expect(d.zoom).toBe(1);
+    expect(d.reach).toBe(1);
   });
 });
 
