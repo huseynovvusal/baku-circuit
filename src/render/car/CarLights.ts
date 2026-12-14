@@ -116,8 +116,8 @@ function drawHaze(
     const a = hash(frame, i);
     const b = hash(frame, i + 31);
     // behind the exit, spreading as it goes
-    const back = 4 + a * 22;
-    stackPoint(angle, EXHAUST.u - EXHAUST.u * 0 - back - 34, (b - 0.5) * (3 + back * 0.4), EXHAUST.k + a * 3, 0, 0, at);
+    const back = 8 + a * 22;
+    stackPoint(angle, EXHAUST.u - back, (b - 0.5) * (3 + back * 0.4), EXHAUST.k + a * 3, 0, 0, at);
     ctx.fillRect(X + Math.floor(at.x), Y + Math.floor(at.y), 2, 1);
   }
   ctx.globalAlpha = 1;
