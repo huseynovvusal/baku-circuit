@@ -32,7 +32,7 @@ const SMALL: Readonly<Record<string, Rows>> = {
   F: ['###', '#..', '##.', '#..', '#..'],
   G: ['.##', '#..', '#.#', '#.#', '.##'],
   H: ['#.#', '#.#', '###', '#.#', '#.#'],
-  I: ['###', '.#.', '.#.', '.#.', '###'],
+  I: ['#', '#', '#', '#', '#'],
   J: ['..#', '..#', '..#', '#.#', '.#.'],
   K: ['#.#', '#.#', '##.', '#.#', '#.#'],
   L: ['#..', '#..', '#..', '#..', '###'],
@@ -61,7 +61,7 @@ const SMALL: Readonly<Record<string, Rows>> = {
   '8': ['###', '#.#', '###', '#.#', '###'],
   '9': ['###', '#.#', '###', '..#', '##.'],
   '.': ['...', '...', '...', '...', '.#.'],
-  '-': ['...', '...', '###', '...', '...'],
+  '-': ['..', '..', '##', '..', '..'],
   '!': ['.#.', '.#.', '.#.', '...', '.#.'],
 };
 
@@ -72,7 +72,7 @@ const LARGE: Readonly<Record<string, Rows>> = {
   C: ['.###.', '#...#', '#....', '#....', '#....', '#...#', '.###.'],
   D: ['####.', '#...#', '#...#', '#...#', '#...#', '#...#', '####.'],
   E: ['#####', '#....', '#....', '####.', '#....', '#....', '#####'],
-  Ə: ['.###.', '#...#', '....#', '#####', '#...#', '#...#', '.###.'],
+  Ə: ['####.', '....#', '....#', '#####', '#...#', '#...#', '.###.'],
   F: ['#####', '#....', '#....', '####.', '#....', '#....', '#....'],
   G: ['.###.', '#...#', '#....', '#.###', '#...#', '#...#', '.####'],
   H: ['#...#', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
@@ -166,12 +166,17 @@ export function glyphOf(ch: string, font: LogoFont): Glyph | undefined {
 export const canWrite = (text: string, font: LogoFont): boolean =>
   [...text].every((ch) => ch === ' ' || glyphOf(ch, font) !== undefined);
 
+/** Width in pixels of one glyph's body (I is narrower in the small font), 0 if it has none. */
+export function glyphWidth(ch: string, font: LogoFont): number {
+  return glyphOf(ch, font)?.body[0]?.length ?? 0;
+}
+
 /** Width in pixels of a line of text: glyphs with one empty column between them, spaces narrower. */
 export function lineWidth(text: string, font: LogoFont): number {
   const m = FONT_METRICS[font];
   const chars = [...text];
   if (chars.length === 0) return 0;
   let w = 0;
-  for (const ch of chars) w += (ch === ' ' ? m.space : m.width) + 1;
+  for (const ch of chars) w += (ch === ' ' ? m.space : glyphWidth(ch, font)) + 1;
   return w - 1;
 }

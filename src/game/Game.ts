@@ -305,13 +305,14 @@ export class Game {
   private render(): void {
     const v = this.view;
     const dpr = window.devicePixelRatio || 1;
-    v.resize(innerWidth, innerHeight, dpr);
-    // the director zooms only between crisp levels (a game pixel stays whole device pixels); GameView clamps
-    // the zoom at closeFactor, so it is raised to the director's closest level
-    this.cam.director.setLevels(crispLevels(v.cssScale * dpr));
-    v.closeFactor = Math.max(v.closeFactor, this.cam.director.maxZoom);
+    const director = this.cam.director;
+    v.resize(innerWidth, innerHeight, dpr, director.reach);
+    // the director zooms only between crisp levels (a game pixel stays whole device pixels); a view pulled
+    // back needs a bigger canvas, so the view is sized for the smallest zoom of the current move
+    director.setLevels(crispLevels(v.k, v.farZoom));
+    v.resize(innerWidth, innerHeight, dpr, director.reach);
     this.jitter.roll(this.cam.shakeLevel);
-    this.cam.update(v.anchorX, v.anchorY, this.jitter.x, this.jitter.y);
+    this.cam.update(v.anchorX, v.anchorY, this.jitter.x, this.jitter.y, v.reach);
     v.present(this.cam.subX, this.cam.subY, this.cam.zoom);
     v.ctx.fillStyle = '#cbc2ad';
     v.ctx.fillRect(0, 0, v.width, v.height);

@@ -14,14 +14,16 @@ export interface ShotSubject {
   readonly speed: number;
 }
 
-/** How far the camera wants to be from the car. Each maps to one crisp zoom level. */
+/** How far the camera wants to be from the car, widest first. Each maps to one crisp zoom level. */
 export const enum Framing {
-  /** open, fast road: the widest view */
-  Wide = 0,
+  /** a fast, open straight with no bend coming soon: pulled back one crisp step */
+  Far = 0,
+  /** the base view */
+  Wide = 1,
   /** a slow corner ahead, or a slow car */
-  Near = 1,
+  Near = 2,
   /** narrow and walled in (the castle section): as close as the screen allows */
-  Close = 2,
+  Close = 3,
 }
 
 /** What lies ahead of the car, as far as it matters now. */
@@ -61,11 +63,19 @@ const CORNER_OUT = 0.018;
 /** Speed bands, m/s: below the first the car is slow whatever the road; above the second it is fast. */
 const SLOW_BELOW = 26;
 const FAST_ABOVE = 34;
+/**
+ * The far view: above the first speed (m/s) on an open road with no bend to brake for within FAR_SLACK more
+ * seconds; back to the base view below the second speed, or once a bend is that close, so the move is done
+ * before the braking starts.
+ */
+const FAR_IN = 60;
+const FAR_OUT = 48;
+const FAR_SLACK = 1.4;
 /** Extra seconds looked ahead before the view pulls back (see readAhead). */
 const PULL_BACK_SLACK = 2.5;
 /** Seconds a framing holds before the next change may start: no pumping between close corners. */
 const MIN_HOLD = 1.2;
-/** Seconds to move one crisp level (e.g. 1 to 3/2); bigger steps take a little longer. */
+/** Seconds to move one crisp level (e.g. 1 to 3/2); bigger steps take longer (1 to 1/2: 1.2 s). */
 const STEP_SECONDS = 0.7;
 const ONE_STEP = Math.log(1.5);
 /** Decelerating harder than this (m/s^2) is a braking zone: the view may close in, but not pull back. */
@@ -84,14 +94,17 @@ const SIGHT_STAY = 1.7;
 
 /**
  * Crisp zoom levels for a screen where a game pixel is `k` device pixels, widest first. Every level makes a
- * game pixel a whole number of device pixels ((k + 1) / k), so the picture never shimmers at rest. There is
- * at most one step in, and only where it is no closer than MAX_ZOOM: k = 3 gives [1, 4/3], k = 4 [1, 5/4],
- * k = 1 and k = 2 keep the base view ([1]), because their one step (2 and 3/2) would be too close.
+ * game pixel a whole number of device pixels, so the picture never shimmers at rest. There is at most one
+ * step in, (k + 1) / k, and only where it is no closer than MAX_ZOOM: k = 3 gives 4/3, k = 4 5/4, while k = 1
+ * and k = 2 have none (their step, 2 and 3/2, would be too close). `far` is the step out the screen can draw,
+ * (k - 1) / k, or 1 for none (GameView.farZoom).
  */
-export function crispLevels(k: number): number[] {
+export function crispLevels(k: number, far = 1): number[] {
   const n = Math.max(1, Math.round(k));
   const near = (n + 1) / n;
-  return near <= MAX_ZOOM ? [1, near] : [1];
+  const levels = far < 1 && Math.abs(far * n - Math.round(far * n)) < 1e-9 ? [far, 1] : [1];
+  if (near <= MAX_ZOOM) levels.push(near);
+  return levels;
 }
 
 /**
@@ -124,25 +137,42 @@ export function readAhead(track: TrackReading, d: number, speed: number, slack =
  * The framing the road asks for, with hysteresis: `current` makes it easier to stay than to change.
  * Pure, so the rules can be tested on their own.
  */
-export function framingFor(road: RoadAhead, speed: number, current: Framing): Framing {
+export function framingFor(
+  road: RoadAhead,
+  speed: number,
+  current: Framing,
+  /** the same road looked at FAR_SLACK seconds further (readAhead with that slack); none: no far view */
+  farRoad?: RoadAhead,
+): Framing {
   const narrow = road.minWidth < (current === Framing.Close ? NARROW_OUT : NARROW_IN);
   if (narrow) return Framing.Close;
-  const cornerLimit = current === Framing.Wide ? CORNER_IN : CORNER_OUT;
-  const speedLimit = current === Framing.Wide ? SLOW_BELOW : FAST_ABOVE;
-  return road.peakCurvature > cornerLimit || speed < speedLimit ? Framing.Near : Framing.Wide;
+  const open = current <= Framing.Wide;
+  const cornerLimit = open ? CORNER_IN : CORNER_OUT;
+  const speedLimit = open ? SLOW_BELOW : FAST_ABOVE;
+  if (road.peakCurvature > cornerLimit || speed < speedLimit) return Framing.Near;
+  const far =
+    farRoad !== undefined &&
+    speed > (current === Framing.Far ? FAR_OUT : FAR_IN) &&
+    farRoad.peakCurvature <= CORNER_OUT &&
+    farRoad.minWidth >= NARROW_OUT;
+  return far ? Framing.Far : Framing.Wide;
 }
 
 /**
- * Picks how close the chase camera sits (modestly: one crisp step at most, never hiding the next two seconds): reads the track ahead of the car (width over the next 1.3 s of travel,
- * the bends it must brake for) and its speed, and eases between crisp zoom levels. It rests only on a level from
+ * Picks how close the chase camera sits: one crisp step out on fast open straights, one modest step in where it
+ * is slow and tight but never hiding the next two seconds. Reads the track ahead of the car (width over the
+ * next 1.3 s of travel, the bends it must brake for) and its speed, and eases between crisp zoom levels. It rests only on a level from
  * `crispLevels`; a change holds for at least MIN_HOLD seconds, and a braking car never sees the view pull back.
  * Deterministic: everything comes in through `update`.
  */
 export class Director {
-  /** the zoom to show this frame: 1 = widest */
+  /** the zoom to show this frame: 1 = the base view */
   zoom = 1;
   /** where the framing is heading */
   framing = Framing.Near;
+  /** the crisp levels: pulled back (or 1), and close (or 1) */
+  private far = 1;
+  private near = 1;
   private levels: readonly number[] = [1];
   private from = 1;
   private to = 1;
@@ -160,19 +190,30 @@ export class Director {
     if (levels.length === this.levels.length && levels.every((z, i) => z === this.levels[i]))
       return;
     this.levels = levels.length > 0 ? [...levels] : [1];
+    this.far = Math.min(1, ...this.levels);
+    this.near = Math.max(1, ...this.levels);
     this.zoom = this.from = this.to = this.levelOf(this.framing);
     this.progress = 1;
   }
 
   /** The level a framing rests at on this screen. */
   levelOf(framing: Framing): number {
-    const i = Math.min(framing, this.levels.length - 1);
-    return this.levels[i] ?? 1;
+    return framing === Framing.Far ? this.far : framing === Framing.Wide ? 1 : this.near;
+  }
+
+  /** The pulled-back level this screen offers, 1 when none: what loaders prepare the ground for. */
+  get farLevel(): number {
+    return this.far;
   }
 
   /** The largest zoom this director may show. */
   get maxZoom(): number {
-    return this.levels[this.levels.length - 1] ?? 1;
+    return this.near;
+  }
+
+  /** The smallest zoom the picture needs now or during the current move: what the canvas must cover. */
+  get reach(): number {
+    return Math.min(1, this.zoom, this.from, this.to);
   }
 
   /** True while the zoom is between two levels. */
@@ -208,14 +249,26 @@ export class Director {
     }
     this.lastSpeed = car.speed;
     this.held += dt;
-    let want = framingFor(readAhead(track, car.lapDistance, car.speed), car.speed, this.framing);
+    const farRoad =
+      this.far < 1 && car.speed > FAR_OUT
+        ? readAhead(track, car.lapDistance, car.speed, FAR_SLACK)
+        : undefined;
+    let want = framingFor(
+      readAhead(track, car.lapDistance, car.speed),
+      car.speed,
+      this.framing,
+      farRoad,
+    );
     if (want < this.framing && !snap) {
       const later = readAhead(track, car.lapDistance, car.speed, PULL_BACK_SLACK);
       // something as tight as now is coming soon: stay as we are rather than widen for a moment
-      want = Math.min(this.framing, Math.max(want, framingFor(later, car.speed, this.framing)));
+      want = Math.min(
+        this.framing,
+        Math.max(want, framingFor(later, car.speed, this.framing, farRoad)),
+      );
     }
-    if (want !== Framing.Wide) {
-      const seconds = this.framing === Framing.Wide ? SIGHT_IN : SIGHT_STAY;
+    if (want >= Framing.Near) {
+      const seconds = this.framing <= Framing.Wide ? SIGHT_IN : SIGHT_STAY;
       if (sight / this.levelOf(want) < seconds * car.speed) want = Framing.Wide;
     }
     if (snap) {
@@ -249,6 +302,6 @@ export class Director {
     }
     this.progress = 0;
     const steps = Math.abs(Math.log(this.to / this.from)) / ONE_STEP;
-    this.moveSeconds = STEP_SECONDS * clamp(Math.sqrt(steps), 0.6, 1.5);
+    this.moveSeconds = STEP_SECONDS * clamp(steps, 1, 1.7);
   }
 }

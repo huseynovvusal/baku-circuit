@@ -4,7 +4,7 @@ import { LOGO_SIZES, logoCanvas, logoPixels } from '@/brands/logo';
 
 /**
  * Sponsor sheet, a development view opened with ?scene=brands: every invented sponsor with its large board
- * logo (2 screen px per logo px), its small banner logo at 2x and 1:1, name, category, archetype and tagline.
+ * logo (2 screen px per logo px), its small banner logo at 2x and 1:1, name, tagline and the kind of sponsor it parodies.
  */
 
 const BG = '#26282e';
@@ -48,7 +48,7 @@ function card(
   ctx.fillText(s.tagline, tx, sy + 23);
   ctx.fillStyle = DIM;
   ctx.font = 'italic 10px system-ui, sans-serif';
-  ctx.fillText(`${s.category}: ${s.archetype}`, tx, sy + 35);
+  ctx.fillText(`after ${s.nod}`, tx, sy + 35);
 }
 
 export function runBrands(canvas: HTMLCanvasElement): void {
@@ -68,7 +68,7 @@ export function runBrands(canvas: HTMLCanvasElement): void {
   ctx.textBaseline = 'middle';
   ctx.fillStyle = TEXT;
   ctx.font = 'bold 14px system-ui, sans-serif';
-  ctx.fillText(`Sponsors (${String(SPONSORS.length)}), all invented`, PAD, TITLE / 2 + 1);
+  ctx.fillText(`Sponsors (${String(SPONSORS.length)}), parody brands`, PAD, TITLE / 2 + 1);
   ctx.fillStyle = DIM;
   ctx.font = '12px system-ui, sans-serif';
   ctx.fillText(

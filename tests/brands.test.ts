@@ -7,7 +7,7 @@ import { TEAMS } from '@/models/car/liveries';
 import { BRANDS } from '@/models/brands';
 
 /**
- * Real marks a sponsor name must not match, contain or sit one letter away from: paddock sponsors and
+ * Real marks a sponsor name must not match, contain or respell (fewer than 3 edits away): paddock sponsors and
  * category leaders worldwide, Azerbaijani companies, organisations and clubs, and the near misses the web
  * searches turned up while the names were chosen (Zamin Bank, the VMF "Ulduz" watches, Mirari and Zarig
  * jewellery, Seera and Seyaha travel, SikkaPay, Karvan transport, Bulud Telecom...).
@@ -197,6 +197,18 @@ const REAL_MARKS = [
   'SADA',
   'DOYDUM',
   'DAYI',
+  // parodied here, and near misses of the parody round
+  'HEINEKEN',
+  'GATORADE',
+  'LAVAZZA',
+  'CRYPTO.COM',
+  'MOBIL 1',
+  'GAZELLI',
+  'GOYGOL',
+  'KOC',
+  'CAYKUR',
+  'FENER',
+  'ZIRA',
 ] as const;
 
 const FOLD: Readonly<Record<string, string>> = {
@@ -256,8 +268,9 @@ describe('sponsors', () => {
   it('uses short capital names and descriptors the logo fonts can write', () => {
     for (const s of SPONSORS) {
       expect(s.id).toMatch(/^[a-z]+$/);
-      expect(s.name).toMatch(/^[A-Z]{4,7}$/);
-      expect(s.descriptor).toMatch(/^[A-Z ]{3,12}$/);
+      expect(s.name).toMatch(/^[A-ZƏÇŞĞÖÜİ-]{3,9}$/);
+      expect(s.descriptor).toMatch(/^[A-Z0-9. ]{3,12}$/);
+      expect(s.nod.length).toBeGreaterThan(0);
       expect(canWrite(s.name, 'large')).toBe(true);
       expect(canWrite(s.name, 'small')).toBe(true);
       expect(canWrite(s.descriptor, 'small')).toBe(true);
@@ -288,7 +301,7 @@ describe('sponsors', () => {
       }
   });
 
-  it('is not a real mark, one letter off one, or a name already used in the game', () => {
+  it('is not a real mark, a respelling of one, or a name already used in the game', () => {
     const real = REAL_MARKS.map(fold);
     const taken = [...Object.values(BRANDS).map((b) => b.text), ...TEAMS.map((t) => t.name)].map(
       fold,
@@ -298,7 +311,9 @@ describe('sponsors', () => {
       for (const r of real) {
         expect(n, `${s.name} vs ${r}`).not.toBe(r);
         if (r.length >= 4) expect(n.includes(r), `${s.name} contains ${r}`).toBe(false);
-        expect(distance(n, r), `${s.name} vs ${r}`).toBeGreaterThanOrEqual(2);
+        // a parody may evoke a mark but never respell it: 3 or more edits away (2 for short marks)
+        const min = Math.min(n.length, r.length) >= 4 ? 3 : 2;
+        expect(distance(n, r), `${s.name} vs ${r}`).toBeGreaterThanOrEqual(min);
       }
       expect(taken).not.toContain(n);
     }

@@ -74,8 +74,8 @@ export interface Sponsor {
 
 export const SPONSORS: readonly Sponsor[] = [
   {
-    id: 'qocaq',
-    name: 'QOÇAQ',
+    id: 'buynuz',
+    name: 'BUYNUZ',
     descriptor: 'ENERGY',
     category: 'energy drink',
     layout: 'mark',
@@ -109,9 +109,9 @@ export const SPONSORS: readonly Sponsor[] = [
     archetype: 'emblem + wordmark',
     nod: 'the yellow-red seashell fuel major',
     tagline: 'Comes out of its shell.',
-    field: 0xffd100,
-    ink: 0xd7261e,
-    mark: 0x8c1a12,
+    field: 0xdd1d21,
+    ink: 0xffd100,
+    mark: 0xfff3c4,
   },
   {
     id: 'yagli',
@@ -133,7 +133,7 @@ export const SPONSORS: readonly Sponsor[] = [
     category: 'tyres',
     layout: 'word',
     archetype: 'condensed wordmark + rule',
-    nod: 'the yellow-on-black Italian tyre maker',
+    nod: 'the yellow-on-black tyre maker',
     tagline: 'Power is nothing without çay.',
     field: 0x111111,
     ink: 0xffd100,
@@ -237,7 +237,7 @@ export const SPONSORS: readonly Sponsor[] = [
     category: 'sportswear',
     layout: 'mark',
     archetype: 'animal mark + wordmark',
-    nod: 'the black-and-white big-cat sportswear',
+    nod: 'the big-cat sportswear',
     tagline: 'Always lands on its feet.',
     field: 0x101010,
     ink: 0xffffff,
@@ -348,7 +348,7 @@ export const SPONSORS: readonly Sponsor[] = [
     tagline: 'Just gözəl it.',
     field: 0xffffff,
     ink: 0x4285f4,
-    mark: 0xea4335,
+    mark: 0x2e9e4f,
   },
   {
     id: 'makaron',
@@ -387,9 +387,9 @@ export const SPONSORS: readonly Sponsor[] = [
     archetype: 'emblem + wordmark',
     nod: 'the navy Italian coffee',
     tagline: 'Italian roast, Lənkəran soul.',
-    field: 0xf8f6f2,
+    field: 0xf3ead8,
     ink: 0x1b2f6b,
-    mark: 0xc8102e,
+    mark: 0x7a4422,
   },
 ];
 

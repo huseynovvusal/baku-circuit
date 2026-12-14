@@ -21,7 +21,7 @@ export class LoadingScreen {
       gap: '16px',
       background: 'radial-gradient(ellipse at 50% 40%, #1a1a22, #050507 70%)',
       color: '#ffffff',
-      font: "600 14px 'Saira', 'Arial Narrow', Arial, sans-serif",
+      font: "600 14px 'Titillium Web', 'Arial Narrow', Arial, sans-serif",
       letterSpacing: '0.08em',
       transition: 'opacity 0.25s',
     });
@@ -31,8 +31,7 @@ export class LoadingScreen {
       alignItems: 'center',
       gap: '10px',
       fontSize: '13px',
-      fontWeight: '800',
-      fontStretch: '118%',
+      fontWeight: '700',
       letterSpacing: '0.2em',
       color: '#d8d8de',
     });
@@ -48,8 +47,7 @@ export class LoadingScreen {
     brand.append(mark, series);
     const title = el('div', {
       fontSize: '30px',
-      fontWeight: '800',
-      fontStretch: '112%',
+      fontWeight: '700',
       letterSpacing: '0.06em',
     });
     title.textContent = 'BAKI ŞƏHƏR HALQASI';

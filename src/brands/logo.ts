@@ -2,7 +2,7 @@ import type { Rgb } from '@/core/color';
 import { makeSurface } from '@/render/canvas';
 import type { Sponsor } from './brands';
 import { EMBLEMS, PICTOGRAMS, rasterize, type EmblemSpec, type Paint } from './emblems';
-import { FONT_METRICS, glyphOf, type LogoFont } from './glyphs';
+import { FONT_METRICS, glyphOf, glyphWidth, type LogoFont } from './glyphs';
 
 /**
  * Sponsor logos as flat pixel grids in three colours (field, ink, mark). logoPixels is pure: the grid can
@@ -67,11 +67,13 @@ const slantOf = (st: TextStyle): number =>
 /** Width of a line of text in pixels, slant included. */
 export function textWidth(text: string, st: TextStyle): number {
   const m = FONT_METRICS[st.font];
-  const cell = m.width * st.scale + (st.bold ? 1 : 0);
   const chars = [...text];
   if (chars.length === 0) return 0;
   let w = 0;
-  for (const ch of chars) w += (ch === ' ' ? m.space * st.scale : cell) + st.tracking;
+  for (const ch of chars)
+    w +=
+      (ch === ' ' ? m.space * st.scale : glyphWidth(ch, st.font) * st.scale + (st.bold ? 1 : 0)) +
+      st.tracking;
   return w - st.tracking + slantOf(st);
 }
 
@@ -89,7 +91,6 @@ function drawText(
   const sx = st.scale;
   const sy = st.scaleY ?? st.scale;
   const h = textHeight(st);
-  const cell = m.width * sx + (st.bold ? 1 : 0);
   let colour = c;
   const plot = (px: number, row: number): void => {
     const shift = st.italic ? Math.floor((h - 1 - row) / SLANT) : 0;
@@ -111,12 +112,15 @@ function drawText(
     }
     colour = alt !== undefined && letter++ % 2 === 1 ? alt : c;
     const glyph = glyphOf(ch, st.font);
+    const bw = glyphWidth(ch, st.font);
     if (glyph) {
       glyph.body.forEach((r, j) => rows(r, cx, j * sy));
-      if (glyph.above) rows(glyph.above, cx, -sy - 1);
-      if (glyph.below) rows(glyph.below, cx, h + 1);
+      // accents centred on the body, which may be narrower than they are
+      const at = (r: string): number => cx + Math.floor((bw - r.length) / 2) * sx;
+      if (glyph.above) rows(glyph.above, at(glyph.above), -sy - 1);
+      if (glyph.below) rows(glyph.below, at(glyph.below), h + 1);
     }
-    cx += cell + st.tracking;
+    cx += bw * sx + (st.bold ? 1 : 0) + st.tracking;
   }
 }
 
@@ -179,7 +183,11 @@ function large(g: Grid, s: Sponsor): void {
       return;
     }
     case 'speed': {
-      const name: TextStyle = { font: 'large', scale: 3, bold: true, italic: true, tracking: 2 };
+      const name = fitting(s.name, W - 4 - 17, [
+        { font: 'large', scale: 3, bold: true, italic: true, tracking: 2 },
+        { font: 'large', scale: 3, bold: true, italic: true, tracking: 1 },
+        { font: 'large', scale: 2, scaleY: 3, bold: true, italic: true, tracking: 2 },
+      ]);
       const nw = textWidth(s.name, name);
       const lead = 17;
       const x0 = Math.floor((W - (lead + nw)) / 2);
@@ -241,6 +249,7 @@ function large(g: Grid, s: Sponsor): void {
       const name = fitting(s.name, W - 8, [
         { font: 'large', scale: 3, bold, italic: s.italic, tracking: 2 },
         { font: 'large', scale: 2, scaleY: 3, bold, italic: s.italic, tracking: 2 },
+        { font: 'large', scale: 2, scaleY: 3, italic: s.italic, tracking: 2 },
         { font: 'large', scale: 2, scaleY: 3, italic: s.italic, tracking: 1 },
       ]);
       const nw = textWidth(s.name, name);
@@ -262,7 +271,8 @@ function small(g: Grid, s: Sponsor): void {
   const H = g.height;
   switch (s.layout) {
     case 'mark': {
-      const name: TextStyle = { font: 'small', scale: 1, italic: s.italic, tracking: 1 };
+      // the 3 x 5 font stays upright: slanted, it turns to mush
+      const name: TextStyle = { font: 'small', scale: 1, tracking: 1 };
       const nw = textWidth(s.name, name);
       const spec = EMBLEMS[s.id];
       const E = [10, 9, 8].find((e) => 1 + e + 2 + nw + 1 <= W);
@@ -282,7 +292,10 @@ function small(g: Grid, s: Sponsor): void {
       return;
     }
     case 'speed': {
-      const name: TextStyle = { font: 'large', scale: 1, italic: true, tracking: 1 };
+      const name = fitting(s.name, W - 2 - 4, [
+        { font: 'large', scale: 1, italic: true, tracking: 1 },
+        { font: 'small', scale: 1, tracking: 1 },
+      ]);
       const nw = textWidth(s.name, name);
       const x0 = Math.floor((W - (nw + 4)) / 2);
       const top = 3;
@@ -291,7 +304,7 @@ function small(g: Grid, s: Sponsor): void {
         if (r % 3 !== 2)
           for (let x = r < 3 ? 0 : r < 6 ? 1 : 2; x < 3; x++) g.set(x0 + x + sh, top + r, s.mark);
       }
-      drawText(g, s.name, name, x0 + 4, top, s.ink);
+      drawText(g, s.name, name, x0 + 4, name.font === 'large' ? top : top + 2, s.ink);
       for (let x = 0; x < nw - 2; x++) g.set(x0 + 4 + x, 11, s.mark);
       return;
     }
@@ -301,9 +314,11 @@ function small(g: Grid, s: Sponsor): void {
       const name = fitting(s.name, W - band - 2, [
         { font: 'large', scale: 1, scaleY: 1, bold: true, tracking: 1 },
         { font: 'large', scale: 1, tracking: 1 },
+        { font: 'small', scale: 1, tracking: 1 },
       ]);
       const nw = textWidth(s.name, name);
-      drawText(g, s.name, name, band + Math.floor((W - band - nw) / 2), 3, s.ink);
+      const y = name.font === 'large' ? 3 : 5;
+      drawText(g, s.name, name, band + Math.floor((W - band - nw) / 2), y, s.ink);
       for (let x = 0; x < nw; x++) g.set(band + Math.floor((W - band - nw) / 2) + x, 11, s.mark);
       return;
     }
@@ -326,7 +341,7 @@ function small(g: Grid, s: Sponsor): void {
       const name = fitting(s.name, W - 2, [
         { font: 'large', scale: 1, bold, italic: s.italic, tracking: 1 },
         { font: 'large', scale: 1, italic: s.italic, tracking: 1 },
-        { font: 'small', scale: 1, italic: s.italic, tracking: 1 },
+        { font: 'small', scale: 1, tracking: 1 },
       ]);
       const nw = textWidth(s.name, name);
       const x0 = Math.floor((W - nw) / 2);

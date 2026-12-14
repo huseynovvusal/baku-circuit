@@ -84,7 +84,7 @@ const spoke = (cx: number, cy: number, r0: number, r1: number, a: number, paint:
 /** Emblems of the 'mark' layout, by sponsor id. */
 export const EMBLEMS: Readonly<Record<string, EmblemSpec>> = {
   // a ram's head with curled horns
-  qocaq: {
+  buynuz: {
     layers: [
       circle(0.22, 0.36, 0.2, 'ink'),
       circle(0.22, 0.38, 0.09, 'field'),
@@ -152,7 +152,7 @@ export const EMBLEMS: Readonly<Record<string, EmblemSpec>> = {
   alofon: {
     layers: [
       rect(0.04, 0.04, 0.96, 0.82, 'ink', 0.24),
-      poly('ink', [0.2, 0.7], [0.44, 0.7], [0.1, 0.98]),
+      poly('mark', [0.2, 0.7], [0.44, 0.7], [0.1, 0.98]),
     ],
     monogram: { ch: '!', paint: 'field' },
   },
@@ -186,7 +186,6 @@ export const EMBLEMS: Readonly<Record<string, EmblemSpec>> = {
     layers: [
       ellipse(0.62, 0.66, 0.34, 0.22, -0.5, 'ink'),
       ellipse(0.4, 0.38, 0.38, 0.25, -0.5, 'mark'),
-      ellipse(0.4, 0.38, 0.24, 0.035, -0.5, 'field'),
     ],
   },
   // an armudu (pear-shaped) tea glass on its saucer
@@ -194,16 +193,18 @@ export const EMBLEMS: Readonly<Record<string, EmblemSpec>> = {
     layers: [
       poly(
         'ink',
-        [0.27, 0.04],
-        [0.73, 0.04],
-        [0.58, 0.42],
-        [0.74, 0.7],
-        [0.62, 0.86],
-        [0.38, 0.86],
-        [0.26, 0.7],
-        [0.42, 0.42],
+        [0.3, 0.04],
+        [0.7, 0.04],
+        [0.6, 0.38],
+        [0.78, 0.6],
+        [0.72, 0.8],
+        [0.6, 0.86],
+        [0.4, 0.86],
+        [0.28, 0.8],
+        [0.22, 0.6],
+        [0.4, 0.38],
       ),
-      rect(0.25, 0.04, 0.75, 0.11, 'mark'),
+      rect(0.28, 0.04, 0.72, 0.11, 'mark'),
       rect(0.06, 0.88, 0.94, 0.97, 'mark', 0.04),
     ],
   },

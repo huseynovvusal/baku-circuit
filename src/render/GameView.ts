@@ -6,7 +6,7 @@ const MAX_PIXELS = 1_100_000;
 /**
  * Metres of ground from the top of the screen to the bottom at the widest view. Dustline Rally shows about
  * 72 m on a desktop; a formula car is a third narrower than a rally car, so the camera sits closer to keep
- * the car a readable size. The speed zoom in Game closes in further when the car is slow.
+ * the car a readable size. The camera's director zooms from this base view (see FollowCamera).
  */
 const VIEW_METRES = { desktop: 42, short: 30, upright: 50 } as const;
 
@@ -16,27 +16,46 @@ function hasSize(canvas: HTMLCanvasElement, width: number, height: number): bool
 }
 
 /**
+ * Most game pixels in the wide-open view a director may pull back to on fast straights; a screen that would
+ * need more keeps the base view.
+ */
+const MAX_FAR_PIXELS = 4_200_000;
+/** The closest the canvas may be magnified (the director's own limit is lower). */
+const MAX_ZOOM = 2;
+
+/**
  * The low resolution game screen. The canvas holds whole game pixels and is scaled up by an integer factor
  * with nearest-neighbour sampling, which is what gives the picture its pixel look.
+ *
+ * Zoom: 1 is the base view, where a game pixel is `k` device pixels. The canvas is magnified (zoom > 1) or
+ * shown smaller (zoom < 1) around the anchor, which stays at the same place on screen. Crisp zooms make a
+ * game pixel a whole number of device pixels: (k + 1) / k closer, `farZoom` = (k - 1) / k wider. For a zoom
+ * below 1 the canvas must hold more game pixels: `resize` takes the smallest zoom it must cover (`reach`).
  */
 export class GameView {
   readonly ctx: CanvasRenderingContext2D;
   /** size in game pixels */
   width = 320;
   height = 240;
-  /** screen pixels per game pixel, in CSS units */
+  /** screen pixels per game pixel at the base view, in CSS units */
   cssScale = 1;
-  /** where the camera target sits on screen */
+  /** device pixels per game pixel at the base view, a whole number */
+  k = 1;
+  /** where the camera target sits on the canvas, game pixels */
   anchorX = 160;
   anchorY = 168;
-  /**
-   * How much closer the nearest view is than the widest one. The canvas always holds the widest view and is
-   * magnified around the anchor; at both ends of the range a game pixel is a whole number of screen pixels.
-   */
-  closeFactor = 1;
+  /** the widest crisp zoom this screen offers, (k - 1) / k, or 1 when it offers none */
+  farZoom = 1;
+  /** the smallest zoom the canvas covers now */
+  reach = 1;
   private zoom = 1;
   /** device pixels per CSS pixel */
   private dpr = 1;
+  private cssW = 0;
+  private cssH = 0;
+  /** where the anchor sits on screen, CSS pixels */
+  private screenX = 0;
+  private screenY = 0;
   /** scratch layer for shadows, same size as the screen */
   shadows: Surface = makeSurface(1, 1);
 
@@ -50,34 +69,52 @@ export class GameView {
     this.ctx = ctx;
   }
 
-  resize(cssW: number, cssH: number, dpr: number): void {
+  /**
+   * Fit the canvas to the screen. `reach` is the smallest zoom it must cover: 1 normally, `farZoom` while the
+   * view is pulled back. Does nothing when nothing changed.
+   */
+  resize(cssW: number, cssH: number, dpr: number, reach = 1): void {
     const target = this.targetHeight ?? GameView.heightFor(cssW, cssH);
     let k = Math.max(1, Math.round((cssH / target) * dpr));
     // two spare pixels each way: the canvas slides by fractions of a game pixel to scroll smoothly
-    const size = (): void => {
-      this.width = Math.ceil((cssW * dpr) / k) + 2;
-      this.height = Math.ceil((cssH * dpr) / k) + 2;
-    };
-    size();
-    while (this.width * this.height > MAX_PIXELS) {
-      k++;
-      size();
-    }
-    if (hasSize(this.canvas, this.width, this.height) && this.cssScale === k / dpr) return;
-    this.cssScale = k / dpr;
+    const baseW = (): number => Math.ceil((cssW * dpr) / k) + 2;
+    const baseH = (): number => Math.ceil((cssH * dpr) / k) + 2;
+    while (baseW() * baseH() > MAX_PIXELS) k++;
+    const far = k >= 2 ? (k - 1) / k : 1;
+    const farOk = far < 1 && (baseW() * baseH()) / (far * far) <= MAX_FAR_PIXELS;
+    const farZoom = farOk ? far : 1;
+    const r = Math.min(1, Math.max(farZoom, reach));
+    if (
+      cssW === this.cssW &&
+      cssH === this.cssH &&
+      dpr === this.dpr &&
+      k === this.k &&
+      r === this.reach &&
+      hasSize(this.canvas, this.width, this.height)
+    )
+      return;
+    this.cssW = cssW;
+    this.cssH = cssH;
     this.dpr = dpr;
-    // the near view makes a game pixel k + 1 screen pixels instead of k, so it stays sharp. Never closer
-    // than one and a half times: on a low-density screen k is 1, doubling would be too much, and anything
-    // between 1 and 2 would draw uneven pixels, so such a screen keeps the widest view.
-    this.closeFactor = (k + 1) / k <= 1.5 ? (k + 1) / k : 1;
-    this.anchorX = Math.round(this.width / 2);
-    this.anchorY = Math.round(this.height * 0.7);
+    this.k = k;
+    this.cssScale = k / dpr;
+    this.farZoom = farZoom;
+    this.reach = r;
+    // the anchor's place on screen comes from the base view, whatever the canvas covers
+    this.screenX = (Math.round(baseW() / 2) - 1) * this.cssScale;
+    this.screenY = (Math.round(baseH() * 0.7) - 1) * this.cssScale;
+    const unit = this.cssScale * r;
+    this.anchorX = Math.ceil(this.screenX / unit) + 1;
+    this.anchorY = Math.ceil(this.screenY / unit) + 1;
+    this.width = this.anchorX + Math.ceil((cssW - this.screenX) / unit) + 1;
+    this.height = this.anchorY + Math.ceil((cssH - this.screenY) / unit) + 1;
     const cv = this.canvas;
     cv.width = this.width;
     cv.height = this.height;
     cv.style.width = `${String(this.width * this.cssScale)}px`;
     cv.style.height = `${String(this.height * this.cssScale)}px`;
-    cv.style.left = cv.style.top = `${String(-this.cssScale)}px`;
+    cv.style.left = `${String(this.screenX - this.anchorX * this.cssScale)}px`;
+    cv.style.top = `${String(this.screenY - this.anchorY * this.cssScale)}px`;
     cv.style.position = 'absolute';
     cv.style.transformOrigin = `${String(this.anchorX * this.cssScale)}px ${String(this.anchorY * this.cssScale)}px`;
     this.ctx.imageSmoothingEnabled = false;
@@ -92,11 +129,11 @@ export class GameView {
   }
 
   /**
-   * Place the picture on screen: slide it by a fraction of a game pixel (smooth scrolling) and magnify it
-   * around the anchor. zoom 1 is the widest view, `closeFactor` the nearest.
+   * Place the picture on screen: slide it by a fraction of a game pixel (smooth scrolling) and scale it
+   * around the anchor. 1 is the base view; the zoom is held between `reach` and MAX_ZOOM.
    */
   present(fx: number, fy: number, zoom = 1): void {
-    this.zoom = Math.min(this.closeFactor, Math.max(1, zoom));
+    this.zoom = Math.min(MAX_ZOOM, Math.max(this.reach, zoom));
     const scale = this.cssScale * this.zoom;
     // slide by whole device pixels: a fraction of one would resample the picture and make some game pixels
     // a screen pixel wider than others
@@ -104,7 +141,7 @@ export class GameView {
     this.canvas.style.transform = `translate3d(${px(fx)}px,${px(fy)}px,0) scale(${this.zoom.toFixed(4)})`;
   }
 
-  /** Slide only, at the widest view. */
+  /** Slide only, at the base view. */
   slide(fx: number, fy: number): void {
     this.present(fx, fy, 1);
   }

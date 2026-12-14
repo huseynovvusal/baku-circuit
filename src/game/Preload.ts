@@ -21,6 +21,11 @@ const BEHIND = 80;
  * it is about 500 tiles, which fit in the ground cache next to what the first frames want.
  */
 const LOAD_METRES = 150;
+/**
+ * Above this speed (m/s) the camera may pull back to its far view (Director, FAR_IN is 60): the ground and
+ * the buildings are then prepared for that wider view, GROUND_REACH and BUILDING_REACH divided by its zoom.
+ */
+const FAR_PREPARE = 45;
 /** Buildings are painted this far round the route (plus their own size and height), metres. */
 const BUILDING_REACH = 60;
 /** Milliseconds per frame for painting buildings along the route while racing. */
@@ -86,6 +91,8 @@ export function startWhenLoaded(
     let frames = 0;
     let topSpeed = 0;
     let routeAt = NaN;
+    /** the zoom the ground is prepared for: 1, or the far view's */
+    let wide = 1;
     game.start(() => {
       if (player) {
         const d = player.lapDistance;
@@ -94,9 +101,10 @@ export function startWhenLoaded(
         if (!(Math.abs(d - routeAt) < ROUTE_STEP / 2)) {
           routeAt = d;
           lapRoute(track, d - ROUTE_STEP, d + aheadMetres(player.speed), route);
-          game.ground.want(route, GROUND_REACH);
+          wide = player.speed > FAR_PREPARE ? game.cam.director.farLevel : 1;
+          game.ground.want(route, GROUND_REACH / wide);
         }
-        scenery.buildings.paintAlong(route, BUILDING_REACH, BUILDING_MS);
+        scenery.buildings.paintAlong(route, BUILDING_REACH / wide, BUILDING_MS);
       }
       if (++frames % 30 === 0)
         document.documentElement.dataset.mapStats = JSON.stringify({

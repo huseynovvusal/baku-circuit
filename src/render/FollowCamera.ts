@@ -11,6 +11,13 @@ const MAX_OFF = 1.4;
 const LEAD_SECONDS = 0.24;
 /** The lead stops growing here, metres, so a fast car does not slide off the bottom of the screen. */
 const LEAD_MAX = 6.5;
+/**
+ * More lead at racing speed, metres at the base view: it grows from LEAD_FAST_FROM to LEAD_FAST_FULL m/s and
+ * puts a car at full speed lower on the screen (about 0.88 of the height), so more of the road ahead shows.
+ */
+const LEAD_FAST = 5;
+const LEAD_FAST_FROM = 30;
+const LEAD_FAST_FULL = 80;
 /** The camera also aims at the road this many seconds ahead, so it looks into a corner, not past it. */
 const AIM_SECONDS = 0.9;
 const AIM_MIN = 10;
@@ -125,7 +132,8 @@ export class FollowCamera {
       this.aheadOfAnchor + Math.hypot(this.lookX, this.lookY),
     );
     const k = snap ? 1 : Math.min(1, dt * LOOK_RATE);
-    const lead = v * LEAD_SECONDS > LEAD_MAX ? LEAD_MAX / v : LEAD_SECONDS;
+    const fast = clamp((v - LEAD_FAST_FROM) / (LEAD_FAST_FULL - LEAD_FAST_FROM), 0, 1) * LEAD_FAST;
+    const lead = v > 1e-6 ? (Math.min(v * LEAD_SECONDS, LEAD_MAX) + fast) / v : LEAD_SECONDS;
     let tx = car.vx * lead;
     let ty = car.vy * lead;
     if (moving) {
@@ -200,9 +208,11 @@ export class FollowCamera {
   /**
    * Recompute the matrix for a screen of the given size. (anchorX, anchorY) is where the looked-at point lands.
    * Everything is drawn on whole pixels; the leftover fraction is kept in subX/subY so the canvas can slide.
+   * `reach` is the smallest zoom the canvas covers (GameView.reach), 1 when it holds the base view.
    */
-  update(anchorX: number, anchorY: number, jitterX = 0, jitterY = 0): void {
-    this.aheadOfAnchor = anchorY / (PX_PER_M * SQUASH);
+  update(anchorX: number, anchorY: number, jitterX = 0, jitterY = 0, reach = 1): void {
+    // the canvas may hold more than the base view (reach < 1): the anchor's height there is in smaller units
+    this.aheadOfAnchor = (anchorY * reach) / (PX_PER_M * SQUASH);
     this.place();
     this.phi = -Math.PI / 2 - this.angle;
     const cs = Math.cos(this.phi);
