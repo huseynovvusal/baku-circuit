@@ -145,7 +145,11 @@ export class Hud {
     this.map = new Minimap(right, track.points, colours);
     this.lights = new StartGraphic(root);
     this.popups = new Popups(root, playerId, tags);
-    this.telemetry = new Telemetry(root, this.plates.get(playerId) ?? null, tyres ? track.length : null);
+    this.telemetry = new Telemetry(
+      root,
+      this.plates.get(playerId) ?? null,
+      tyres ? track.length : null,
+    );
     this.result = new RaceResult(root, tags, this.totalLaps, titles.result);
     this.pit = new PitHud(root);
     const note = document.createElement('div');
@@ -196,8 +200,7 @@ export class Hud {
     this.cars = cars;
     this.result.observe(raceEvents, time);
     for (const e of raceEvents) {
-      if (e.type === 'gridReady')
-        this.timing.board = new RaceBoard(this.track.length, this.lineAt);
+      if (e.type === 'gridReady') this.timing.board = new RaceBoard(this.track.length, this.lineAt);
       if (e.type === 'trackLimits') this.board.deleteLap(e.carId);
       this.popups.say(radioLines(e, this.radio), time);
     }
@@ -261,7 +264,9 @@ export class Hud {
       this.standings =
         final && this.race
           ? classificationOrder(this.race.provisional())
-          : this.board.standings().map((st) => (pit && pit(st.id) !== 'track' ? { ...st, pit: true } : st));
+          : this.board
+              .standings()
+              .map((st) => (pit && pit(st.id) !== 'track' ? { ...st, pit: true } : st));
       this.tower.update(
         this.standings,
         this.race?.leaderLap ?? this.board.leaderLap(),

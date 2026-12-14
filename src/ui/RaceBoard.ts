@@ -186,7 +186,9 @@ export class RaceBoard {
     let ahead: Timing | undefined;
     order.forEach(([id, t], i) => {
       const lapsDown = leader ? Math.floor((leader.progress - t.progress) / this.trackLength) : 0;
-      const lapsDownAhead = ahead ? Math.floor((ahead.progress - t.progress) / this.trackLength) : 0;
+      const lapsDownAhead = ahead
+        ? Math.floor((ahead.progress - t.progress) / this.trackLength)
+        : 0;
       const gap = i === 0 ? 0 : leader ? timeBehind(t, leader) : null;
       const interval = i === 0 || !ahead ? null : timeBehind(t, ahead);
       out.push({ id, position: i + 1, gap, interval, lapsDown, lapsDownAhead });

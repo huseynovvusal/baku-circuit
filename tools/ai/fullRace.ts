@@ -235,12 +235,23 @@ export function runFullRace(track: Track, setup: FullRaceSetup): FullRaceLog {
     }
     const events: RaceEvent[] = race.step(sim.cars, sim.tick, simEvents);
     neutral.afterStep(events);
+    for (const c of neutral.contacts)
+      if (c.impact >= minImpact) hits.push(`${t()} safety car touched by car ${String(c.carId)} ${c.impact.toFixed(1)} m/s`);
     const scNow = race.flags?.safetyCar ?? null;
     if (scNow && scNow.place !== scPlace) {
       scPlace = scNow.place;
       log.push(`${t()} safety car ${scPlace}`);
     }
     const leadId = race.provisional()[0]?.carId;
+    if (process.env.TRACE_SC && scNow && (scNow.place === 'track' || process.env.TRACE_SC === '2') && sim.tick % 600 === 0) {
+      const f = race.flags;
+      log.push(
+        `${t()} sc d ${scNow.d.toFixed(0)} v ${scNow.speed.toFixed(1)} lead ${String(leadId)} | ` +
+          sim.cars
+            .map((c) => `${String(c.id)}:${c.lapDistance.toFixed(0)}${f?.queued(c.id) ? 'q' : ''}${f?.unlapping(c.id) ? 'u' : ''}`)
+            .join(' '),
+      );
+    }
     const leadQueued = leadId !== undefined && (race.flags?.queued(leadId) ?? false);
     if (leadQueued !== leaderQueued) {
       leaderQueued = leadQueued;

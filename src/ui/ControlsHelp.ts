@@ -52,11 +52,7 @@ export class ControlsHelp implements ShellScreen {
     body.className = 'pg-keys';
     const replay = column('TƏKRARDA', REPLAY, false);
     replay.className = 'pg-keys-wide';
-    body.append(
-      column('KLAVİATURA', KEYBOARD, false),
-      column('GEYMPAD', GAMEPAD, true),
-      replay,
-    );
+    body.append(column('KLAVİATURA', KEYBOARD, false), column('GEYMPAD', GAMEPAD, true), replay);
     const hint = document.createElement('span');
     hint.textContent = firstRun ? 'ENTER · SÜRMƏYƏ BAŞLA' : 'ESC · GERİ';
     const ok = button(firstRun ? 'BAŞA DÜŞDÜM ▸' : 'GERİ', close, firstRun ? 'go' : '');

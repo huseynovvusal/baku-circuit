@@ -10,6 +10,14 @@ export type SafetyCarPlace = 'garage' | 'out' | 'track' | 'in';
 
 /** Where the safety car waits, metres along the pit lane: past the last speed line, before the exit strip. */
 export const SC_WAIT_S = 645;
+/**
+ * Where it stands lit before it joins the track: metres along the lane (past the boxes, before the exit
+ * strip) and metres right of the lane centre (the garage side, clear of the cars leaving the pits).
+ */
+export const SC_READY_S = 600;
+const READY_SIDE = -3.6;
+/** From there it moves back to the lane's line at this many metres per second. */
+const SIDE_RATE = 1.5;
 /** Speed the safety car pulls away from its spot with, m/s. */
 const LAUNCH_SPEED = 12;
 /** Acceleration and the braking it plans with, m/s^2 (a road car, well below the formula car's). */
@@ -47,6 +55,10 @@ export class SafetyCar {
   heading = 0;
   /** the orange lights on the roof: on while it leads the field, off once it is called in */
   lights = false;
+  /** out of the garage with its lights on, standing at its spot until it is sent onto the track */
+  waiting = false;
+  /** metres right of the lane's line it runs on (off to the side at its spot) */
+  private side = 0;
   /** it takes the pit lane at the next pass of the pit entry */
   private callIn = false;
   private readonly entryLap: number;
@@ -71,11 +83,25 @@ export class SafetyCar {
     return this.callIn || this.place === 'in';
   }
 
-  /** Out of the garage onto the track. */
-  deploy(): void {
+  /** Out of the garage, lights on, standing at its spot by the pit exit (seen, but not yet on its way). */
+  ready(): void {
     if (this.place !== 'garage') return;
     this.place = 'out';
-    this.s = SC_WAIT_S;
+    this.waiting = true;
+    this.s = SC_READY_S;
+    this.side = READY_SIDE;
+    this.speed = 0;
+    this.lights = true;
+    this.callIn = false;
+    this.pose();
+  }
+
+  /** Onto the track (from the garage or from its spot). */
+  deploy(): void {
+    if (this.place !== 'garage' && !this.waiting) return;
+    if (!this.waiting) this.s = SC_WAIT_S;
+    this.place = 'out';
+    this.waiting = false;
     this.speed = LAUNCH_SPEED;
     this.lights = true;
     this.callIn = false;
@@ -85,6 +111,10 @@ export class SafetyCar {
   /** "Safety car in this lap": lights off, into the pit lane at the next pit entry. */
   callInThisLap(): void {
     if (this.place === 'garage' || this.place === 'in') return;
+    if (this.waiting) {
+      this.park();
+      return;
+    }
     this.callIn = true;
     this.lights = false;
   }
@@ -92,6 +122,8 @@ export class SafetyCar {
   /** Back to the garage at once (a red flag: the field goes into the pit lane on its own). */
   park(): void {
     this.place = 'garage';
+    this.waiting = false;
+    this.side = 0;
     this.s = SC_WAIT_S;
     this.speed = 0;
     this.lights = false;
@@ -101,7 +133,7 @@ export class SafetyCar {
 
   /** One step: `share` of the racing speed on the track (the lane has its own limits). */
   step(dt: number, share: number): void {
-    if (this.place === 'garage') return;
+    if (this.place === 'garage' || this.waiting) return;
     const want = this.place === 'track' ? this.trackTarget(share) : this.laneTarget();
     const dv = clamp(want - this.speed, -SC_DECEL * 1.6 * dt, SC_ACCEL * dt);
     this.speed = Math.max(0, this.speed + dv);
@@ -118,6 +150,7 @@ export class SafetyCar {
       }
     } else {
       this.s += ds;
+      this.side -= clamp(this.side, -SIDE_RATE * dt, SIDE_RATE * dt);
       if (this.place === 'out' && this.s >= this.lane.length) {
         const [x, y] = this.lane.pointAt(this.s, this.laneLateral());
         const at = this.track.locate(x, y);
@@ -156,7 +189,8 @@ export class SafetyCar {
   /** Metres right of the lane centre: on the exit strip near the track's left edge. */
   private laneLateral(): number {
     const lane = this.lane;
-    return this.s > lane.limitTo ? Math.min(0, lane.edgeLateralAt(this.s, EXIT_EDGE)) : 0;
+    const line = this.s > lane.limitTo ? Math.min(0, lane.edgeLateralAt(this.s, EXIT_EDGE)) : 0;
+    return line + this.side;
   }
 
   private pose(): void {

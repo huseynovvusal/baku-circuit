@@ -173,7 +173,13 @@ describe('replay rewind (a jump back without reloading)', () => {
         new RaceDriver(bakuTrack, profile, sim.cars, { pace: 0.93 + i * 0.01, line: 0 }, SIM_DT),
     );
     const control = new RaceControl(
-      { laps: 2, trackLength: bakuTrack.length, lineAt: 0, dt: SIM_DT, lights: new StartLights(3, SIM_DT) },
+      {
+        laps: 2,
+        trackLength: bakuTrack.length,
+        lineAt: 0,
+        dt: SIM_DT,
+        lights: new StartLights(3, SIM_DT),
+      },
       sim.cars,
     );
     const raw: (CarInput | undefined)[] = [];
@@ -235,8 +241,13 @@ describe('replay rewind (a jump back without reloading)', () => {
 
   it('a snapshot puts back objects, arrays, maps and sets in place and drops later fields', () => {
     const shared = { n: 1 };
-    const obj: { a: number; list: number[]; m: Map<string, { n: number }>; s: Set<number>; late?: number } =
-      { a: 1, list: [1, 2], m: new Map([['x', shared]]), s: new Set([1]) };
+    const obj: {
+      a: number;
+      list: number[];
+      m: Map<string, { n: number }>;
+      s: Set<number>;
+      late?: number;
+    } = { a: 1, list: [1, 2], m: new Map([['x', shared]]), s: new Set([1]) };
     const geometry = { big: [1, 2, 3] };
     const root = { obj, geometry, typed: new Float64Array([5]) };
     const snap = StateSnapshot.take([root], new Set([geometry]), 7);

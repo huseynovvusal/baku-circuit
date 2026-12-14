@@ -1,4 +1,4 @@
-import { clamp } from '@/core/math';
+import { clamp, lerp } from '@/core/math';
 import type { Car } from '@/sim/Car';
 import type { CarInput, SimEvent } from '@/sim/types';
 import type { PitLane } from '@/world/PitLane';
@@ -129,10 +129,17 @@ const GREEN_SHOW = 5;
 const FORCED_SECONDS: Readonly<Record<Response, number>> = { yellow: 15, vsc: 20, sc: 30, red: 0 };
 /** Shares of the racing speed: VSC delta, safety-car delta, red flag, safety car leading, waiting. */
 export const VSC_SHARE = 0.62;
-export const SC_DELTA = 0.62;
+export const SC_DELTA = 0.68;
 const RED_SHARE = 0.56;
 export const SC_PACE = 0.6;
 const SC_WAIT = 0.42;
+/**
+ * With the leader far behind (it was in the pits when the safety car joined) the safety car creeps, down to
+ * this share from CREEP_FROM metres on, over CREEP_SPAN metres.
+ */
+const SC_CREEP = 0.24;
+const CREEP_FROM = 300;
+const CREEP_SPAN = 1200;
 /** A lapped car on its way round to the back of the queue. */
 const UNLAP_SHARE = 0.85;
 /** Yellow speed caps, share of the racing speed, and how far before the sector they start, metres. */
@@ -152,12 +159,13 @@ const QUEUE_AIR = 9;
 const SC_MIN_TRACK = 20;
 const SC_QUEUE_TIMEOUT = 150;
 const UNLAP_TIMEOUT = 90;
-/**
- * The safety car leaves its spot this long after it is called, seconds, unless a car would reach the pit
- * exit while it joins: then it waits for a gap, at most until the latest time.
- */
-const SC_DEPLOY_DELAY = 3;
-const SC_DEPLOY_LATEST = 12;
+/** The safety car is out of the garage at its spot by the pit exit, lights on, this long after the call, seconds. */
+const SC_READY_DELAY = 3;
+/** It joins the track when the leader is this far before the pit exit, metres (just in front of the leader). */
+const EMERGE_FROM = 700;
+const EMERGE_TO = 400;
+/** It joins at the last moment of that window even when another car is about to pass the exit, metres. */
+const EMERGE_LAST = 450;
 /** A car that would reach the pit exit this many seconds from now meets the joining safety car there. */
 const MERGE_EARLY = 2;
 const MERGE_LATE = 6;
@@ -580,7 +588,8 @@ export class Neutralisation {
       }
       case 'sc':
       case 'scIn':
-        return w.unlap !== 'no';
+        // past the safety car and the queue; on the way round to the back they keep their places
+        return w.unlap === 'passing';
       default:
         return false;
     }
@@ -835,15 +844,20 @@ export class Neutralisation {
     const sc = this.safetyCar;
     const lane = this.config.lane;
     if (!sc || !lane) return;
-    // out of the garage a few seconds after the call (a red flag's restart: at once)
-    if (sc.place === 'garage') {
+    // a few seconds after the call it stands lit at the pit exit; it joins just in front of the leader
+    // (a red flag's restart: at once)
+    if (sc.place === 'garage' || sc.waiting) {
       if (this.resumption) {
         sc.deploy();
         return;
       }
-      const age = (tick - this.stateTick) * this.dt;
-      if (age >= SC_DEPLOY_DELAY && (this.exitClear(runners) || age >= SC_DEPLOY_LATEST))
-        sc.deploy();
+      if ((tick - this.stateTick) * this.dt < SC_READY_DELAY) return;
+      sc.ready();
+      const lead = this.leader(runners, true);
+      const exitLap = lane.lapAt[lane.lapAt.length - 1] ?? 0;
+      const before = lead ? this.gapAhead(lead.car.lapDistance, exitLap) : EMERGE_TO;
+      if (before > EMERGE_FROM || before < EMERGE_TO) return;
+      if (before <= EMERGE_LAST || this.exitClear(runners, lead)) sc.deploy();
       return;
     }
     if (sc.place !== 'track') return;
@@ -881,21 +895,21 @@ export class Neutralisation {
     this.enter('scIn', tick, events);
   }
 
-  /** No car reaches the pit exit while the safety car would join the track there. */
-  private exitClear(runners: readonly NeutralRunner[]): boolean {
+  /** No car but the leader reaches the pit exit while the safety car would join the track there. */
+  private exitClear(runners: readonly NeutralRunner[], lead: NeutralRunner | null): boolean {
     const lane = this.config.lane;
     if (!lane) return true;
     const exitLap = lane.lapAt[lane.lapAt.length - 1] ?? 0;
     return runners.every((r) => {
-      if (!r.running || this.inPit(r.car.id)) return true;
+      if (r === lead || !r.running || this.inPit(r.car.id)) return true;
       const arrive = this.gapAhead(r.car.lapDistance, exitLap) / Math.max(r.car.speed, 5);
       return arrive < MERGE_EARLY || arrive > MERGE_LATE;
     });
   }
 
   /**
-   * The safety car joins wherever the leader is: the cars between it and the leader are waved past, go round
-   * and join the back of the queue (the unlapping cars' way).
+   * Cars between the safety car and the leader (out of the pits there, or the leader in the pits when the
+   * safety car joined) are waved past, go round and join the back of the queue (the unlapping cars' way).
    */
   private waveBy(runners: readonly NeutralRunner[]): void {
     const lead = this.leader(runners, false);
@@ -944,7 +958,16 @@ export class Neutralisation {
       for (const r of runners)
         if (r.running && !this.inPit(r.car.id) && this.watch.get(r.car.id)?.unlap === 'no')
           nearest = Math.min(nearest, this.gapAhead(r.car.lapDistance, this.scLap));
-      if (nearest > QUEUE_REACH) share = SC_WAIT;
+      if (nearest > QUEUE_REACH)
+        share = lerp(SC_WAIT, SC_CREEP, clamp((nearest - CREEP_FROM) / CREEP_SPAN, 0, 1));
+      // and slow while cars further back (out of the pits, say) are still on their way to the queue
+      else if (
+        runners.some(
+          (r) =>
+            r.running && !this.inPit(r.car.id) && !(this.watch.get(r.car.id)?.queued ?? false),
+        )
+      )
+        share = SC_WAIT;
     }
     sc.step(this.dt, share);
     const at = this.config.track.locate(sc.x, sc.y, this.scHint);

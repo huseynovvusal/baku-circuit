@@ -7,6 +7,7 @@ import { Car } from '@/sim/Car';
 import { FORMULA_SPEC, type CarSpec } from '@/sim/CarSpec';
 import type { AidSettings } from '@/sim/DriverAids';
 import { fitTyres } from '@/sim/Tyres';
+import { pushOutOf } from '@/race/solidBody';
 import type { PitLane } from '@/world/PitLane';
 import type { Track } from '@/world/track';
 import type { PitStops } from './PitStops';
@@ -50,6 +51,8 @@ export class RaceNeutral {
   /** the safety car as a car (drawn by the car layer, seen by the drivers); never stepped by the simulation */
   readonly safetyCar = new Car(SAFETY_CAR_ID, SAFETY_CAR_SPEC);
   readonly rules: DriverRules;
+  /** The cars that touched the safety car in the last step and how hard, m/s (it is solid to every car). */
+  readonly contacts: { carId: number; impact: number }[] = [];
   /** Overtake Mode and Straight Mode as they were before the neutralisation; null at green */
   private aidsBefore: { overtake: boolean; straight: boolean } | null = null;
 
@@ -80,9 +83,13 @@ export class RaceNeutral {
     );
   }
 
-  /** After each race-control step: the safety car follows its path; tyres change while the race is stopped. */
+  /**
+   * After each race-control step: the safety car follows its path and pushes away a car that runs into it;
+   * tyres change while the race is stopped.
+   */
   afterStep(events: readonly RaceEvent[]): void {
     this.place();
+    this.collide();
     this.holdAids();
     for (const e of events)
       if (e.type === 'trackState' && e.state === 'suspended')
@@ -90,6 +97,16 @@ export class RaceNeutral {
           if (this.o.race.standingOf(car.id)?.status !== 'running') continue;
           fitTyres(car.tyres, this.o.strategy?.nextCompound(car.id) ?? 'medium');
         }
+  }
+
+  /** The safety car is solid: a car that runs into it is pushed out and bounces off (the car takes it all). */
+  private collide(): void {
+    this.contacts.length = 0;
+    if (!this.o.race.flags?.safetyCar?.visible) return;
+    for (const car of this.o.cars) {
+      const impact = pushOutOf(car, this.safetyCar);
+      if (impact > 0) this.contacts.push({ carId: car.id, impact });
+    }
   }
 
   /** Overtake Mode and Straight Mode off while the race is neutralised; what they were comes back at green. */

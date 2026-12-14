@@ -6,8 +6,13 @@
  *   node tools/perf/perf.mjs --profile=c20-1280x720@2-at0  CPU profile of one case, top self-time functions
  *   options: --port=4183 --warmup=3 --seconds=20 --repeat=1 --out=<results.json> --dist=<build dir>
  * Each case loads `/?demo=1&cars=N&at=D`, waits for the first frame, warms up, then records every
- * requestAnimationFrame callback: the interval between frames and the time spent inside the callback (script
- * plus canvas calls issued by the game). Long tasks (over 50 ms) come from PerformanceObserver.
+ * frame: the interval between frames and the time spent inside the requestAnimationFrame callbacks (script
+ * plus canvas calls issued by the game). Several callbacks run in one frame (the game loop and the menu shell's
+ * gamepad tick): they share the frame's timestamp and count as one frame, their times summed. Long tasks (over
+ * 50 ms) come from PerformanceObserver.
+ * A reload during a case (with --dev, any source edit reloads the page and clears the recorder) would leave
+ * nothing recorded: the dev server runs without HMR or file watching, and a case that still records fewer than
+ * two frames or sees a reload is run again (up to two more times), then reported with `reloads` set.
  */
 import { readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
@@ -54,7 +59,8 @@ async function serve() {
     const server = await createServer({
       root,
       logLevel: 'error',
-      server: { port, strictPort: true },
+      // no HMR and no watcher: other edits to the tree must not reload the page mid-measurement
+      server: { port, strictPort: true, hmr: false, watch: null },
     });
     await server.listen();
     return { url: server.resolvedUrls?.local[0], close: () => server.close() };
@@ -75,7 +81,7 @@ async function serve() {
 
 /** Runs in the page before any game code: wraps requestAnimationFrame to time every callback. */
 function instrument() {
-  const rec = { on: false, stamps: [], script: [], longTasks: [], firstFrame: null };
+  const rec = { on: false, stamps: [], script: [], callbacks: 0, longTasks: [], firstFrame: null };
   window.__perf = rec;
   const raf = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = (cb) =>
@@ -85,8 +91,14 @@ function instrument() {
       const t1 = performance.now();
       if (rec.firstFrame === null) rec.firstFrame = t1;
       if (rec.on) {
-        rec.stamps.push(now);
-        rec.script.push(t1 - t0);
+        rec.callbacks++;
+        // callbacks of the same frame get the same timestamp: one frame, their script times added up
+        const last = rec.stamps.length - 1;
+        if (last >= 0 && rec.stamps[last] === now) rec.script[last] += t1 - t0;
+        else {
+          rec.stamps.push(now);
+          rec.script.push(t1 - t0);
+        }
       }
     });
   new PerformanceObserver((list) => {
@@ -107,7 +119,8 @@ function summarise(raw) {
   const total = raw.stamps.length > 1 ? raw.stamps.at(-1) - raw.stamps[0] : 0;
   return {
     frames: raw.stamps.length,
-    fps: r1((iv.length / total) * 1000),
+    callbacks: raw.callbacks,
+    fps: total > 0 ? r1((iv.length / total) * 1000) : 0,
     p50: r1(pct(s, 50)),
     p95: r1(pct(s, 95)),
     p99: r1(pct(s, 99)),
@@ -124,7 +137,7 @@ function summarise(raw) {
   };
 }
 
-async function runCase(browser, base, c, profile) {
+async function runOnce(browser, base, c, profile) {
   const v = c.viewport;
   const context = await browser.newContext({
     viewport: { width: v.width, height: v.height },
@@ -135,6 +148,8 @@ async function runCase(browser, base, c, profile) {
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  let loads = 0;
+  page.on('load', () => loads++);
   await page.goto(`${base}?demo=1&cars=${c.cars}&at=${c.at}`);
   await page.waitForSelector('html[data-ready="1"]', { timeout: 30000 });
   await page.waitForTimeout(warmup * 1000);
@@ -145,19 +160,35 @@ async function runCase(browser, base, c, profile) {
     await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
     await cdp.send('Profiler.start');
   }
+  const loadsBefore = loads;
   await page.evaluate(() => {
     window.__perf.on = true;
   });
   await page.waitForTimeout(seconds * 1000);
-  const raw = await page.evaluate(() => {
-    const p = window.__perf;
-    p.on = false;
-    return { ...p, heap: performance.memory?.usedJSHeapSize ?? null };
-  });
+  const empty = { stamps: [], script: [], callbacks: 0, longTasks: [], firstFrame: null, heap: null };
+  const raw = await page
+    .evaluate(() => {
+      const p = window.__perf;
+      p.on = false;
+      return { ...p, heap: performance.memory?.usedJSHeapSize ?? null };
+    })
+    .catch(() => empty); // the page was navigating
+  const reloads = loads - loadsBefore;
   let prof = null;
   if (cdp) prof = (await cdp.send('Profiler.stop')).profile;
   await context.close();
-  return { name: c.name, ...summarise(raw), errors, raw, prof };
+  return { name: c.name, ...summarise(raw), reloads, errors, raw, prof };
+}
+
+/** One case, run again (up to twice) if the page reloaded or nothing was recorded. */
+async function runCase(browser, base, c, profile) {
+  let r = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    r = await runOnce(browser, base, c, profile);
+    if (r.reloads === 0 && r.frames >= 2) return r;
+    console.error(`${c.name}: ${r.frames} frames, ${r.reloads} reloads; running it again`);
+  }
+  return r;
 }
 
 const maps = new Map();

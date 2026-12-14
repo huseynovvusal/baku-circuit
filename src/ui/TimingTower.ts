@@ -34,9 +34,7 @@ export function towerGapText(s: TowerStanding, interval: boolean, final: boolean
   if (s.out) return 'ÇIXDI';
   if (s.pit && !final) return 'PİT';
   if (s.position === 1) return final ? 'QALİB' : 'LİDER';
-  return interval && !final
-    ? formatGap(s.interval, s.lapsDownAhead)
-    : formatGap(s.gap, s.lapsDown);
+  return interval && !final ? formatGap(s.interval, s.lapsDownAhead) : formatGap(s.gap, s.lapsDown);
 }
 
 /** Rows shown on a narrow screen besides the player and the cars right around them. */

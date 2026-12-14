@@ -80,10 +80,7 @@ export class SessionHud {
       code: t.code,
       team: t.team,
     }));
-    this.titles = sessionTitles(
-      rules.kind,
-      rules.session?.segments.map((g) => g.name) ?? [],
-    );
+    this.titles = sessionTitles(rules.kind, rules.session?.segments.map((g) => g.name) ?? []);
     this.tower = new SessionTower(root, entries, playerId, this.titles.tower);
     // session box at the top of the right column, where the race's lap box was
     this.box.className = 'session ss-session';
@@ -121,8 +118,7 @@ export class SessionHud {
       playerId,
       code: (id) => tags.get(id)?.code ?? '???',
       segmentName: (i) => rules.session?.segments[i]?.name ?? '',
-      position: () =>
-        rules.session?.standings().find((r) => r.carId === playerId)?.position ?? 0,
+      position: () => rules.session?.standings().find((r) => r.carId === playerId)?.position ?? 0,
       qualifying: rules.kind === 'qualifying',
     };
   }

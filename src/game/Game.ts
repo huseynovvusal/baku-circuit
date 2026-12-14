@@ -583,7 +583,11 @@ export class Game {
       const b = this.pitButtons;
       const mine = raw[this.playerIndex];
       if (b && mine && !forming && !held)
-        raw[this.playerIndex] = { ...mine, pit: b.pit, limiter: b.limiter || mine.limiter === true };
+        raw[this.playerIndex] = {
+          ...mine,
+          pit: b.pit,
+          limiter: b.limiter || mine.limiter === true,
+        };
       tap?.step(this.sim.tick, raw, this.sim.cars);
       this.sim.cars.forEach((car, i) => {
         const input = raw[i];
