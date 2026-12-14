@@ -286,6 +286,7 @@ export class SessionHud {
       children.push(foot);
     }
     this.panel.replaceChildren(...children);
+    this.panel.classList.toggle('ss-cut', this.panelFor.startsWith('cut'));
     this.panel.classList.add('on');
   }
 

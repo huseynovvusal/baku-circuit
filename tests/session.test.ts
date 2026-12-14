@@ -86,8 +86,8 @@ interface Sim {
 }
 
 /**
- * Cars on a 1000 m lap moved by a speed rule: full speed on flying laps, `cruise` of it on out- and in-laps. The session's
- * release and park events put a car at the pit exit or take it off the lap.
+ * Cars on a 1000 m lap moved by a speed rule: full speed on flying laps, `cruise` of it on out- and
+ * in-laps. The session's release and park events put a car at the pit exit or take it off the lap.
  */
 class Harness {
   readonly session: SessionControl;

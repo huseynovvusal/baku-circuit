@@ -418,3 +418,38 @@ boxes within 0.3 m, red lights at ~200 s; 10 cars ~185 s). `raceRun` has a `roll
 Open: the formation lap takes ~3 min at Baku (pole car ~160 s, the grid fills ~2.5 s per car); no weaving
 or practice starts; a player who overtakes on the formation lap is only throttled, not penalised; the frozen
 screenshot mode still shows empty sector chips in the lap box (Popups sees only the last frame).
+
+## Phase 2A: Weekend sessions (built 2026-12-14)
+
+**Built.**
+- `src/race/Session.ts`: session kinds, segment specs, `knockoutCut` (a quarter of the field: 20 -> 5 + 5,
+  22 -> 6, 16 -> 4, 10 -> 3; under 4 cars a single session), grid helpers. Lengths in sim minutes: practice
+  15, short quali 10, Q1/Q2/Q3 10/10/8, 12 s break. A game lap is ~2:05, so each segment fits two AI runs.
+- `src/race/SessionControl.ts`: practice and qualifying as lockstep state. Clock in ticks, chequered flag at
+  the end (a lap begun before the flag counts), line crossings interpolated inside the tick, lap deletion
+  (`deleteLap`, fed by race control's `trackLimits` events), order by best lap (earlier equal time first),
+  drop zone, knockouts, final grid. It decides AI releases (one car per tick, pit exit clear 250 m behind)
+  and parking (in-lap ends at the pit entry).
+- `src/race/SessionPlan.ts`: lap estimates from the speed profile; AI run plan out-lap / push / in-lap
+  (two runs per segment, last run timed to start its flying lap before the flag; practice repeats runs).
+- `src/game/SessionRules.ts` + `GameRules.ts`: moves cars between garage (pit lane, 15.5 m left of the
+  track, team-mates side by side) and pit exit, caps AI speed on out/in-laps (85 % of the profile, 250 km/h),
+  time skip (extra steps per frame, sized to ~90 ms of sim work; identical result to real time).
+- Game hooks (`Game.ts`): `rules` (input filter, after-step, extra steps, camera snap) and `grid` (race grid
+  by seat). No change to `RaceControl.ts`: the grid is physical, race control reads it from the car places.
+- UI: `SessionMenu` (`?session=menu`, Esc anywhere), `SessionHud` + `SessionTower` (segment clock, best
+  laps, gaps, PİT/ÇIX/GİR, red drop zone, knocked-out rows), cut and results panels, "YARIŞA BAŞLA" to the
+  race with the qualifying grid. URLs: `session=practice|quali|race|menu`, `quali=short|ko`, `grid=quali|<seats>`,
+  `skip=end|all|<seconds>`, `scale=` (segment length factor). Plain `/` and `?demo=1` are unchanged.
+- Tests: `tests/session.test.ts`, `sessionUrl.test.ts`, `sessionSim.test.ts` (real Baku sim; same session
+  whether stepped 1 or 997 ticks per frame).
+
+**Remains.**
+- Full Q1-Q3 skip takes ~20 s per segment on this shared machine; a frozen `skip=all` shot times out the
+  standard shot tool (page load > 30 s).
+- The race-side lap box, banners and radio are hidden in timed sessions (their timer is confused by the
+  garage moves); the player has no own lap/sector box there, only lap notices.
+- The player is called in when the time skip starts (in a knockout an early skip means no time); no "box
+  now" key, no pit-lane driving (cars jump between pit entry/exit and garage).
+- AI pace in quali is the race `DriverStyle`; no tyre choice, no track evolution, no 107 % warning.
+- Sector colours and radio v1 (other agent), weekend championship save, sprint format: not done.

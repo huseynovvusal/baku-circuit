@@ -15,14 +15,14 @@ const GARAGE_FIRST = 20;
 const GARAGE_SPACING = 12;
 /** Parked cars stand this far beyond the pit lane centre line, on the garage side, metres. */
 const GARAGE_SIDE = 2.5;
-/** A released car joins the track this far past the pit exit, this far in from the left edge, at this speed. */
+/** A released car joins the track this far past the pit exit, this far in from the left edge, this fast. */
 const EXIT_AHEAD = 5;
 const EXIT_EDGE = 1.8;
 const EXIT_SPEED = 20;
 /** A standing car: no pedals (the brake at a standstill selects reverse). */
 const PARKED: Readonly<CarInput> = { steer: 0, throttle: 0, brake: 0 };
-/** Time skip: wall-clock milliseconds a frame may spend on extra steps, and the first guess of steps. */
-const SKIP_FRAME_MS = 45;
+/** Time skip: wall-clock ms of extra steps per frame (about ten pictures a second), first batch. */
+const SKIP_STEP_MS = 90;
 const SKIP_FIRST_STEPS = 240;
 /** Steps per call when the skip must finish within one picture (frozen screenshots). */
 const INSTANT_CHUNK = 120 * 60;
@@ -63,7 +63,9 @@ export class SessionRules implements GameRules {
     readonly fromBreak: boolean;
   } | null = null;
   private skipSteps = SKIP_FIRST_STEPS;
-  private lastSkipCall = 0;
+  /** steps of the running skip batch still to come, and when the batch began (wall clock) */
+  private batchLeft = 0;
+  private batchStart = 0;
   private tick = 0;
   /** run skips inside one call (frozen pictures, which never wait for frames) */
   instant = false;
@@ -142,6 +144,7 @@ export class SessionRules implements GameRules {
     if (!s) return;
     // all four wheels over the line at a marked corner: the lap does not count
     for (const e of raceEvents) if (e.type === 'trackLimits') s.deleteLap(e.carId);
+    if (this.batchLeft > 0 && --this.batchLeft === 0) this.timeBatch();
     for (const e of s.step(cars, tick)) {
       if (e.type === 'release' || e.type === 'park') {
         const car = cars[e.carId];
@@ -173,7 +176,7 @@ export class SessionRules implements GameRules {
   }
 
   /**
-   * Fast-forward: to the end of the segment (the flag and the last laps), of the whole session, or by a number
+   * Fast-forward: to the end of the segment (flag and last laps), of the whole session, or by a number
    * of ticks. A person's car is called in first: nobody drives it while the time runs.
    */
   startSkip(target: SkipTarget): void {
@@ -203,7 +206,7 @@ export class SessionRules implements GameRules {
     }
     this.skip = { target, from: this.tick, until, fromBreak: s.phase === 'break' };
     this.skipSteps = SKIP_FIRST_STEPS;
-    this.lastSkipCall = 0;
+    this.batchLeft = 0;
   }
 
   stopSkip(): void {
@@ -223,18 +226,21 @@ export class SessionRules implements GameRules {
       // the estimate first, then a minute at a time until the session says it is there
       return Math.max(INSTANT_CHUNK, k.until - this.tick);
     }
-    // a frame clock outside the simulation: it only decides how many steps run per frame, never what they do
-    const now = performance.now();
-    if (this.lastSkipCall > 0) {
-      const frame = now - this.lastSkipCall;
-      this.skipSteps = Math.round(
-        clamp(this.skipSteps * (frame > SKIP_FRAME_MS ? 0.8 : 1.15), 30, 6000),
-      );
-    }
-    this.lastSkipCall = now;
-    if (typeof k.target === 'object')
-      return Math.min(this.skipSteps, k.from + k.target.ticks - this.tick);
-    return this.skipSteps;
+    const steps =
+      typeof k.target === 'object'
+        ? Math.min(this.skipSteps, k.from + k.target.ticks - this.tick)
+        : this.skipSteps;
+    // a wall clock outside the simulation: it only decides how many steps run per frame, never what they do
+    this.batchStart = performance.now();
+    this.batchLeft = steps;
+    return steps;
+  }
+
+  /** Size the next skip batch so that its steps take about SKIP_STEP_MS. */
+  private timeBatch(): void {
+    const ms = Math.max(1, performance.now() - this.batchStart);
+    const factor = clamp(SKIP_STEP_MS / ms, 0.5, 2);
+    this.skipSteps = Math.round(clamp(this.skipSteps * factor, 30, 20000));
   }
 
   private reached(

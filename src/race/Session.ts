@@ -37,7 +37,7 @@ export const SESSION_MINUTES = {
 export const SEGMENT_BREAK_SECONDS = 12;
 
 /**
- * Cars knocked out after Q1 and again after Q2: a quarter of the field, as 5 of 20 (and 6 of 22) in Formula 1;
+ * Cars knocked out after Q1 and again after Q2: a quarter of the field, as 5 of 20 (and 6 of 22) in F1;
  * 4 of 16, 3 of 10. Fields under four cars run a single session instead (no cut).
  */
 export function knockoutCut(field: number): number {

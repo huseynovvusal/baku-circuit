@@ -95,7 +95,7 @@ const EXIT_CLEAR_BEHIND = 250;
 /** ...or this many metres after it. */
 const EXIT_CLEAR_AHEAD = 40;
 /**
- * After the flag, results close at the latest this many flying laps later: a car that stopped out on the track
+ * After the flag, results close at the latest this many flying laps later: a car stopped out on track
  * does not hold up the session.
  */
 const CLOSE_LAPS = 1.5;
@@ -230,7 +230,7 @@ export class SessionControl {
     return !r || r.outIn !== null || this.phaseNow === 'over';
   }
 
-  /** Delete the lap a car is on (track limits, stewards). It still finishes it, but the time will not count. */
+  /** Delete the lap a car is on (track limits, stewards): the time of it will not count. */
   deleteLap(carId: number): void {
     const r = this.byId.get(carId);
     if (!r || r.lapStart === null || !r.lapValid) return;
@@ -238,7 +238,7 @@ export class SessionControl {
     this.pending.push({ type: 'lapDeleted', carId, tick: this.tick });
   }
 
-  /** A person calls the car in at once (to skip the rest of the segment): parked now, out again next segment. */
+  /** A person calls the car in at once (to skip the segment): parked now, out again next segment. */
   callIn(carId: number): void {
     const r = this.byId.get(carId);
     if (!r) return;
