@@ -3,6 +3,8 @@ import type { Neighbour } from './traffic';
 
 /** Centre-to-centre distance across the track that two cars keep when side by side, metres. */
 export const SIDE_GAP = 2.9;
+/** Extra air kept from a car alongside: both cars may be moving across at once and overshoot a little. */
+const BESIDE_AIR = 0.4;
 
 /** How far from the centre line a car may run on each side, metres (both positive). */
 export interface Room {
@@ -85,8 +87,8 @@ export function chooseLine(input: LineInput): number {
   let lo = -room.left;
   let hi = room.right;
   for (const n of input.beside) {
-    if (n.offset >= current) hi = Math.min(hi, n.offset - SIDE_GAP);
-    else lo = Math.max(lo, n.offset + SIDE_GAP);
+    if (n.offset >= current) hi = Math.min(hi, n.offset - SIDE_GAP - BESIDE_AIR);
+    else lo = Math.max(lo, n.offset + SIDE_GAP + BESIDE_AIR);
   }
   if (lo > hi) return clamp((lo + hi) / 2, -room.left, room.right);
   return clamp(wanted, lo, hi);
