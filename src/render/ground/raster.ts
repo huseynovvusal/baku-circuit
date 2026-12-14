@@ -9,7 +9,15 @@ import type { GroundShape, ShapeLayer } from '@/world/GroundPlan';
 export class LayerRaster {
   private readonly ctx: CanvasRenderingContext2D;
 
-  constructor(readonly size: number) {
+  /**
+   * @param size raster pixels per side
+   * @param scale raster pixels per ground pixel (below 1 for a coarse preview: 0.25 covers 4 x 4 ground pixels
+   *   with one raster pixel)
+   */
+  constructor(
+    readonly size: number,
+    readonly scale = 1,
+  ) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = size;
     const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
@@ -18,7 +26,7 @@ export class LayerRaster {
   }
 
   /**
-   * Draw up to three layers over the square (x0, y0)..(x0 + size, y0 + size).
+   * Draw up to three layers over the square (x0, y0)..(x0 + size / scale, y0 + size / scale), ground pixels.
    * @param weighted use each shape's weight as its channel value (otherwise 255)
    * @returns RGBA pixels, or null when no layer has a shape there
    */
@@ -29,7 +37,9 @@ export class LayerRaster {
     weighted = false,
   ): Uint8ClampedArray | null {
     const R = this.size;
-    const hits = layers.map((l) => l?.query(x0, y0, x0 + R, y0 + R) ?? []);
+    const k = this.scale;
+    const span = R / k;
+    const hits = layers.map((l) => l?.query(x0, y0, x0 + span, y0 + span) ?? []);
     if (hits.every((h) => h.length === 0)) return null;
     const g = this.ctx;
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -37,22 +47,24 @@ export class LayerRaster {
     g.fillStyle = '#000';
     g.fillRect(0, 0, R, R);
     g.globalCompositeOperation = 'lighter';
-    g.setTransform(1, 0, 0, 1, -x0, -y0);
+    g.setTransform(k, 0, 0, k, -x0 * k, -y0 * k);
     g.lineJoin = 'round';
+    // in a coarse raster a line keeps at least one raster pixel of width, so thin paint does not break up
+    const minStroke = k < 1 ? 1 / k : 0;
     hits.forEach((shapes, ch) => {
       for (const s of shapes) {
         const v = weighted ? s.weight : 255;
         const colour = `rgb(${String(ch === 0 ? v : 0)},${String(ch === 1 ? v : 0)},${String(ch === 2 ? v : 0)})`;
         g.fillStyle = g.strokeStyle = colour;
         g.lineCap = s.butt ? 'butt' : 'round';
-        trace(g, s);
+        trace(g, s, minStroke);
       }
     });
     return g.getImageData(0, 0, R, R).data;
   }
 }
 
-function trace(g: CanvasRenderingContext2D, s: GroundShape): void {
+function trace(g: CanvasRenderingContext2D, s: GroundShape, minStroke: number): void {
   g.beginPath();
   for (let i = 0; i < s.pts.length; i += 2) {
     const x = s.pts[i] ?? 0;
@@ -61,7 +73,7 @@ function trace(g: CanvasRenderingContext2D, s: GroundShape): void {
     else g.lineTo(x, y);
   }
   if (s.stroke > 0) {
-    g.lineWidth = s.stroke;
+    g.lineWidth = Math.max(s.stroke, minStroke);
     g.stroke();
   } else {
     g.closePath();

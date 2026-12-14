@@ -1,16 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { RaceDriver } from '@/ai/RaceDriver';
-import { SpeedProfile } from '@/ai/SpeedProfile';
 import { RaceOrder } from '@/race/RaceOrder';
-import { startGrid } from '@/race/StartGrid';
+import { slotCentre, startGrid } from '@/race/StartGrid';
 import { Car } from '@/sim/Car';
 import { CarCollider } from '@/sim/CarCollider';
 import { FORMULA_SPEC } from '@/sim/CarSpec';
-import { SIM_DT, Simulation } from '@/sim/Simulation';
-import type { CarInput, SimEvent } from '@/sim/types';
-import { WallCollider } from '@/sim/WallCollider';
 import { bakuTrack } from '@/world/baku';
-import { TrackWalls } from '@/world/TrackWalls';
+import type { SimEvent } from '@/sim/types';
+import { runRace, type RaceResult } from '../tools/ai/raceRun';
 
 function carAt(id: number, x: number, y: number, vx: number): Car {
   const car = new Car(id, FORMULA_SPEC);
@@ -50,6 +46,15 @@ describe('startGrid', () => {
     expect(grid.map((s) => s.back)).toEqual([0, 8, 16, 24]);
     expect(grid.map((s) => Math.sign(s.offset))).toEqual([-1, 1, -1, 1]);
   });
+
+  it('stands each car in its painted box, front wing just behind the box line', () => {
+    const [pole, second] = startGrid(2);
+    if (!pole || !second) throw new Error('grid');
+    // box i has its front line at -6 - 8i lap metres
+    expect(slotCentre(pole, 5.6) + 2.8).toBeLessThan(-6);
+    expect(slotCentre(pole, 5.6) + 2.8).toBeGreaterThan(-6.5);
+    expect(slotCentre(second, 5.6) - slotCentre(pole, 5.6)).toBeCloseTo(-8);
+  });
 });
 
 describe('RaceOrder', () => {
@@ -73,36 +78,16 @@ describe('RaceOrder', () => {
 });
 
 describe('a field of opponents', () => {
-  it('races for 40 seconds without hard crashes, and is repeatable', () => {
-    const run = (): { hardest: number; state: number[]; slowest: number } => {
-      const walls = new TrackWalls(bakuTrack);
-      const sim = new Simulation(bakuTrack, new WallCollider(walls.segments));
-      const profile = new SpeedProfile(bakuTrack, FORMULA_SPEC);
-      const drivers = startGrid(8).map((slot, i) => {
-        sim.addCar(FORMULA_SPEC, 300 - slot.back, slot.offset);
-        const style = { pace: 0.9 + ((i * 7) % 10) * 0.009, line: ((i * 5) % 7) * 0.5 - 1.5 };
-        return new RaceDriver(bakuTrack, profile, sim.cars, style, SIM_DT);
-      });
-      const inputs: CarInput[] = [];
-      let hardest = 0;
-      for (let t = 0; t < 40 / SIM_DT; t++) {
-        sim.cars.forEach((car, i) => {
-          const input = drivers[i]?.control(car);
-          if (input) inputs[i] = input;
-        });
-        for (const e of sim.step(inputs)) hardest = Math.max(hardest, e.impact);
-      }
-      return {
-        hardest,
-        state: sim.cars.flatMap((c) => [c.x, c.y, c.heading]),
-        slowest: Math.min(...sim.cars.map((c) => bakuTrack.wrap(c.lapDistance - 300 + 100))),
-      };
-    };
+  it('races off the grid for 60 seconds without hard contact, and is repeatable', () => {
+    const run = (): RaceResult =>
+      runRace(bakuTrack, { cars: 10, laps: 9, startAt: 0, maxTime: 60 });
     const first = run();
-    expect(first.hardest).toBeLessThan(12);
+    const carHits = first.hits.filter((h) => h.kind === 'car').map((h) => h.impact);
+    const wallHits = first.hits.filter((h) => h.kind === 'wall').map((h) => h.impact);
+    expect(Math.max(0, ...carHits)).toBeLessThan(4);
+    expect(Math.max(0, ...wallHits)).toBeLessThan(3);
+    expect(first.stuckTime).toBe(0);
+    expect(first.backwards).toBeLessThan(1);
     expect(run().state).toEqual(first.state);
-    // everyone got going: the last car is well over a kilometre up the road
-    expect(first.slowest).toBeGreaterThan(1000);
-    console.log('hardest', first.hardest.toFixed(1), 'slowest', first.slowest.toFixed(0));
   });
 });

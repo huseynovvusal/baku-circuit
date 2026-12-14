@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { edgeField } from '@/render/ground/edgeField';
+import { tileAction } from '@/render/GroundRenderer';
 import { groundColour, paintShows, type GroundPixel } from '@/render/GroundTexture';
 import { bakuTrack, bakuWorld } from '@/world/baku';
 import { cornerSpans, lapDelta, racingLine } from '@/world/ground/corners';
@@ -206,5 +207,21 @@ describe('ground texture', () => {
       10,
     );
     expect(lum(kerb)).toBeGreaterThan(lum(inside));
+  });
+});
+
+describe('ground tiles on screen', () => {
+  it('never leaves a hole: past the budget a missing tile gets a coarse stand-in', () => {
+    for (const have of ['none', 'coarse', 'full'] as const)
+      for (const may of [true, false]) expect(tileAction(have, may)).not.toBe('skip');
+    expect(tileAction('none', false)).toBe('coarse');
+    expect(tileAction('coarse', false)).toBe('draw');
+  });
+
+  it('builds missing and coarse tiles in full while the budget lasts', () => {
+    expect(tileAction('none', true)).toBe('build');
+    expect(tileAction('coarse', true)).toBe('build');
+    expect(tileAction('full', true)).toBe('draw');
+    expect(tileAction('full', false)).toBe('draw');
   });
 });

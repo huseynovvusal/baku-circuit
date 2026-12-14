@@ -159,7 +159,7 @@ export class RaceDriver implements Driver {
     const beside = around.filter(
       (n) =>
         overlapping(n, len, 1.5) ||
-        (n.gap < 0 && n.gap > -(len + 4) && Math.abs(n.offset - car.trackOffset) > 1.2),
+        (n.gap < 0 && n.gap > -(len + 2) && Math.abs(n.offset - car.trackOffset) > 1.2),
     );
     const wanted = chooseLine({ current: car.trackOffset, home, room, beside, pass: passing });
     // change lines on the straights; in a bend only slowly, so the car does not swerve while turning

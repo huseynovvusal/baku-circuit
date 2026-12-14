@@ -19,7 +19,6 @@ const EDGE_CAP = M;
 const MAX_TILES = 256;
 /** Milliseconds of tile building allowed per frame when the caller gives a normal budget. */
 const FRAME_MS = 3;
-const DBG = { holes: 0, frames: 0, ms: 0, holeFrames: 0 };
 
 interface Tile {
   readonly surface: Canvas;
@@ -123,12 +122,7 @@ export class GroundRenderer {
           continue;
         }
         if (!tile) {
-          if (!mayBuild()) {
-            DBG.holes++;
-            ctx.fillStyle = '#ff00ff';
-            ctx.fillRect(cx * CS, cy * CS, CS, CS);
-            continue;
-          }
+          if (!mayBuild()) continue;
           left--;
           built++;
           tile = this.build(cx, cy);
@@ -149,9 +143,6 @@ export class GroundRenderer {
       this.tiles.set(GroundRenderer.key(cx, cy), tile);
     }
     if (this.tiles.size > MAX_TILES) this.trim(MAX_TILES - 32);
-    DBG.frames++;
-    DBG.ms += performance.now() - started;
-    document.documentElement.dataset.groundDbg = JSON.stringify(DBG);
   }
 
   /** Leave a mark on the ground at a world position (metres), size in game pixels. Only built tiles are marked. */

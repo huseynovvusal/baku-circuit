@@ -3,6 +3,8 @@ import { shade, type Rgb } from '@/core/color';
 /** Fixed colours shared by every car. */
 export const TYRE = 0x2c2d34;
 export const TYRE_WALL = 0x1d1e24;
+/** the faint scrubbed lines across a turning tyre's tread */
+export const TYRE_TREAD = 0x3a3b43;
 export const RIM = 0x9a9ca8;
 export const RIM_DARK = 0x4a4c56;
 export const HUB = 0x2f3038;

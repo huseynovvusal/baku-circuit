@@ -89,11 +89,15 @@ export function runRace(track: Track, setup: RaceSetup): RaceResult {
   const grid = startGrid(setup.cars);
   const place = Math.min(PLAYER_GRID_PLACE, setup.cars - 1);
   const drivers: RaceDriver[] = [];
-  grid.forEach((slot, i) => {
+  // the same order as the game: the player's place first (car 0), then the rest of the grid
+  const lineUp = [place, ...grid.map((_, i) => i).filter((i) => i !== place)];
+  for (const i of lineUp) {
+    const slot = grid[i];
+    if (!slot) continue;
     sim.addCar(FORMULA_SPEC, setup.startAt + slotCentre(slot, FORMULA_SPEC.length), slot.offset);
     const style = i === place ? { pace: 1, line: 0 } : gameStyle(i);
     drivers.push(new RaceDriver(track, profile, sim.cars, style, SIM_DT));
-  });
+  }
 
   const n = sim.cars.length;
   const minImpact = setup.minImpact ?? 3;
