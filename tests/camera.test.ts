@@ -83,14 +83,16 @@ const bendAt =
     Math.abs(d - at) < 16 ? 1 / 20 : 0;
 
 describe('crispLevels', () => {
-  it('keeps every level on whole device pixels', () => {
+  it('offers at most one modest step, on whole device pixels', () => {
     expect(crispLevels(1)).toEqual([1]);
-    expect(crispLevels(2)).toEqual([1, 1.5, 2]);
-    expect(crispLevels(3)).toEqual([1, 4 / 3, 5 / 3]);
-    expect(crispLevels(4)).toEqual([1, 1.25, 1.5]);
-    for (const k of [2, 3, 4, 5])
-      for (const z of crispLevels(k))
-        expect(Number.isInteger(Math.round(z * k * 1e9) / 1e9)).toBe(true);
+    expect(crispLevels(2)).toEqual([1]);
+    expect(crispLevels(3)).toEqual([1, 4 / 3]);
+    expect(crispLevels(4)).toEqual([1, 1.25]);
+    for (const k of [3, 4, 5, 6])
+      for (const z of crispLevels(k)) {
+        expect(z).toBeLessThanOrEqual(1.34);
+        expect(Math.abs(z * k - Math.round(z * k))).toBeLessThan(1e-9);
+      }
   });
 });
 
@@ -141,23 +143,23 @@ describe('Director', () => {
 
   it('rests only on crisp levels and eases between them', () => {
     const d = new Director();
-    d.setLevels(crispLevels(2));
+    d.setLevels(crispLevels(3));
     const t = road((s) => (s > 400 && s < 700 ? 7.6 : 14));
     d.update(t, { lapDistance: 0, speed: 50 }, 0, true);
     expect(d.zoom).toBe(1);
     const zooms = run(d, t, 0, 50, 8);
-    expect(Math.max(...zooms)).toBe(2);
+    expect(Math.max(...zooms)).toBe(4 / 3);
     let last = zooms[0] ?? 1;
     for (const z of zooms) {
       expect(Math.abs(z - last)).toBeLessThan(0.05);
       last = z;
     }
-    expect([1, 1.5, 2]).toContain(d.zoom);
+    expect([1, 4 / 3]).toContain(d.zoom);
   });
 
   it('is fully closed in before the narrow part starts', () => {
     const d = new Director();
-    d.setLevels(crispLevels(2));
+    d.setLevels(crispLevels(3));
     const t = road((s) => (s > 400 ? 7.6 : 14));
     d.update(t, { lapDistance: 0, speed: 30 }, 0, true);
     let atEntry = 0;
@@ -166,12 +168,12 @@ describe('Director', () => {
       const z = d.update(t, { lapDistance: s, speed: 30 }, 1 / 60);
       if (s <= 400) atEntry = z;
     }
-    expect(atEntry).toBe(2);
+    expect(atEntry).toBe(4 / 3);
   });
 
   it('does not pump between levels faster than the hold time', () => {
     const d = new Director();
-    d.setLevels(crispLevels(2));
+    d.setLevels(crispLevels(3));
     // the road flips between narrow and wide every 10 m
     const t = road((s) => (Math.floor(s / 10) % 2 === 0 ? 7.6 : 14));
     d.update(t, { lapDistance: 0, speed: 3 }, 0, true);
@@ -187,7 +189,7 @@ describe('Director', () => {
 
   it('never pulls back while the car brakes hard', () => {
     const d = new Director();
-    d.setLevels(crispLevels(2));
+    d.setLevels(crispLevels(3));
     // a bend over the first 200 m, then open road
     const t = road(undefined, (s) => (s < 200 ? 1 / 20 : 0));
     d.update(t, { lapDistance: 0, speed: 60 }, 0, true);
@@ -198,16 +200,29 @@ describe('Director', () => {
     for (let i = 0; i < 90; i++) {
       v -= 20 / 60;
       d.update(t, { lapDistance: i < 30 ? 30 + i : 300 + i, speed: v }, 1 / 60);
-      expect(d.zoom).toBe(1.5);
+      expect(d.zoom).toBe(4 / 3);
     }
     // braking over: now it may widen
     for (let i = 0; i < 120; i++) d.update(t, { lapDistance: 400 + i, speed: 40 }, 1 / 60);
     expect(d.zoom).toBe(1);
   });
 
+  it('closes in only while the player still sees two seconds ahead', () => {
+    const t = road(() => 7.6);
+    const at = (speed: number): number => {
+      const d = new Director();
+      d.setLevels(crispLevels(3));
+      // 44 m visible at the base view: 33 m at 4/3, two seconds up to 16.5 m/s
+      d.update(t, { lapDistance: 0, speed }, 0, true, 44);
+      return d.zoom;
+    };
+    expect(at(14)).toBe(4 / 3);
+    expect(at(20)).toBe(1);
+  });
+
   it('a screen with one level never zooms', () => {
     const d = new Director();
-    d.setLevels(crispLevels(1));
+    d.setLevels(crispLevels(2));
     const zooms = run(
       d,
       road(() => 7.6),

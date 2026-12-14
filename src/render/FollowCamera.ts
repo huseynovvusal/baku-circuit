@@ -63,6 +63,8 @@ export class FollowCamera {
   /** lead from the car to the look point, metres at the widest view */
   private lookX = 0;
   private lookY = 0;
+  /** metres of ground from the look point up to the top of the screen at the base view; set by update() */
+  private aheadOfAnchor = 44;
   // world metres -> pixels: sx = a*x + c*y + e, sy = b*x + d*y + f
   private a = 1;
   private b = 0;
@@ -114,7 +116,14 @@ export class FollowCamera {
             travel + sign(off) * (MAX_OFF + (Math.abs(off) - MAX_OFF) * Math.max(0, 1 - dt * 5));
       }
     }
-    this.director.update(track, car, dt, snap);
+    // what the player sees ahead of the car: anchor to the top of the screen plus the lead below the anchor
+    this.director.update(
+      track,
+      car,
+      dt,
+      snap,
+      this.aheadOfAnchor + Math.hypot(this.lookX, this.lookY),
+    );
     const k = snap ? 1 : Math.min(1, dt * LOOK_RATE);
     const lead = v * LEAD_SECONDS > LEAD_MAX ? LEAD_MAX / v : LEAD_SECONDS;
     let tx = car.vx * lead;
@@ -193,6 +202,7 @@ export class FollowCamera {
    * Everything is drawn on whole pixels; the leftover fraction is kept in subX/subY so the canvas can slide.
    */
   update(anchorX: number, anchorY: number, jitterX = 0, jitterY = 0): void {
+    this.aheadOfAnchor = anchorY / (PX_PER_M * SQUASH);
     this.place();
     this.phi = -Math.PI / 2 - this.angle;
     const cs = Math.cos(this.phi);

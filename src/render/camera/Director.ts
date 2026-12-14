@@ -20,7 +20,7 @@ export const enum Framing {
   Wide = 0,
   /** a slow corner ahead, or a slow car */
   Near = 1,
-  /** narrow and walled in (the castle section): the closest view */
+  /** narrow and walled in (the castle section): as close as the screen allows */
   Close = 2,
 }
 
@@ -70,25 +70,28 @@ const STEP_SECONDS = 0.7;
 const ONE_STEP = Math.log(1.5);
 /** Decelerating harder than this (m/s^2) is a braking zone: the view may close in, but not pull back. */
 const HARD_BRAKING = 12;
-/** The closest view a crisp level may give: more and the car fills the screen. */
-const MAX_ZOOM = 2;
-const NEAR_MAX = 1.5;
+/**
+ * The closest view, as a share of the base view: the camera closes in modestly or not at all. About 5/4;
+ * 4/3 passes so that a screen with k = 3 gets its one crisp step.
+ */
+const MAX_ZOOM = 1.34;
+/**
+ * Seconds of track the player must see ahead of the car at its speed before the view may close in, and the
+ * smaller margin that keeps it there.
+ */
+const SIGHT_IN = 2;
+const SIGHT_STAY = 1.7;
 
 /**
- * Crisp zoom levels for a screen where a game pixel is `k` device pixels: [wide, near, close]. Every level
- * makes a game pixel a whole number of device pixels ((k + n) / k), so the picture never shimmers at rest.
- * The near view is never closer than 3/2 and the close view never closer than 2; a level that would be is
- * left out (a low-density screen with k = 1 keeps the widest view only).
+ * Crisp zoom levels for a screen where a game pixel is `k` device pixels, widest first. Every level makes a
+ * game pixel a whole number of device pixels ((k + 1) / k), so the picture never shimmers at rest. There is
+ * at most one step in, and only where it is no closer than MAX_ZOOM: k = 3 gives [1, 4/3], k = 4 [1, 5/4],
+ * k = 1 and k = 2 keep the base view ([1]), because their one step (2 and 3/2) would be too close.
  */
 export function crispLevels(k: number): number[] {
   const n = Math.max(1, Math.round(k));
-  const levels = [1];
   const near = (n + 1) / n;
-  if (near > NEAR_MAX) return levels;
-  levels.push(near);
-  const close = (n + 2) / n;
-  if (close <= MAX_ZOOM) levels.push(close);
-  return levels;
+  return near <= MAX_ZOOM ? [1, near] : [1];
 }
 
 /**
@@ -130,7 +133,7 @@ export function framingFor(road: RoadAhead, speed: number, current: Framing): Fr
 }
 
 /**
- * Picks how close the chase camera sits: reads the track ahead of the car (width over the next 1.3 s of travel,
+ * Picks how close the chase camera sits (modestly: one crisp step at most, never hiding the next two seconds): reads the track ahead of the car (width over the next 1.3 s of travel,
  * the bends it must brake for) and its speed, and eases between crisp zoom levels. It rests only on a level from
  * `crispLevels`; a change holds for at least MIN_HOLD seconds, and a braking car never sees the view pull back.
  * Deterministic: everything comes in through `update`.
@@ -189,9 +192,16 @@ export class Director {
 
   /**
    * Advance by `dt` seconds and return the zoom for this frame. `snap` jumps straight to the framing the
-   * road asks for (the first frame).
+   * road asks for (the first frame). `sight` is how many metres of track the player sees ahead of the car at
+   * the base view: a closer view is used only while it still shows SIGHT_IN seconds of travel.
    */
-  update(track: TrackReading, car: ShotSubject, dt: number, snap = false): number {
+  update(
+    track: TrackReading,
+    car: ShotSubject,
+    dt: number,
+    snap = false,
+    sight = Infinity,
+  ): number {
     if (dt > 0 && this.lastSpeed >= 0) {
       const a = (car.speed - this.lastSpeed) / dt;
       this.accel += (a - this.accel) * Math.min(1, dt * 8);
@@ -203,6 +213,10 @@ export class Director {
       const later = readAhead(track, car.lapDistance, car.speed, PULL_BACK_SLACK);
       // something as tight as now is coming soon: stay as we are rather than widen for a moment
       want = Math.min(this.framing, Math.max(want, framingFor(later, car.speed, this.framing)));
+    }
+    if (want !== Framing.Wide) {
+      const seconds = this.framing === Framing.Wide ? SIGHT_IN : SIGHT_STAY;
+      if (sight / this.levelOf(want) < seconds * car.speed) want = Framing.Wide;
     }
     if (snap) {
       this.framing = want;
