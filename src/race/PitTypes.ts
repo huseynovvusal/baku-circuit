@@ -1,0 +1,57 @@
+/**
+ * The small contract between pit stops (PitControl, the drivers that use the pit lane) and tyre strategy
+ * (the tyre model and the AI strategy, built elsewhere). Kept tiny on purpose.
+ */
+
+/** Dry tyre compounds. Same values as the tyre model's own `Compound`. */
+export type Compound = 'soft' | 'medium' | 'hard';
+
+/** What a strategy may look at when it decides whether a car boxes. */
+export interface PitCarState {
+  /** laps completed by this car */
+  readonly lapsDone: number;
+  /** race distance, laps */
+  readonly raceLaps: number;
+  /** stops made so far this race */
+  readonly stops: number;
+}
+
+/**
+ * Decides when a computer car boxes and what it gets. Asked once per lap and car, before the pit entry; must
+ * be deterministic (same arguments, same answer) because every machine of a multiplayer race asks it.
+ */
+export interface PitStrategy {
+  /** Should car `carIndex` box at the end of the lap it is driving now? `lap` = laps completed so far. */
+  wantsPit(carIndex: number, lap: number, state: PitCarState): boolean;
+  /** The compound fitted at the car's next stop. */
+  nextCompound(carIndex: number): Compound;
+}
+
+/** No computer car ever boxes (until a tyre strategy is plugged in); fresh mediums if one does. */
+export const NO_STOPS: PitStrategy = {
+  wantsPit: () => false,
+  nextCompound: () => 'medium',
+};
+
+/** Box at the end of the given laps (1-based; tests, probes and the `?box=` URL), hards fitted. */
+export function fixedStops(laps: readonly number[], carIds?: readonly number[]): PitStrategy {
+  const who = carIds ? new Set(carIds) : null;
+  return {
+    wantsPit: (carIndex, lap) => (who === null || who.has(carIndex)) && laps.includes(lap + 1),
+    nextCompound: () => 'hard',
+  };
+}
+
+/** Pit penalties that must be served in the lane. Time penalties are served at a stop (or added at the flag). */
+export type PitPenaltyKind = 'driveThrough' | 'stopGo';
+
+/** Laps a car has to serve a drive-through or stop-go before it is shown the black flag. */
+export const SERVE_WITHIN_LAPS = 3;
+/** A stop-go holds the car this long in its box, without work, seconds. */
+export const STOP_GO_SECONDS = 10;
+/** A normal stop: crew work, seconds (fixed, no dice). */
+export const STOP_SECONDS = 2.4;
+/** Being over the limit by more than this in the limit zone is speeding, km/h. */
+export const SPEEDING_TOLERANCE_KMH = 1;
+/** Time penalty for speeding in the pit lane, seconds. */
+export const SPEEDING_PENALTY = 5;

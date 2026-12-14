@@ -32,7 +32,9 @@ export const PAD = {
 export function padInput(pad: PadState): CarInput {
   const raw = pad.axes[0] ?? 0;
   const stick =
-    Math.abs(raw) < DEAD_ZONE ? 0 : (Math.sign(raw) * (Math.abs(raw) - DEAD_ZONE)) / (1 - DEAD_ZONE);
+    Math.abs(raw) < DEAD_ZONE
+      ? 0
+      : (Math.sign(raw) * (Math.abs(raw) - DEAD_ZONE)) / (1 - DEAD_ZONE);
   const dpad = (held(pad, PAD.right) ? 1 : 0) - (held(pad, PAD.left) ? 1 : 0);
   return {
     ...NO_INPUT,

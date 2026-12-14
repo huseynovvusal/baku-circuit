@@ -94,7 +94,10 @@ export function card(
 }
 
 /** A full-screen layer of the shell; `kind` picks the backdrop ('pg-shade' centred, 'pg-side' left). */
-export function layer(kind: 'pg-shade' | 'pg-side' | 'pg-title', ...children: HTMLElement[]): HTMLElement {
+export function layer(
+  kind: 'pg-shade' | 'pg-side' | 'pg-title',
+  ...children: Element[]
+): HTMLElement {
   const el = document.createElement('div');
   el.className = `pg-layer ${kind}`;
   el.append(...children);

@@ -35,6 +35,8 @@ export class TitleScreen implements ShellScreen {
     seriesName.textContent = 'QRAN PRİ · 2026 MÖVSÜMÜ';
     series.append(mark, seriesName);
     const h1 = document.createElement('h1');
+    // an English name: no Azerbaijani dotted capital I
+    h1.lang = 'en';
     const accent = document.createElement('span');
     accent.textContent = 'Grand Prix';
     h1.append('Pixel', accent);

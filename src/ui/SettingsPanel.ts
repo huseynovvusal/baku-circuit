@@ -59,7 +59,10 @@ export class SettingsPanel implements ShellScreen {
     );
     const hint = document.createElement('span');
     hint.textContent = '↑↓ SEÇ · ←→ DƏYİŞ · ESC GERİ';
-    this.root = layer('pg-shade', card('AYARLAR', 'YADDA SAXLANILIR', body, [hint, button('GERİ', back)]));
+    this.root = layer(
+      'pg-shade',
+      card('AYARLAR', 'YADDA SAXLANILIR', body, [hint, button('GERİ', back)]),
+    );
     this.refresh(store.settings);
     this.unsubscribe = store.onChange((s) => {
       this.refresh(s);

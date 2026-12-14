@@ -5,7 +5,7 @@ import type { Pt } from './types';
 /** Half width of the lane between the pit wall and the garage fronts, metres (10 m lane). */
 export const PIT_LANE_HALF = 5;
 /** Half width of the entry and exit strips on the edge of the track, metres (the track barrier is their outer wall). */
-export const PIT_STRIP_HALF = 1.5;
+export const PIT_STRIP_HALF = 1.2;
 /** Painted asphalt half width of the walled lane, metres. */
 export const PIT_ASPHALT_HALF = 4.5;
 /** Line between the fast lane (track side) and the working lane (garage side), metres right of the lane centre. */

@@ -2,13 +2,7 @@ import { RaceDriver } from '@/ai/RaceDriver';
 import { rollingSpeed, SpeedProfile } from '@/ai/SpeedProfile';
 import { FORMULA_SPEC } from '@/sim/CarSpec';
 import { SIM_DT, Simulation } from '@/sim/Simulation';
-import {
-  fitTyres,
-  TYRES_ON,
-  worstWear,
-  type Compound,
-  type TyreSettings,
-} from '@/sim/Tyres';
+import { fitTyres, TYRES_ON, worstWear, type Compound, type TyreSettings } from '@/sim/Tyres';
 import { WallCollider } from '@/sim/WallCollider';
 import type { Track } from '@/world/track';
 import { TrackWalls } from '@/world/TrackWalls';

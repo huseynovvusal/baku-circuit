@@ -45,7 +45,7 @@ export const TRACK_TEMP = 38;
 export const CLIFF = 0.75;
 
 /** Grip lost per unit of wear before the cliff, and the extra loss at full wear. */
-const WEAR_SLOPE = 0.07;
+const WEAR_SLOPE = 0.045;
 const CLIFF_LOSS = 0.25;
 /** Grip lost per degree under and over the window, and the floors. */
 const COLD_SLOPE = 0.0035;

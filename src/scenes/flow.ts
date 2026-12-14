@@ -104,16 +104,16 @@ export class UiFlow {
   }
 }
 
-/** A weekend from the start: practice first, the standard grid until qualifying sets one. */
+/** A weekend from the start: practice first, the standard grid until qualifying sets one; the player drives. */
 export function weekendStart(c: WeekendChoice): WeekendChoice {
-  return { ...c, session: 'practice', grid: null, weekend: true };
+  return { ...c, session: 'practice', grid: null, demo: false, weekend: true };
 }
 
-/** One race at once, from the standard grid, outside any weekend. */
+/** One race at once, from the standard grid, outside any weekend; the player drives. */
 export function quickRace(c: WeekendChoice): WeekendChoice {
   const { weekend: _weekend, ...rest } = c;
   void _weekend;
-  return { ...rest, session: 'race', grid: null };
+  return { ...rest, session: 'race', grid: null, demo: false };
 }
 
 /**

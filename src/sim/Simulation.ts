@@ -3,6 +3,7 @@ import { Car } from './Car';
 import { CarCollider } from './CarCollider';
 import { CarPhysics } from './CarPhysics';
 import type { CarSpec } from './CarSpec';
+import { applyLimiter } from './PitLimiter';
 import { updateSlipstream } from './Slipstream';
 import { stepCarTyres, TYRES_OFF, type TyreSettings } from './Tyres';
 import { NO_INPUT, type CarInput, type SimEvent } from './types';
@@ -52,7 +53,13 @@ export class Simulation {
     const tyres = this.tyres;
     // the tyres' grip from the end of the last tick is the surface grip of this one
     for (const car of this.cars)
-      this.physics.step(car, inputs[car.id] ?? NO_INPUT, tyres.enabled ? car.tyres.grip : 1, SIM_DT);
+      this.physics.step(
+        car,
+        // the pit limiter button cuts the power above the pit speed limit
+        applyLimiter(car, inputs[car.id] ?? NO_INPUT),
+        tyres.enabled ? car.tyres.grip : 1,
+        SIM_DT,
+      );
     this.contacts.resolve(this.cars, events);
     for (const car of this.cars) {
       // walls last: whatever the cars did to each other, nobody ends a tick inside a barrier
