@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { FixedLoop } from '@/core/FixedLoop';
-import { angleCount } from '@/render/BakedSprite';
+import { angleCount, trimCells } from '@/render/BakedSprite';
 import { blendPose, emptyPose, type CarPose } from '@/render/CarLayer';
+import { Scene, type SceneItem } from '@/render/Scene';
 
 const pose = (x: number, y: number, heading: number, lapDistance = 0): CarPose => ({
   x,
@@ -69,7 +70,51 @@ describe('angleCount', () => {
     const n = angleCount(64, 74, 10_000);
     expect(n).toBeGreaterThan(64);
     expect((2 * Math.PI * 74) / n).toBeLessThanOrEqual(4.01);
-    expect(angleCount(16, 260, 113_000)).toBe(16);
-    expect(angleCount(16, 500, 10)).toBe(128);
+    expect(angleCount(32, 260, 113_000)).toBe(32);
+    expect(angleCount(32, 500, 10)).toBe(128);
+  });
+
+  it('gives thin turning props such as signs at least 64 angles, round small ones what they asked', () => {
+    expect(angleCount(32, 20, 800)).toBe(64);
+    expect(angleCount(8, 28, 1000)).toBe(8);
+  });
+});
+
+describe('Scene.markCovered', () => {
+  const item = (x0: number, y0: number, watch = false): SceneItem => ({
+    depth: y0,
+    draw: () => undefined,
+    box: { x0, y0, x1: x0 + 10, y1: y0 + 10 },
+    ...(watch ? { covered: false } : {}),
+  });
+
+  it('marks an item covered only when a later item overlaps it', () => {
+    const car = item(0, 0, true);
+    Scene.markCovered([car, item(20, 5)]);
+    expect(car.covered).toBe(false);
+    Scene.markCovered([car, item(5, 5)]);
+    expect(car.covered).toBe(true);
+    Scene.markCovered([item(5, -5), car]);
+    expect(car.covered).toBe(false);
+  });
+
+  it('takes an item without a box as covering', () => {
+    const car = item(0, 0, true);
+    Scene.markCovered([car, { depth: 50, draw: () => undefined }]);
+    expect(car.covered).toBe(true);
+  });
+});
+
+describe('trimCells', () => {
+  it('finds the drawn box of each cell, and nothing for an empty one', () => {
+    // two 4x3 cells side by side in an 8x3 atlas, plus an empty third on a second row
+    const W = 8;
+    const solid = new Uint8Array(W * 6);
+    solid[1 * W + 1] = 1;
+    solid[2 * W + 2] = 1;
+    solid[0 * W + 7] = 1;
+    expect(Array.from(trimCells(solid, W, 3, 2, 4, 3))).toEqual([
+      1, 1, 2, 2, 3, 0, 1, 1, 0, 0, 0, 0,
+    ]);
   });
 });

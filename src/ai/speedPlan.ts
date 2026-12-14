@@ -56,6 +56,8 @@ export interface LeadCar {
   /** metres from the follower's nose to the lead's tail, minus the room the follower wants to keep */
   readonly room: number;
   readonly speed: number;
+  /** how hard the lead is slowing down right now, m/s^2 (0 when not) */
+  readonly decel: number;
   /** the lead's likely speed `s` metres ahead of where it is now */
   readonly plan: (s: number) => number;
 }
@@ -69,8 +71,14 @@ const LEAD_ACCEL = 8;
  * With negative room the follower is too close already and drops back in proportion.
  */
 export function followSpeed(lead: LeadCar, m: BrakeModel, horizon: number, step: number): number {
+  const v2 = lead.speed * lead.speed;
+  // a lead that is braking may keep braking that hard: it could be stuck behind someone itself
   const at = (s: number): number =>
-    Math.min(lead.plan(s), Math.sqrt(lead.speed * lead.speed + 2 * LEAD_ACCEL * s));
+    Math.min(
+      lead.plan(s),
+      Math.sqrt(v2 + 2 * LEAD_ACCEL * s),
+      Math.sqrt(Math.max(0, v2 - 2 * lead.decel * s)),
+    );
   if (lead.room <= 0) return Math.max(0, lead.speed + lead.room * 1.5);
   let best = entrySpeed(lead.speed, lead.room, m);
   for (let s = step; s <= horizon; s += step)

@@ -130,12 +130,15 @@ export interface TextPlacement {
   readonly font?: FontSize;
   /** every glyph pixel becomes a square of this many voxels */
   readonly scale?: number;
+  /** and this many times taller again: 2 gives tall, narrow figures for number boards */
+  readonly stretch?: number;
 }
 
 /** Write text upright on a vertical plane of the model (x across, z up). Unknown characters are skipped. */
 export function writeText(v: Vox, text: string, ink: Rgb, at: TextPlacement): void {
   const font = FONTS[at.font ?? 'small'];
   const k = at.scale ?? 1;
+  const kz = k * (at.stretch ?? 1);
   const dir = at.mirrored ? -1 : 1;
   [...text].forEach((ch, i) => {
     const rows = font.glyphs[ch];
@@ -144,10 +147,9 @@ export function writeText(v: Vox, text: string, ink: Rgb, at: TextPlacement): vo
       for (let c = 0; c < font.width; c++) {
         if (row[c] !== '#') continue;
         for (let a = 0; a < k; a++)
-          for (let b = 0; b < k; b++) {
+          for (let b = 0; b < kz; b++) {
             const u = (i * (font.width + 1) + c) * k + a;
-            const x = at.mirrored ? at.x - u : at.x + dir * u;
-            v.set(x, at.y, at.zTop - r * k - b, ink, at.kind ?? VoxKind.Flat);
+            v.set(at.x + dir * u, at.y, at.zTop - r * kz - b, ink, at.kind ?? VoxKind.Flat);
           }
       }
     });

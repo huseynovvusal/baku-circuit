@@ -1,5 +1,17 @@
 import type { FollowCamera } from './FollowCamera';
 
+/** A screen rectangle in game pixels. */
+export interface ScreenBox {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+export function boxesOverlap(a: Readonly<ScreenBox>, b: Readonly<ScreenBox>): boolean {
+  return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+}
+
 /**
  * One thing standing on the ground: a building, a tree, a barrier, a car. The scene sorts all items by
  * `depth` and draws them back to front, so nearer things cover farther ones.
@@ -10,6 +22,16 @@ export interface SceneItem {
   draw(ctx: CanvasRenderingContext2D, cam: FollowCamera): void;
   /** Optional ground shadow, drawn in solid black on the shadow layer (blended at 30% afterwards). */
   drawShadow?(ctx: CanvasRenderingContext2D, cam: FollowCamera): void;
+  /**
+   * The screen area this item can paint this frame, set when it is collected. An item without one is
+   * taken to cover anything drawn before it.
+   */
+  box?: ScreenBox;
+  /**
+   * Items that want to know whether something is drawn over them set this to false when collected; the
+   * scene sets it to true when a later item may cover them.
+   */
+  covered?: boolean;
 }
 
 /** A source of scene items (buildings, track-side props, cars...). */
@@ -40,11 +62,27 @@ export class Scene {
     items.length = 0;
     for (const layer of this.layers) layer.collect(cam, width, height, items);
     items.sort((p, q) => p.depth - q.depth);
+    Scene.markCovered(items);
     shadows.clearRect(0, 0, width, height);
     for (const it of items) it.drawShadow?.(shadows, cam);
     ctx.globalAlpha = 0.3;
     ctx.drawImage(shadows.canvas, 0, 0);
     ctx.globalAlpha = 1;
     for (const it of items) it.draw(ctx, cam);
+  }
+
+  /** For every item that asks (`covered` defined), whether a later item in draw order may paint over it. */
+  static markCovered(items: readonly SceneItem[]): void {
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (it?.covered === undefined) continue;
+      const box = it.box;
+      let covered = false;
+      for (let j = i + 1; j < items.length && !covered; j++) {
+        const other = items[j]?.box;
+        covered = !box || !other || boxesOverlap(box, other);
+      }
+      it.covered = covered;
+    }
   }
 }

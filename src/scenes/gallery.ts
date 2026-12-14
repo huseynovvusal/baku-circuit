@@ -11,7 +11,7 @@ import { VoxelModel } from '@/voxel/VoxelModel';
 /**
  * Model sheet, a development view opened with ?scene=gallery.
  *   ?scene=gallery                          every model once, with its name
- *   ?scene=gallery&model=<id>               one model from 8 sides, with its shadow (ids: the prop ids, car0..car5)
+ *   ?scene=gallery&model=<id>               one model from 8 sides, with its shadow (ids: the prop ids, car0..car19)
  *   ?scene=gallery&model=<id>&angles=16     from 16 sides (any number from 1 to 32)
  *   ?scene=gallery&model=<id>,<id>,...      several models, each from that many sides
  *   &zoom=<n>                               screen pixels per game pixel; chosen to fit when left out
@@ -32,6 +32,8 @@ const ZOOMS = [4, 3, 2, 1, 0.5] as const;
 interface Exhibit {
   readonly label: string;
   readonly model: VoxelModel;
+  /** game pixels per voxel of the model */
+  readonly scale: number;
   readonly angle: number;
   draw(ctx: CanvasRenderingContext2D, x: number, y: number): void;
   drawShadow(ctx: CanvasRenderingContext2D, x: number, y: number): void;
@@ -58,7 +60,10 @@ interface Sheet {
 }
 
 function reachOf(e: Exhibit): Reach {
-  const { sw, sh, n } = e.model;
+  const k = e.scale;
+  const sw = e.model.sw * k;
+  const sh = e.model.sh * k;
+  const n = e.model.n * k;
   const c = Math.abs(Math.cos(e.angle));
   const s = Math.abs(Math.sin(e.angle));
   const halfX = Math.ceil((sw * c + sh * s) / 2) + 1;
@@ -72,10 +77,11 @@ function reachOf(e: Exhibit): Reach {
   };
 }
 
-function spriteExhibit(label: string, sprite: BakedSprite, angle: number): Exhibit {
+function spriteExhibit(label: string, sprite: BakedSprite, angle: number, scale: number): Exhibit {
   return {
     label,
     model: sprite.model,
+    scale,
     angle,
     draw: (ctx, x, y) => {
       sprite.draw(ctx, x, y, angle);
@@ -94,6 +100,7 @@ function carExhibit(label: string, model: VoxelModel, live: LiveStack, angle: nu
   return {
     label,
     model,
+    scale: 1,
     angle,
     draw: (ctx, x, y) => {
       live.draw(ctx, model, x, y, angle);
@@ -118,8 +125,9 @@ function overview(): Exhibit[] {
   const catalog = new PropCatalog();
   return [
     ...PROP_IDS.map((id) => {
-      const angle = PROP_SPECS[id].aligned ? SHEET_ANGLE : 0;
-      return spriteExhibit(id, catalog.get(id), id === 'maidenTower' ? 0 : angle);
+      const spec = PROP_SPECS[id];
+      const angle = spec.aligned && id !== 'maidenTower' ? SHEET_ANGLE : 0;
+      return spriteExhibit(id, catalog.get(id), angle, spec.scale);
     }),
     ...cars.map((m, i) => carExhibit(`car${String(i)}`, m, live, SHEET_ANGLE)),
   ];
@@ -137,15 +145,18 @@ function propTurnaround(id: PropId, count: number): { exhibits: Exhibit[]; note:
     grain: spec.grain,
   });
   const t2 = performance.now();
-  const sprite = new BakedSprite(model, count);
+  const sprite = new BakedSprite(model, count, spec.scale);
   const t3 = performance.now();
   const ms = (a: number, b: number): string => `${(b - a).toFixed(0)} ms`;
   const note =
-    `${String(vox.sx)} x ${String(vox.sy)} x ${String(model.n)} voxels, ` +
+    `${String(vox.sx)} x ${String(vox.sy)} x ${String(model.n)} voxels at ${spec.scale === 1 ? '16' : '8'}/m, ` +
     `${String(spec.length)} x ${String(spec.width)} x ${String(spec.height)} m, ` +
     `build ${ms(t0, t1)}, shade ${ms(t1, t2)}, bake ${String(count)} angles ${ms(t2, t3)} ` +
     `(the game bakes ${String(spec.angles)})`;
-  return { exhibits: turnaround(count, (a) => spriteExhibit(degrees(a), sprite, a)), note };
+  return {
+    exhibits: turnaround(count, (a) => spriteExhibit(degrees(a), sprite, a, spec.scale)),
+    note,
+  };
 }
 
 function carTurnaround(index: number, count: number): Exhibit[] {
@@ -276,11 +287,11 @@ function request(): Request {
   const zoom = Number.isFinite(zoomValue) && zoomValue > 0 ? zoomValue : null;
   const ids = (q.get('model') ?? '').split(',').filter((id) => id !== '');
   const count = Math.min(32, Math.max(1, Math.round(Number(q.get('angles') ?? 8)) || 8));
-  if (ids.length === 0) return { exhibits: overview(), title: 'models (1 pixel = 0.125 m)', zoom };
+  if (ids.length === 0) return { exhibits: overview(), title: 'models (1 pixel = 1/16 m)', zoom };
   const exhibits: Exhibit[] = [];
   const notes: string[] = [];
   for (const id of ids) {
-    const car = /^car(\d)$/.exec(id);
+    const car = /^car(\d|1\d)$/.exec(id);
     if (car) exhibits.push(...carTurnaround(Number(car[1]), count));
     if (!isPropId(id)) continue;
     const t = propTurnaround(id, count);

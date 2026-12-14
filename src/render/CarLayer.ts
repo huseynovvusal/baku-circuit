@@ -3,7 +3,8 @@ import type { Car } from '@/sim/Car';
 import type { VoxelModel } from '@/voxel/VoxelModel';
 import type { FollowCamera } from './FollowCamera';
 import { LiveStack, type StackPose } from './LiveStack';
-import type { SceneItem, SceneLayer } from './Scene';
+import { SQUASH } from './projection';
+import type { SceneItem, SceneLayer, ScreenBox } from './Scene';
 
 /** Where a car is drawn: a blend of two simulation steps. Metres and radians. */
 export interface CarPose {
@@ -63,6 +64,9 @@ class CarSprite implements SceneItem {
   depth = 0;
   /** set by the layer's collect: only cars on screen get a ghost */
   visible = false;
+  /** set by the scene: something drawn later may hide part of this car */
+  covered: boolean | undefined = false;
+  readonly box: ScreenBox = { x0: 0, y0: 0, x1: 0, y1: 0 };
   /** the car as it was before the latest simulation step */
   private readonly prev: CarPose;
   /** what is drawn this frame */
@@ -122,6 +126,17 @@ class CarSprite implements SceneItem {
     ctx.globalAlpha = 1;
   }
 
+  /** Screen area the car can cover at (sx, sy), whatever way it faces. */
+  fitBox(sx: number, sy: number): void {
+    const { sw, sh, n } = this.model;
+    const r = Math.hypot(sw, sh) / 2 + 2;
+    const b = this.box;
+    b.x0 = sx - r;
+    b.x1 = sx + r;
+    b.y0 = sy - r * SQUASH - n - 2;
+    b.y1 = sy + r * SQUASH;
+  }
+
   sx(cam: FollowCamera): number {
     return cam.screenX(this.shown.x, this.shown.y);
   }
@@ -174,11 +189,14 @@ export class CarLayer implements SceneLayer {
       s.visible = !(sx < -120 || sx > width + 120 || sy < -120 || sy > height + 120);
       if (!s.visible) continue;
       s.depth = sy;
+      s.covered = false;
+      s.fitBox(sx, sy);
       out.push(s);
     }
   }
 
   drawGhosts(ctx: CanvasRenderingContext2D, cam: FollowCamera): void {
-    for (const s of this.sprites) if (s.visible) s.drawGhost(ctx, cam);
+    // only where something was drawn over the car: elsewhere the ghost would land on the car itself
+    for (const s of this.sprites) if (s.visible && s.covered === true) s.drawGhost(ctx, cam);
   }
 }

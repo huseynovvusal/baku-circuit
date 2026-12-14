@@ -11,6 +11,11 @@ interface Atlas {
   readonly ax: number;
   readonly ay: number;
   readonly cols: number;
+  /**
+   * Per angle, the part of its cell that holds pixels: x, y, w, h. Drawing only that skips the empty corners
+   * of a turned model, which are most of a long one's cell. Null: draw the whole cell.
+   */
+  readonly trim: Int16Array | null;
 }
 
 const MAX_ATLAS_WIDTH = 2048;
@@ -23,6 +28,11 @@ const TARGET_STEP_PX = 4;
 /** ...as long as the atlas stays under this many pixels (4 bytes each); 128 angles at most. */
 const MAX_ATLAS_PIXELS = 1_200_000;
 const MAX_ANGLES = 128;
+/**
+ * Sprites asked to turn in 32 steps or more (signs, barriers, stands) get at least this many. Fewer asked
+ * means a round or tiny thing: it keeps its count (round things should not follow the view at all).
+ */
+const MIN_TURNING_ANGLES = 64;
 
 export interface BakeOptions {
   /**
@@ -40,7 +50,10 @@ export interface BakeOptions {
 export function angleCount(asked: number, radiusPx: number, cellPixels: number): number {
   const smooth = Math.ceil((TAU * radiusPx) / TARGET_STEP_PX);
   const affordable = Math.floor(MAX_ATLAS_PIXELS / Math.max(1, cellPixels));
-  return Math.max(asked, Math.min(MAX_ANGLES, smooth, affordable));
+  // few angles asked means a round or tiny thing (trees, people): more would cost bake time for little
+  if (asked < MIN_TURNING_ANGLES / 2) return asked;
+  // a flat sign or board shears visibly between 32 angles, whatever its size
+  return Math.max(asked, Math.min(MAX_ANGLES, Math.max(smooth, MIN_TURNING_ANGLES), affordable));
 }
 
 /**
@@ -81,6 +94,9 @@ export class BakedSprite {
   get reachUp(): number {
     return this.body.ay * this.scale;
   }
+  get reachDown(): number {
+    return (this.body.ch - this.body.ay) * this.scale;
+  }
 
   draw(ctx: CanvasRenderingContext2D, sx: number, sy: number, angle: number): void {
     this.blit(ctx, this.body, sx, sy, angle);
@@ -100,16 +116,23 @@ export class BakedSprite {
     const N = this.baked;
     let i = Math.round((angle / TAU) * N) % N;
     if (i < 0) i += N;
+    const t = a.trim;
+    const x = t ? (t[i * 4] ?? 0) : 0;
+    const y = t ? (t[i * 4 + 1] ?? 0) : 0;
+    const w = t ? (t[i * 4 + 2] ?? 0) : a.cw;
+    const h = t ? (t[i * 4 + 3] ?? 0) : a.ch;
+    if (w <= 0 || h <= 0) return;
+    const k = this.scale;
     ctx.drawImage(
       a.canvas,
-      (i % a.cols) * a.cw,
-      Math.floor(i / a.cols) * a.ch,
-      a.cw,
-      a.ch,
-      Math.round(sx) - a.ax * this.scale,
-      Math.round(sy) - a.ay * this.scale,
-      a.cw * this.scale,
-      a.ch * this.scale,
+      (i % a.cols) * a.cw + x,
+      Math.floor(i / a.cols) * a.ch + y,
+      w,
+      h,
+      Math.round(sx) + (x - a.ax) * k,
+      Math.round(sy) + (y - a.ay) * k,
+      w * k,
+      h * k,
     );
   }
 
@@ -135,12 +158,16 @@ export class BakedSprite {
       }
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    this.hardenAndOutline(ctx, canvas.width, canvas.height);
-    return { canvas, cw, ch, ax, ay, cols };
+    const solid = this.hardenAndOutline(ctx, canvas.width, canvas.height);
+    const trim = trimCells(solid, canvas.width, N, cols, cw, ch);
+    return { canvas, cw, ch, ax, ay, cols, trim };
   }
 
-  /** Make every pixel fully opaque or fully clear, then draw a dark line around the finished stack. */
-  private hardenAndOutline(ctx: CanvasRenderingContext2D, W: number, H: number): void {
+  /**
+   * Make every pixel fully opaque or fully clear, then draw a dark line around the finished stack.
+   * @returns per pixel, 1 where anything is drawn (body or outline)
+   */
+  private hardenAndOutline(ctx: CanvasRenderingContext2D, W: number, H: number): Uint8Array {
     const img = ctx.getImageData(0, 0, W, H);
     const d = img.data;
     const solid = new Uint8Array(W * H);
@@ -164,6 +191,8 @@ export class BakedSprite {
         }
     }
     ctx.putImageData(img, 0, 0);
+    for (let i = 0, p = 3; i < W * H; i++, p += 4) solid[i] = (d[p] ?? 0) > 0 ? 1 : 0;
+    return solid;
   }
 
   /** The black slices pushed sideways as they rise: a cast shadow on flat ground. */
@@ -207,6 +236,46 @@ export class BakedSprite {
       }
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    return { canvas, cw, ch, ax, ay, cols };
+    return { canvas, cw, ch, ax, ay, cols, trim: null };
   }
+}
+
+/**
+ * The smallest box around the drawn pixels of every cell of an atlas, as x, y, w, h per cell. Pure.
+ * @param solid one byte per atlas pixel, non-zero where something is drawn
+ */
+export function trimCells(
+  solid: Uint8Array,
+  W: number,
+  count: number,
+  cols: number,
+  cw: number,
+  ch: number,
+): Int16Array {
+  const out = new Int16Array(count * 4);
+  for (let i = 0; i < count; i++) {
+    const ox = (i % cols) * cw;
+    const oy = Math.floor(i / cols) * ch;
+    let x0 = cw;
+    let y0 = ch;
+    let x1 = -1;
+    let y1 = -1;
+    for (let y = 0; y < ch; y++) {
+      const row = (oy + y) * W + ox;
+      for (let x = 0; x < cw; x++) {
+        if (!solid[row + x]) continue;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        y1 = y;
+      }
+    }
+    if (x1 >= 0) {
+      out[i * 4] = x0;
+      out[i * 4 + 1] = y0;
+      out[i * 4 + 2] = x1 - x0 + 1;
+      out[i * 4 + 3] = y1 - y0 + 1;
+    }
+  }
+  return out;
 }

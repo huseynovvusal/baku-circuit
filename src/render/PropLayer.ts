@@ -1,6 +1,6 @@
 import type { BakedSprite } from './BakedSprite';
 import type { FollowCamera } from './FollowCamera';
-import type { SceneItem, SceneLayer } from './Scene';
+import type { SceneItem, SceneLayer, ScreenBox } from './Scene';
 
 /** Where something stands: metres and radians. */
 export interface PropPlacement {
@@ -12,6 +12,7 @@ export interface PropPlacement {
 /** One placed object and the sprite it is drawn with. */
 class Prop<T extends PropPlacement> implements SceneItem {
   depth = 0;
+  readonly box: ScreenBox = { x0: 0, y0: 0, x1: 0, y1: 0 };
   private sprite: BakedSprite | null = null;
 
   constructor(
@@ -109,6 +110,11 @@ export class PropLayer<T extends PropPlacement> implements SceneLayer {
           )
             continue;
           prop.depth = sy;
+          const b = prop.box;
+          b.x0 = sx - look.reachX;
+          b.x1 = sx + look.reachX;
+          b.y0 = sy - look.reachUp;
+          b.y1 = sy + look.reachDown;
           out.push(prop);
         }
       }

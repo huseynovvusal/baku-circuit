@@ -43,6 +43,8 @@ const START_HOLD = 700;
 const GRID_LINE = 2.6;
 /** How much of the gap between `pace` and 1 a driver really gives away. */
 const PACE_SPREAD = 0.55;
+/** About the top speed of the car on the longest straight, m/s; `pace` scales it. */
+const TOP_SPEED = 94;
 /** Lift a little where the barriers close in. */
 const NARROW_WIDTH = 9;
 const NARROW_PACE = 0.97;
@@ -62,6 +64,8 @@ export class RaceDriver implements Driver {
   /** the line being driven right now, metres right of the centre */
   private offset: number;
   private readonly pace: number;
+  /** a slower driver also lifts earlier at the end of a straight, which is where it gets passed */
+  private readonly topSpeed: number;
   private brakes: BrakeModel | null = null;
   private pass: { id: number; side: -1 | 1 } | null = null;
   /** the car this one gave up passing and drops in behind */
@@ -69,6 +73,9 @@ export class RaceDriver implements Driver {
   private travelled = 0;
   private lastDistance: number | null = null;
   private gridSide = 0;
+  /** speed and deceleration of the cars around, from the previous call */
+  private readonly seen = new Map<number, { speed: number; decel: number; call: number }>();
+  private calls = 0;
 
   constructor(
     private readonly track: Track,
@@ -80,6 +87,7 @@ export class RaceDriver implements Driver {
   ) {
     this.offset = style.line;
     this.pace = 1 - (1 - style.pace) * PACE_SPREAD;
+    this.topSpeed = style.pace >= 1 ? Infinity : style.pace * TOP_SPEED;
   }
 
   /** What the driver is up to, for tests and debugging. */
@@ -100,6 +108,7 @@ export class RaceDriver implements Driver {
     const len = car.spec.length;
     const around = neighbours(this.track, car, this.cars, len + 4, 60 + v * 1.6);
     const limit = this.roomAcross(d - 3, 20 + v * 1.2);
+    this.watch(around);
 
     // speed: the corners ahead, then the car ahead
     const own = (s: number): number => this.ownLimit(d + s);
@@ -146,6 +155,23 @@ export class RaceDriver implements Driver {
     return { steer, throttle: p.throttle, brake: p.brake };
   }
 
+  /** Keep track of how hard the cars around are slowing. */
+  private watch(around: readonly Neighbour[]): void {
+    this.calls++;
+    for (const n of around) {
+      const id = n.car.id;
+      const was = this.seen.get(id);
+      if (!was || was.call !== this.calls - 1) {
+        this.seen.set(id, { speed: n.speed, decel: 0, call: this.calls });
+        continue;
+      }
+      const decel = Math.max(0, (was.speed - n.speed) / this.dt);
+      was.decel += (decel - was.decel) * 0.3;
+      was.speed = n.speed;
+      was.call = this.calls;
+    }
+  }
+
   /** Distance covered since the start and the grid column, for the first corners. */
   private odometer(car: Car): void {
     if (this.lastDistance === null) {
@@ -171,7 +197,8 @@ export class RaceDriver implements Driver {
     // the inside of a bend is a tighter radius than the centre line the profile was made for
     const k = this.track.curvatureAt(at) * this.offset;
     const narrow = this.track.widthAt(at) < NARROW_WIDTH ? NARROW_PACE : 1;
-    return this.pace * narrow * this.profile.at(at) * Math.sqrt(clamp(1 - k, 0.5, 1));
+    const corner = this.pace * narrow * this.profile.at(at) * Math.sqrt(clamp(1 - k, 0.5, 1));
+    return Math.min(corner, this.topSpeed);
   }
 
   private followLimit(car: Car, lead: Neighbour, brakes: BrakeModel, horizon: number): number {
@@ -180,7 +207,12 @@ export class RaceDriver implements Driver {
     const leadPace = clamp(lead.speed / here, 0.85, 1);
     const room = lead.gap - (car.spec.length + lead.car.spec.length) / 2 - (1.5 + 0.12 * car.speed);
     return followSpeed(
-      { room, speed: lead.speed, plan: (s) => leadPace * this.profile.at(at + s) },
+      {
+        room,
+        speed: lead.speed,
+        decel: this.seen.get(lead.car.id)?.decel ?? 0,
+        plan: (s) => leadPace * this.profile.at(at + s),
+      },
       brakes,
       horizon,
       PLAN_STEP,
