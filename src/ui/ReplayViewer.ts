@@ -4,6 +4,8 @@ import type { Car } from '@/sim/Car';
 import { SIM_DT } from '@/sim/Simulation';
 import type { CardTag } from './BroadcastCards';
 import { formatSplit } from './format';
+import { icon, type IconName } from './icons';
+import './tokens.css';
 import './replay.css';
 
 /** What the viewer drives on the game: its pause, speed, camera choice and what it reads back. */
@@ -52,6 +54,8 @@ export class ReplayViewer {
   private readonly clock = document.createElement('span');
   private readonly status = document.createElement('span');
   private readonly bar = document.createElement('i');
+  private readonly marks = document.createElement('span');
+  private marked = '';
   private playing = true;
   private speed = 1;
   private readonly held = new Set<string>();
@@ -67,12 +71,14 @@ export class ReplayViewer {
     initial: { readonly speed?: number; readonly follow?: number | null } = {},
   ) {
     this.root.className = 'rp-bar';
-    const badge = el('b', 'rp-badge', 'TƏKRAR');
-    this.playButton = button('❚❚', () => {
+    const badge = el('b', 'rp-badge');
+    badge.append(icon('rewind'), 'TƏKRAR');
+    this.playButton = iconButton('pause', 'DAYAN', () => {
       this.setPlaying(!this.playing);
     });
-    this.playButton.className = 'rp-play';
+    this.playButton.classList.add('rp-play');
     const speeds = el('span', 'rp-group');
+    speeds.append(label('speed', 'SÜRƏT'));
     for (const s of REPLAY_SPEEDS) {
       const b = button(`${String(s)}x`, () => {
         this.setSpeed(s);
@@ -82,29 +88,31 @@ export class ReplayViewer {
     }
     const laps = el('span', 'rp-group');
     laps.append(
-      button('◀', () => {
+      iconButton('stepBack', 'ƏVVƏLKİ DÖVRƏ', () => {
         this.jumpLap(-1);
       }),
       this.lapText,
-      button('▶', () => {
+      iconButton('stepForward', 'NÖVBƏTİ DÖVRƏ', () => {
         this.jumpLap(1);
       }),
     );
     this.lapText.className = 'rp-val';
     const cars = el('span', 'rp-group');
     cars.append(
-      button('▲', () => {
+      iconButton('chevronUp', 'ÖNDƏKİ MAŞIN', () => {
         this.switchCar(-1);
       }),
       this.carText,
-      button('▼', () => {
+      iconButton('chevronDown', 'ARXADAKI MAŞIN', () => {
         this.switchCar(1);
       }),
     );
     this.carText.className = 'rp-val car';
-    this.camButton = button('SƏRBƏST KAMERA', () => {
+    this.camButton = button('SƏRBƏST', () => {
       this.toggleFree();
     });
+    this.camButton.prepend(icon('freeCam'));
+    this.camButton.title = 'SƏRBƏST KAMERA (C)';
     this.camButton.className = 'rp-cam';
     this.clock.className = 'rp-clock';
     this.status.className = 'rp-status';
@@ -117,19 +125,36 @@ export class ReplayViewer {
       const f = input.files?.[0];
       if (f) actions.importFile(f);
     });
-    file.append(
-      button('FAYL ⇩', () => {
-        actions.exportFile();
-      }),
-      button('FAYL ⇧', () => {
-        input.click();
-      }),
-      input,
-    );
+    const save = button('İXRAC', () => {
+      actions.exportFile();
+    });
+    save.prepend(icon('download'));
+    save.title = 'TƏKRARI FAYLA YAZ';
+    const open = button('İDXAL', () => {
+      input.click();
+    });
+    open.prepend(icon('upload'));
+    open.title = 'TƏKRARI FAYLDAN AÇ';
+    file.append(save, open, input);
     const progress = el('div', 'rp-progress');
-    progress.append(this.bar);
+    this.marks.className = 'rp-marks';
+    progress.append(this.bar, this.marks);
+    const clock = el('span', 'rp-group rp-time');
+    clock.append(label('timer', 'YARIŞ VAXTI'), this.clock);
     const row = el('div', 'rp-row');
-    row.append(badge, this.playButton, speeds, laps, cars, this.camButton, this.clock, file);
+    row.append(
+      badge,
+      this.playButton,
+      speeds,
+      sep(),
+      laps,
+      sep(),
+      cars,
+      this.camButton,
+      sep(),
+      clock,
+      file,
+    );
     this.root.append(progress, row, this.status);
     parent.append(this.root);
     this.keepHudAbove();
@@ -178,24 +203,49 @@ export class ReplayViewer {
     const status = p.seeking
       ? 'SARINIR…'
       : p.verified === true
-        ? `YOXLAMA ✓ EYNİ · ${p.endHash ?? ''}`
+        ? `YOXLAMA: EYNİ · ${p.endHash ?? ''}`
         : p.verified === false
-          ? `YOXLAMA ✗ FƏRQLİ · ${p.endHash ?? ''} ≠ ${p.replay.header.hash ?? '?'}`
+          ? `YOXLAMA: FƏRQLİ · ${p.endHash ?? ''} / ${p.replay.header.hash ?? '?'}`
           : p.replay.header.truncated
             ? 'QISALDILIB: ÖLÇÜ HƏDDİ'
             : '';
     const key = `${String(lead)}|${tag?.code ?? ''}|${String(pos)}|${formatSplit(time)}|${status}|${String(this.playing)}|${String(g.freeCam !== null)}`;
     const share = (g.sim.tick - p.startTick) / Math.max(1, p.endTick - p.startTick);
     this.bar.style.width = `${(Math.min(1, Math.max(0, share)) * 100).toFixed(2)}%`;
+    this.markLaps();
     if (key === this.shown) return;
     this.shown = key;
     this.lapText.textContent = `DÖVRƏ ${String(lead)} / ${String(g.race.laps)}`;
     this.carText.textContent = `${pos === undefined ? '' : `P${String(pos)} `}${tag?.code ?? ''}`;
     this.clock.textContent = formatSplit(time).slice(0, -2);
-    this.status.textContent = status;
+    const verdict: IconName | null =
+      p.verified === true ? 'check' : p.verified === false ? 'warning' : null;
+    this.status.replaceChildren(...(verdict ? [icon(verdict)] : []), ...(status ? [status] : []));
     this.status.className = `rp-status${p.verified === false ? ' bad' : p.verified ? ' good' : ''}`;
-    this.playButton.textContent = this.playing ? '❚❚' : '▶';
+    setIcon(this.playButton, this.playing ? 'pause' : 'play', this.playing ? 'DAYAN' : 'OYNAT');
     this.camButton.classList.toggle('on', g.freeCam !== null);
+  }
+
+  /** Ticks on the progress line where the leader starts each lap (once the replay knows them). */
+  private markLaps(): void {
+    const p = this.player;
+    const span = Math.max(1, p.endTick - p.startTick);
+    const at: string[] = [];
+    for (let lap = 2; lap <= this.game.race.laps; lap++) {
+      const t = p.lapStart(lap);
+      if (t >= p.endTick) break;
+      at.push(((t - p.startTick) / span).toFixed(4));
+    }
+    const key = at.join(',');
+    if (key === this.marked) return;
+    this.marked = key;
+    this.marks.replaceChildren(
+      ...at.map((x) => {
+        const tick = document.createElement('i');
+        tick.style.left = `${(Number(x) * 100).toFixed(2)}%`;
+        return tick;
+      }),
+    );
   }
 
   private setPlaying(on: boolean): void {
@@ -317,6 +367,34 @@ function el(tag: string, className = '', text = ''): HTMLElement {
   if (className) e.className = className;
   if (text) e.textContent = text;
   return e;
+}
+
+/** A button that is only an icon, named for screen readers and the mouse-over tip. */
+function iconButton(name: IconName, title: string, act: () => void): HTMLButtonElement {
+  const b = button('', act);
+  b.classList.add('rp-ico');
+  setIcon(b, name, title);
+  return b;
+}
+
+function setIcon(b: HTMLButtonElement, name: IconName, title: string): void {
+  if (b.dataset.icon === name) return;
+  b.dataset.icon = name;
+  b.title = title;
+  b.setAttribute('aria-label', title);
+  b.replaceChildren(icon(name));
+}
+
+/** A small glyph naming the group next to it (speed, clock). */
+function label(name: IconName, title: string): HTMLElement {
+  const g = el('span', 'rp-label');
+  g.title = title;
+  g.append(icon(name));
+  return g;
+}
+
+function sep(): HTMLElement {
+  return el('i', 'rp-sep');
 }
 
 function button(text: string, act: () => void): HTMLButtonElement {

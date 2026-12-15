@@ -25,7 +25,7 @@ describe('GroundPlan', () => {
       Paint.StreetDash,
       Paint.Zebra,
       Paint.Manhole,
-      Paint.RunBlue,
+      Paint.RunGreen,
       Paint.RunWhite,
       Paint.RunRed,
       Paint.Line,

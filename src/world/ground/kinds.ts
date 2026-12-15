@@ -30,8 +30,8 @@ export const enum Paint {
   /** zebra crossing stripe */
   Zebra,
   Manhole,
-  /** painted run-off: light blue base, red and white stripes, white chevrons */
-  RunBlue,
+  /** painted run-off: green escape beside the kerb, red and white stripes, white chevrons */
+  RunGreen,
   RunWhite,
   RunRed,
   /** white track paint: edge lines, start line, grid boxes and numbers, pit lines */

@@ -15,6 +15,9 @@ const SHADE_STYLE: readonly (string | null)[] = [
 ];
 if (SHADE_STYLE.length !== SHADE_LEVELS) throw new Error('one shade style per level');
 
+/** Roof pixels painted in one step for each facade column a step may paint (about as much work). */
+const ROOF_PIXELS_PER_TEXEL = 64;
+
 /** Most walls one outline has. */
 const MAX_WALLS = 256;
 
@@ -50,15 +53,22 @@ export class PrismPainter {
       }
     }
     if (!p.roof) {
-      p.roof = this.roofs.paint(p.ring, p.skin.roof, p.seed);
-      bytes += p.roof.bytes;
+      const job = p.roofJob;
+      if (job) {
+        job.step(Infinity);
+        p.roof = job.texture;
+        p.roofJob = null;
+      } else {
+        p.roof = this.roofs.paint(p.ring, p.skin.roof, p.seed);
+        bytes += p.roof.bytes;
+      }
     }
     return bytes;
   }
 
   /**
-   * Paint a part of the missing textures of a prism: about `texels` columns of facade, or the roof once
-   * the facade is done. Returns the bytes of the images it made (counted when an image is made).
+   * Paint a part of the missing textures of a prism: about `texels` columns of facade, or a part of the roof
+   * once the facade is done. Returns the bytes of the images it made (counted when an image is made).
    */
   bakeStep(p: Prism, texels: number): number {
     let bytes = 0;
@@ -77,8 +87,16 @@ export class PrismPainter {
       return bytes;
     }
     if (!p.roof) {
-      p.roof = this.roofs.paint(p.ring, p.skin.roof, p.seed);
-      bytes += p.roof.bytes;
+      let job = p.roofJob;
+      if (!job) {
+        job = this.roofs.begin(p.ring, p.skin.roof, p.seed);
+        p.roofJob = job;
+        bytes += job.bytes;
+      }
+      if (job.step(texels * ROOF_PIXELS_PER_TEXEL)) {
+        p.roof = job.texture;
+        p.roofJob = null;
+      }
     }
     return bytes;
   }

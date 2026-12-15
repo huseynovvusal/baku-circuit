@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { sponsorById } from '@/brands/brands';
 import type { Rgb } from '@/core/color';
 import { FRONT_AXLE, MID, REAR_AXLE } from '@/models/car/frame';
+import { inkOn, MIN_MARK, SPOTS } from '@/models/car/decals';
 import * as palette from '@/models/car/palette';
 import {
   buildFormulaCar,
@@ -80,27 +81,89 @@ describe('formula car model', () => {
           const at = `${String(x)},${String(y)},${String(z)}`;
           expect(plain.kindAt(x, y, z), at).toBe(plain.kindAt(x, m, z));
           expect(decorated.kindAt(x, y, z), at).toBe(plain.kindAt(x, y, z));
-          if (plain.kindAt(x, y, z)) expect(plain.colourAt(x, y, z)).toBe(plain.colourAt(x, m, z));
+          // the race number on the nose (x 65..69) is the one painted part that is not mirrored
+          if (plain.kindAt(x, y, z) && (x < 65 || x > 69))
+            expect(plain.colourAt(x, y, z)).toBe(plain.colourAt(x, m, z));
         }
   });
 
-  it('carries every team sponsor on the car, the title sponsor on the engine cover', () => {
+  it('carries the title sponsor on the rear wing panel and every sponsor somewhere on the car', () => {
     for (const { l, v } of cars) {
       const used = new Set<Rgb>();
       for (let i = 0; i < v.kind.length; i++) if (v.kind[i]) used.add(v.colour[i] ?? 0);
       for (const id of l.sponsors) {
         const s = sponsorById(id);
         expect(s, id).toBeDefined();
-        if (s) expect(used.has(s.field) || used.has(s.ink), `${l.team} ${id}`).toBe(true);
+        if (s)
+          expect(
+            [s.field, s.ink, s.mark, palette.LOGO_LIGHT, palette.LOGO_DARK].some((c) =>
+              used.has(c),
+            ),
+            `${l.team} ${id}`,
+          ).toBe(true);
       }
       const title = sponsorById(l.sponsors[0]);
-      let onCover = 0;
-      for (let x = 20; x < 49; x++)
-        for (let y = MID - 3; y < MID + 2; y++) {
-          const c = v.colourAt(x, y, topOf(v, x, y));
-          if (title && (c === title.field || c === title.ink)) onCover++;
+      let onWing = 0;
+      for (let x = SPOTS.wing.x0; x < SPOTS.wing.x1; x++)
+        for (let y = MID - 8; y < MID + 8; y++)
+          if (title && v.colourAt(x, y, topOf(v, x, y)) === title.field) onWing++;
+      expect(onWing, l.team).toBeGreaterThan(40);
+    }
+  });
+
+  it('prints sponsor marks as one clean shape: at least MIN_MARK across, one colour that stands out', () => {
+    expect(SPOTS.sidepod.size).toBeGreaterThanOrEqual(MIN_MARK);
+    expect(SPOTS.cover.size).toBeGreaterThanOrEqual(MIN_MARK);
+    expect(SPOTS.endplate.size).toBeGreaterThanOrEqual(MIN_MARK);
+    for (const { l, v } of cars) {
+      const title = sponsorById(l.sponsors[0]);
+      if (!title) continue;
+      // the left sidepod mark: two colours only, the team paint and the ink, far apart
+      const { xTop, k, size } = SPOTS.sidepod;
+      const seen = new Set<Rgb>();
+      for (let x = xTop - size + 1; x <= xTop; x++)
+        for (let y = MID + k; y < MID + k + size; y++) seen.add(v.colourAt(x, y, topOf(v, x, y)));
+      expect(seen.size, l.team).toBeLessThanOrEqual(2);
+      expect(seen.has(l.body), l.team).toBe(true);
+      expect(distance(inkOn(title, l.body), l.body), l.team).toBeGreaterThan(120);
+      for (const id of l.sponsors) {
+        const s = sponsorById(id);
+        if (s)
+          for (const paint of [l.body, l.trim])
+            expect(distance(inkOn(s, paint), paint), `${l.team} ${id}`).toBeGreaterThan(120);
+      }
+    }
+  });
+
+  it('keeps the team colours the main paint seen from above', () => {
+    const fixed = new Set(
+      Object.entries(palette).flatMap(([name, c]) =>
+        typeof c === 'number' && !name.startsWith('LOGO') ? [c] : [],
+      ),
+    );
+    for (const { l, v } of cars) {
+      const team = new Set([l.body, l.trim, l.accent, palette.seam(l.body), palette.seam(l.trim)]);
+      let painted = 0;
+      let own = 0;
+      for (let x = 18; x < CAR_LENGTH_VOX; x++)
+        for (let y = 0; y < v.sy; y++) {
+          const z = topOf(v, x, y);
+          const c = v.colourAt(x, y, z);
+          if (z < 2 || fixed.has(c) || [l.helmet, l.helmetStripe, l.camera].includes(c)) continue;
+          painted++;
+          if (team.has(c)) own++;
         }
-      expect(onCover, l.team).toBeGreaterThan(20);
+      expect(own / painted, l.team).toBeGreaterThan(0.7);
+    }
+  });
+
+  it('shows the race number on the nose in the accent colour', () => {
+    for (const { l, v } of cars) {
+      let n = 0;
+      for (let x = 65; x < 70; x++)
+        for (let y = MID - 4; y < MID + 4; y++)
+          if (v.colourAt(x, y, topOf(v, x, y)) === l.accent) n++;
+      expect(n, `${l.team} ${String(l.number)}`).toBeGreaterThanOrEqual(7);
     }
   });
 

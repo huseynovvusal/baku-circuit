@@ -10,7 +10,8 @@ import {
 import { driverFor } from '@/race/drivers';
 import { lapsForShare, SPRINT_LAPS } from '@/race/raceDistance';
 import { hex, teamColour } from './format';
-import { button, card, layer, type ShellScreen } from './MenuList';
+import { icon } from './icons';
+import { button, card, hintLine, layer, type ShellScreen } from './MenuList';
 import './season.css';
 
 export interface ChampionshipActions {
@@ -56,17 +57,31 @@ export class ChampionshipPanel implements ShellScreen {
     const sub = s
       ? `${String(s.cars)} MAŞIN · GP ${String(lapsForShare(s.dist))} · SPRİNT ${String(SPRINT_LAPS)} DÖVRƏ`
       : 'MÖVSÜM YOXDUR';
-    const hint = document.createElement('span');
-    hint.textContent = s ? '←→ CƏDVƏL · ENTER NÖVBƏTİ · ESC BAĞLA' : 'ENTER BAŞLA · ESC BAĞLA';
-    this.restartButton = button(s ? 'YENİ MÖVSÜM' : 'BAĞLA', () => {
-      if (!s) actions.back();
-      else this.restart();
-    });
+    const hint = s
+      ? hintLine([
+          [['LEFT', 'RIGHT'], 'CƏDVƏL'],
+          [['ENTER'], 'NÖVBƏTİ'],
+          [['ESC'], 'BAĞLA'],
+        ])
+      : hintLine([
+          [['ENTER'], 'BAŞLA'],
+          [['ESC'], 'BAĞLA'],
+        ]);
+    this.restartButton = button(
+      s ? 'YENİ MÖVSÜM' : 'BAĞLA',
+      () => {
+        if (!s) actions.back();
+        else this.restart();
+      },
+      '',
+      s ? 'restart' : 'close',
+      true,
+    );
     const foot: (string | HTMLElement)[] = [hint, this.restartButton];
     if (!s || next) {
       const label = !s
-        ? 'MÖVSÜMÜ BAŞLA ▸'
-        : `R${String((next?.round ?? 0) + 1)} · ${next?.kind === 'sprint' ? 'SPRİNT' : 'QRAN PRİ'} ▸`;
+        ? 'MÖVSÜMÜ BAŞLA'
+        : `R${String((next?.round ?? 0) + 1)} · ${next?.kind === 'sprint' ? 'SPRİNT' : 'QRAN PRİ'}`;
       foot.push(
         button(
           label,
@@ -74,6 +89,7 @@ export class ChampionshipPanel implements ShellScreen {
             this.go();
           },
           'go',
+          'chevronRight',
         ),
       );
     }
@@ -112,7 +128,7 @@ export class ChampionshipPanel implements ShellScreen {
   private restart(): void {
     if (!this.confirmRestart) {
       this.confirmRestart = true;
-      this.restartButton.textContent = 'SİLİNSİN? TƏSDİQ';
+      this.restartButton.replaceChildren(icon('warning'), 'SİLİNSİN? TƏSDİQ');
       this.restartButton.classList.add('warn');
       return;
     }
@@ -132,7 +148,7 @@ export class ChampionshipPanel implements ShellScreen {
     this.body.replaceChildren(this.calendar(s), this.tabs(), this.rows(s));
   }
 
-  /** R1 to R6: run (white), next (red edge), to come; S marks a sprint weekend. */
+  /** R1 to R6: run (white, ticked), next (accent edge), to come; S marks a sprint weekend. */
   private calendar(s: Season): HTMLElement {
     const strip = document.createElement('div');
     strip.className = 'sn-rounds';
@@ -147,6 +163,7 @@ export class ChampionshipPanel implements ShellScreen {
       const name = document.createElement('span');
       name.textContent = r.name;
       chip.append(n, name);
+      if (gp) chip.append(icon('check', { className: 'sn-done' }));
       if (r.sprint) {
         const tag = document.createElement('i');
         tag.textContent = 'S';

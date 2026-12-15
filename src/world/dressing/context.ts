@@ -16,6 +16,7 @@ export type Facing = 'track' | 'oncoming' | 'along';
 /** Shared state of one dressing run: the track, the free ground, the placements so far. */
 export class DressingContext {
   readonly placements: Placement[] = [];
+  private groups = 0;
 
   constructor(
     readonly track: Track,
@@ -26,8 +27,15 @@ export class DressingContext {
     readonly seed: number,
   ) {}
 
-  add(kind: DressingKind, x: number, y: number, angle: number, variant = 0): void {
-    this.placements.push({ kind, x, y, angle, variant });
+  add(kind: DressingKind, x: number, y: number, angle: number, variant = 0, group?: number): void {
+    this.placements.push(
+      group === undefined ? { kind, x, y, angle, variant } : { kind, x, y, angle, variant, group },
+    );
+  }
+
+  /** A new group id: the pieces placed with it fade as one structure. */
+  newGroup(): number {
+    return ++this.groups;
   }
 
   /** Half the asphalt width at a lap distance. */

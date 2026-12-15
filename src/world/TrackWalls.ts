@@ -15,8 +15,9 @@ export interface WallSegment {
 /** Barriers stand this far outside the edge of the asphalt, metres. */
 export const BARRIER_SETBACK = 0.6;
 /**
- * A pit lane wall is kept only where it stands at least this far beyond the track barrier line, metres: two
- * back-to-back walls closer than about 1.2 m (WALL_BACK_REACH) would push a car through the other one.
+ * A pit lane wall is kept only where it stands at least this far beyond the track barrier line, metres: closer
+ * than that the track barrier is the lane's wall. (Back-to-back walls are safe at any distance: the
+ * WallCollider decides a car's side by where it was at the start of the tick.)
  */
 const LANE_WALL_CLEAR = 0.3;
 

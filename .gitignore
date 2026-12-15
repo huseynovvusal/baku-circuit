@@ -4,3 +4,4 @@ dist
 .DS_Store
 __pycache__
 docs/research/crop.png
+docs/research/refs-ui/

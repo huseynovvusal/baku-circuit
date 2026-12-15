@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Car } from '@/sim/Car';
 import { FORMULA_SPEC } from '@/sim/CarSpec';
 import type { SimEvent } from '@/sim/types';
-import { WALL_BACK_REACH, WallCollider } from '@/sim/WallCollider';
+import { WallCollider } from '@/sim/WallCollider';
 import type { WallSegment } from '@/world/TrackWalls';
 
 /** A wall along x at height y; `up` = the track side is towards -y. */
@@ -36,22 +36,17 @@ describe('WallCollider', () => {
   });
 
   it('does not pull a car that is just past its wall through the wall behind it', () => {
-    // one fast step took the centre 0.3 m past the near wall: still within reach of the near wall only
+    // one fast step took the centre from 0.8 m in front of the near wall to 0.3 m past it
     const car = carAt(0.3, 6);
-    walls.resolve(car, []);
+    walls.resolve(car, [], 0, -0.8, 0);
     expect(car.y).toBeLessThan(0);
-  });
-
-  it('reaches no further behind a wall than the fastest step needs', () => {
-    expect(WALL_BACK_REACH).toBeGreaterThan(94 / 120 + 0.05);
-    expect(WALL_BACK_REACH).toBeLessThan(1.6);
   });
 
   it('is deterministic', () => {
     const a = carAt(0.3, 6);
     const b = carAt(0.3, 6);
-    walls.resolve(a, []);
-    walls.resolve(b, []);
+    walls.resolve(a, [], 0, -0.8, 0);
+    walls.resolve(b, [], 0, -0.8, 0);
     expect([a.x, a.y, a.vx, a.vy]).toEqual([b.x, b.y, b.vx, b.vy]);
   });
 });

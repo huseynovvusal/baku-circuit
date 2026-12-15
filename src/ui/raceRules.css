@@ -29,9 +29,9 @@
   height: 2em;
   padding: 0 1em 0 0;
   background: #000;
-  border-radius: 0.25em;
+  border-radius: var(--radius);
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: var(--track-label);
   white-space: nowrap;
   overflow: hidden;
   box-shadow: 0 0.25em 0.8em rgba(0, 0, 0, 0.45);
@@ -50,62 +50,6 @@
   background: var(--green);
 }
 
-/* mini sectors: three thin bars along the bottom of each tower row */
-#race-hud .row .secs {
-  position: absolute;
-  left: 2.75em;
-  right: 2.75em;
-  bottom: 0.16em;
-  height: 0.14em;
-  display: flex;
-  gap: 0.14em;
-}
-#race-hud .row .secs i {
-  flex: 1;
-  background: rgba(255, 255, 255, 0.1);
-}
-#race-hud .row.me .secs i {
-  background: rgba(0, 0, 0, 0.12);
-}
-#race-hud .row .secs i.purple,
-#race-hud .sess-secs span.purple {
-  background: var(--purple);
-}
-#race-hud .row .secs i.green,
-#race-hud .sess-secs span.green {
-  background: var(--green);
-}
-#race-hud .row .secs i.yellow,
-#race-hud .sess-secs span.yellow {
-  background: var(--yellow);
-}
-
-/* the player's latest sectors in the session box */
-#race-hud .sess-secs {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.2em;
-  padding: 0 0.45em 0.4em;
-  background: var(--panel);
-}
-#race-hud .sess-secs span {
-  height: 1.25em;
-  display: grid;
-  place-items: center;
-  font-size: 0.62em;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  color: #d8d8de;
-  background: rgba(255, 255, 255, 0.08);
-}
-#race-hud .sess-secs span.purple,
-#race-hud .sess-secs span.green {
-  color: #fff;
-}
-#race-hud .sess-secs span.yellow {
-  color: #111;
-}
-
 /* team radio and race-control strips above the lap box */
 #race-hud .msg {
   display: none;
@@ -114,7 +58,7 @@
   padding: 0.35em 0.7em 0.45em;
   background: var(--panel);
   border-left: 0.3em solid var(--yellow);
-  border-radius: 0.25em;
+  border-radius: var(--radius);
 }
 #race-hud .msg.on {
   display: flex;
@@ -122,7 +66,7 @@
 #race-hud .msg b {
   font-size: 0.6em;
   font-weight: 700;
-  letter-spacing: 0.18em;
+  letter-spacing: var(--track-label);
   color: var(--dim);
 }
 #race-hud .msg-text {
@@ -156,11 +100,5 @@
 
 #race-hud.live .formation-banner.on,
 #race-hud.live .msg.on {
-  animation: hud-wipe 0.4s cubic-bezier(0.3, 0.7, 0.2, 1);
-}
-
-@media (max-width: 700px), (max-height: 500px) {
-  #race-hud .row .secs {
-    display: none;
-  }
+  animation: hud-wipe var(--t-card-in) var(--ease-in-card);
 }

@@ -4,8 +4,8 @@
 #race-hud .flag.vscEnding,
 #race-hud .flag.sc,
 #race-hud .flag.scIn {
-  background: var(--yellow);
-  color: #111;
+  background: var(--sc);
+  color: var(--sc-text);
 }
 #race-hud .flag.double::before {
   background: linear-gradient(90deg, #111 0 40%, transparent 40% 60%, #111 60%);
@@ -22,7 +22,7 @@
 }
 #race-hud .flag.red,
 #race-hud .flag.suspended {
-  background: var(--red);
+  background: var(--flag-red);
   color: #fff;
 }
 #race-hud .flag.red::before,
@@ -31,8 +31,9 @@
 }
 #race-hud .flag-detail {
   margin-left: auto;
+  font-style: italic;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
 }
 #race-hud .flag-detail:empty {
   display: none;

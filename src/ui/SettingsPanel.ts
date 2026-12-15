@@ -1,4 +1,4 @@
-import { button, card, layer, type ShellScreen } from './MenuList';
+import { button, card, hintLine, layer, type ShellScreen } from './MenuList';
 import type { CameraPreference, Settings, SettingsStore } from './settings';
 
 interface Row {
@@ -57,11 +57,14 @@ export class SettingsPanel implements ShellScreen {
         (hud) => ({ hud }),
       ),
     );
-    const hint = document.createElement('span');
-    hint.textContent = '↑↓ SEÇ · ←→ DƏYİŞ · ESC GERİ';
+    const hint = hintLine([
+      [['UP', 'DOWN'], 'SEÇ'],
+      [['LEFT', 'RIGHT'], 'DƏYİŞ'],
+      [['ESC'], 'GERİ'],
+    ]);
     this.root = layer(
       'pg-shade',
-      card('AYARLAR', 'YADDA SAXLANILIR', body, [hint, button('GERİ', back)]),
+      card('AYARLAR', 'YADDA SAXLANILIR', body, [hint, button('GERİ', back, '', 'back', true)]),
     );
     this.refresh(store.settings);
     this.unsubscribe = store.onChange((s) => {
@@ -127,6 +130,8 @@ export class SettingsPanel implements ShellScreen {
       refresh: (s) => {
         const pct = Math.round(s[key] * 100);
         input.value = String(pct);
+        // the filled part of the track (shell.css)
+        input.style.setProperty('--v', `${String(pct)}%`);
         val.textContent = `${String(pct)}%`;
       },
     };

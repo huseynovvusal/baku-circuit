@@ -53,6 +53,8 @@ export interface Placement {
   readonly angle: number;
   /** picks one of the model's variants, or the sponsor for the kinds that carry one; any integer >= 0 */
   readonly variant: number;
+  /** pieces of one structure (a run of stands, the pit building) share a group and fade as one */
+  readonly group?: number;
 }
 
 /**

@@ -212,7 +212,7 @@ export class Popups {
       const tag = this.tags.get(board.fastestId);
       const last = document.createElement('b');
       last.textContent = tag?.last ?? '';
-      this.bannerTag.replaceChildren(tag ? `${tag.first} ` : '', last);
+      this.bannerTag.replaceChildren(tag ? `${tag.first.charAt(0)}. ` : '', last);
       this.bannerBar.style.background = hex(tag?.team ?? 0x888888);
       this.bannerTime.textContent = formatLapTime(board.fastestLap);
       this.bannerUntil = time + HOLD;

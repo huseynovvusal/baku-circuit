@@ -1,0 +1,86 @@
+/*
+ * Design tokens for every UI surface (race HUD, menus, replay). Values from docs/research/broadcast-style.md (b).
+ * Names are a stable contract: menus and the HUD both read them. Add new tokens, do not rename old ones.
+ * Sizes are em of the surface root (#race-hud or .pg-*), so they follow the window height.
+ */
+:root {
+  /* type */
+  --font-ui: 'Saira', 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif;
+  --fs-root: clamp(11px, 1.6vh, 30px);
+  --wdth-tight: 80%;
+  --wdth-cond: 87.5%;
+  --wdth-normal: 100%;
+  --track-code: 0.02em;
+  --track-head: 0.06em;
+  --track-label: 0.08em;
+  --fs-label: 0.6em;
+  --fs-small: 0.72em;
+  --fs-gap: 0.95em;
+  --fs-big-time: 1.9em;
+
+  /* surfaces */
+  --panel: rgba(12, 13, 19, 0.88);
+  --panel-solid: rgb(12, 13, 19);
+  --panel-grad: linear-gradient(180deg, rgba(12, 13, 19, 0.88), rgba(20, 22, 31, 0.9));
+  --panel-2: rgba(28, 29, 38, 0.92);
+  --panel-head: #050507;
+  --line: rgba(255, 255, 255, 0.07);
+  --shadow: 0 0.2em 0.5em rgba(0, 0, 0, 0.35);
+
+  /* text */
+  --text: #ffffff;
+  --dim: #a6a8b4;
+  --mute: #6c6f7c;
+  --row-focus: #ffffff;
+  --row-focus-text: #0b0b10;
+
+  /* timing colours */
+  --purple: #a347ff;
+  --green: #12d26b;
+  --yellow: #ffd21f;
+  --red: #ff2b2b;
+
+  /* race control */
+  --flag-green: #12d26b;
+  --flag-yellow: #ffd21f;
+  --flag-red: #e2231a;
+  --flag-blue: #1e88ff;
+  --sc: #ffcc00;
+  --sc-text: #000000;
+
+  /* tyres */
+  --tyre-s: #da291c;
+  --tyre-m: #ffd12e;
+  --tyre-h: #f0f0ec;
+  --tyre-i: #43b02a;
+  --tyre-w: #0067ad;
+
+  /* car systems */
+  --energy: #4fd2ff;
+  --overtake: #19e07a;
+  --boost: #ff9a1f;
+  --throttle: #19e07a;
+  --brake: #ff2b2b;
+
+  /* event brand */
+  --event: #3b2a5a;
+  --event-2: #c2187a;
+  --flag-az: linear-gradient(180deg, #00b5e2 0 33.3%, #ef3340 33.3% 66.6%, #509e2f 66.6%);
+
+  /* shape and spacing */
+  --edge: 1.5em;
+  --radius: 0.45em;
+  --radius-sm: 0.15em;
+  --frame: 0.12em;
+  --row-h: 1.6em;
+  --tower-w: 11em;
+
+  /* motion */
+  --ease-swap: cubic-bezier(0.25, 0.8, 0.25, 1);
+  --ease-in-card: cubic-bezier(0.3, 0.7, 0.2, 1);
+  --t-swap: 0.45s;
+  --t-card-in: 0.35s;
+  --t-card-out: 0.25s;
+  --t-state: 0.3s;
+  --t-flash: 0.6s;
+}

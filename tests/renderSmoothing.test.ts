@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FixedLoop } from '@/core/FixedLoop';
-import { angleCount, trimCells } from '@/render/BakedSprite';
+import { angleCount, packShelves, shadowTrim, trimCells } from '@/render/BakedSprite';
+import { sliceBounds } from '@/voxel/VoxelModel';
 import { sameStack } from '@/render/LiveStack';
 import { blendPose, emptyPose, type CarPose } from '@/render/CarLayer';
 import { Scene, type SceneItem } from '@/render/Scene';
@@ -119,6 +120,73 @@ describe('trimCells', () => {
     expect(Array.from(trimCells(solid, W, 3, 2, 4, 3))).toEqual([
       1, 1, 2, 2, 3, 0, 1, 1, 0, 0, 0, 0,
     ]);
+  });
+});
+
+describe('packShelves', () => {
+  it('packs trimmed frames without overlap, with a clear pixel between them, inside the width', () => {
+    // x, y, w, h per frame; the third is empty
+    const boxes = [0, 0, 5, 3, 2, 1, 4, 6, 9, 9, 0, 0, 1, 2, 7, 2, 0, 0, 3, 3];
+    const { xy, width, height } = packShelves(boxes, 12);
+    const rects = [0, 1, 3, 4].map((i) => ({
+      x: xy[i * 2] ?? 0,
+      y: xy[i * 2 + 1] ?? 0,
+      w: boxes[i * 4 + 2] ?? 0,
+      h: boxes[i * 4 + 3] ?? 0,
+    }));
+    for (const r of rects) {
+      expect(r.x + r.w).toBeLessThanOrEqual(width);
+      expect(r.y + r.h).toBeLessThanOrEqual(height);
+    }
+    expect(width).toBeLessThanOrEqual(12);
+    for (const a of rects)
+      for (const b of rects) {
+        if (a === b) continue;
+        const apart = a.x + a.w < b.x || b.x + b.w < a.x || a.y + a.h < b.y || b.y + b.h < a.y;
+        expect(apart).toBe(true);
+      }
+    // tallest first on the top shelf: 6 + 1 + 3 high, much less than a grid of 6-high cells
+    expect(height).toBe(10);
+  });
+
+  it('takes a narrower atlas when a full-width one would leave a half-empty last row', () => {
+    const boxes = Array.from({ length: 5 }, () => [0, 0, 10, 10]).flat();
+    // 40 wide: rows of 3 and 2, 32 x 21; one column: 10 x 54
+    expect(packShelves(boxes, 40)).toMatchObject({ width: 10, height: 54 });
+  });
+
+  it('lets a frame wider than the limit have a shelf of its own', () => {
+    const { xy, width } = packShelves([0, 0, 20, 2, 0, 0, 3, 1], 8);
+    expect(width).toBe(20);
+    expect(Array.from(xy)).toEqual([0, 0, 0, 3]);
+  });
+});
+
+describe('shadow trim', () => {
+  it('finds the filled box of each slice of a strip', () => {
+    // two 4x3 slices side by side; the second is empty
+    const data = new Uint8Array(8 * 3 * 4);
+    data[(1 * 8 + 1) * 4 + 3] = 255;
+    data[(2 * 8 + 2) * 4 + 3] = 255;
+    expect(Array.from(sliceBounds(data, 4, 3, 2))).toEqual([1, 1, 3, 3, 0, 0, 0, 0]);
+  });
+
+  it('holds the swept, turned slices with a pixel to spare, inside the cell', () => {
+    // one 10x4 slice filled edge to edge but for its border, twice, the second pushed by the shadow offset
+    const model = { sw: 12, sh: 6, n: 20, bounds: new Int16Array(80) };
+    for (let k = 0; k < 20; k++) model.bounds.set([1, 1, 11, 5], k * 4);
+    const [x = 0, y = 0, w = 0, h = 0] = shadowTrim(4, model, 1, 40, 30, 10, 8);
+    // angle 0: x from -5 to 5 + round(19 * 0.55) = 10, y from -2 * 0.72 to 2 * 0.72 + round(19 * 0.3) = 6
+    expect([x, y]).toEqual([10 - 5 - 1, Math.floor(8 - 1.44) - 1]);
+    expect(x + w).toBe(10 + 5 + 10 + 1);
+    expect(y + h).toBe(Math.ceil(8 + 1.44 + 6) + 1);
+    // a quarter turn swaps the extents; the box never leaves the cell
+    const t = shadowTrim(4, model, 1, 22, 30, 10, 8);
+    for (let i = 0; i < 4; i++) {
+      expect(t[i * 4] ?? -1).toBeGreaterThanOrEqual(0);
+      expect((t[i * 4] ?? 0) + (t[i * 4 + 2] ?? 0)).toBeLessThanOrEqual(22);
+    }
+    expect(t[1 * 4 + 2]).toBeLessThan(t[2] ?? 0);
   });
 });
 

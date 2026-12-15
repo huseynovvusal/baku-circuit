@@ -2,7 +2,7 @@ import { PX_PER_M, VOX_PER_M } from '@/core/units';
 import { SQUASH } from '../projection';
 import { FacadePainter, type FacadeJob, type FacadeStrip } from './FacadePainter';
 import { edgeLength, ringPerimeter, wallShadeLevel, type Ring } from './geometry';
-import type { RoofTexture } from './RoofPainter';
+import type { RoofJob, RoofTexture } from './RoofPainter';
 import type { Skin } from './skins';
 
 /** Local metres to screen pixels at ground level: (m11 x + m21 y + tx, m12 x + m22 y + ty). */
@@ -53,6 +53,8 @@ export class Prism {
   /** the strip while it is being painted over several frames */
   stripJob: FacadeJob | null = null;
   roof: RoofTexture | null = null;
+  /** the roof while it is being painted over several frames */
+  roofJob: RoofJob | null = null;
 
   constructor(
     readonly ring: Ring,

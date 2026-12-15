@@ -24,6 +24,8 @@ export class Simulation {
   tick = 0;
   private readonly physics = new CarPhysics();
   private readonly contacts = new CarCollider();
+  /** where every car was at the start of the tick (x, y, heading), for the walls; scratch, not state */
+  private from = new Float64Array(0);
 
   constructor(
     readonly track: Track,
@@ -56,6 +58,13 @@ export class Simulation {
     const tyres = this.tyres;
     const aids = this.aids;
     const start = this.time;
+    if (this.from.length < this.cars.length * 3) this.from = new Float64Array(this.cars.length * 3);
+    const from = this.from;
+    this.cars.forEach((car, i) => {
+      from[i * 3] = car.x;
+      from[i * 3 + 1] = car.y;
+      from[i * 3 + 2] = car.heading;
+    });
     for (const car of this.cars) {
       // the pit limiter button cuts the power above the pit speed limit
       const input = applyLimiter(car, inputs[car.id] ?? NO_INPUT);
@@ -66,9 +75,11 @@ export class Simulation {
       this.physics.step(car, input, grip, SIM_DT);
     }
     this.contacts.resolve(this.cars, events);
+    let k = 0;
     for (const car of this.cars) {
       // walls last: whatever the cars did to each other, nobody ends a tick inside a barrier
-      this.walls.resolve(car, events);
+      this.walls.resolve(car, events, from[k], from[k + 1], from[k + 2]);
+      k += 3;
       this.updateTrackPosition(car, false);
       if (tyres.enabled) stepCarTyres(car, tyres, SIM_DT);
     }

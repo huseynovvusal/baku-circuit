@@ -8,6 +8,7 @@ import { MessageStrip } from './Popups';
 import type { RadioLine } from './radio';
 import { sessionModeLines, sessionRadioLines, type SessionRadioContext } from './sessionRadio';
 import type { CarMode } from '@/race/SessionControl';
+import { icon, type IconName } from './icons';
 import './session.css';
 
 /** Name tag of a car on the session graphics. */
@@ -170,11 +171,12 @@ export class SessionHud {
     if (key !== this.skipShown) {
       this.skipShown = key;
       this.skip.className = `ss-skip ${key}`;
-      this.skipButton.textContent = skipping
+      const label = skipping
         ? 'DAYAN'
         : s.phase === 'break'
-          ? `${s.segments[s.segment + 1]?.name ?? ''} ▸▸`
-          : 'SONA ÇƏK ▸▸';
+          ? (s.segments[s.segment + 1]?.name ?? '')
+          : 'SONA ÇƏK';
+      setLabel(this.skipButton, label, skipping ? 'pause' : 'fastForward');
     }
     if (skipping) {
       const p = this.rules.skipProgress;
@@ -256,7 +258,7 @@ export class SessionHud {
     const buttons: [string, () => void][] = this.actions.weekend
       ? [
           [
-            `NÖVBƏTİ SESSİYA · ${this.titles.next} ▸`,
+            `NÖVBƏTİ SESSİYA · ${this.titles.next}`,
             quali ? () => this.actions.race(grid) : () => this.actions.qualifying(),
           ],
           ['MENYU', () => this.actions.menu()],
@@ -264,14 +266,14 @@ export class SessionHud {
       : quali
         ? [
             [
-              this.titles.next === 'SPRİNT' ? 'SPRİNTƏ BAŞLA ▸' : 'YARIŞA BAŞLA ▸',
+              this.titles.next === 'SPRİNT' ? 'SPRİNTƏ BAŞLA' : 'YARIŞA BAŞLA',
               () => this.actions.race(grid),
             ],
             ['MENYU', () => this.actions.menu()],
           ]
         : [
-            ['KVALİFİKASİYA ▸', () => this.actions.qualifying()],
-            ['YARIŞ ▸', () => this.actions.race(grid)],
+            ['KVALİFİKASİYA', () => this.actions.qualifying()],
+            ['YARIŞ', () => this.actions.race(grid)],
             ['MENYU', () => this.actions.menu()],
           ];
     this.fillPanel(this.titles.result, this.titles.sub, rows, buttons);
@@ -328,7 +330,8 @@ export class SessionHud {
       for (const [text, act] of buttons) {
         const b = document.createElement('button');
         b.type = 'button';
-        b.textContent = text;
+        // the way on gets a chevron, MENYU none
+        setLabel(b, text, text === 'MENYU' ? null : 'chevronRight');
         b.addEventListener('click', act);
         foot.append(b);
       }
@@ -358,4 +361,11 @@ function span(text: string, className = ''): HTMLSpanElement {
   if (className) el.className = className;
   el.textContent = text;
   return el;
+}
+
+/** A button's words with an icon after them (icons.ts); null: words only. */
+function setLabel(b: HTMLButtonElement, text: string, name: IconName | null): void {
+  const words = document.createElement('span');
+  words.textContent = text;
+  b.replaceChildren(words, ...(name ? [icon(name)] : []));
 }

@@ -5,6 +5,7 @@ import { nextEvent, seasonRows, type RaceKind } from '@/race/Championship';
 import { lapsForShare, SPRINT_LAPS } from '@/race/raceDistance';
 import { ChampionshipPanel } from '@/ui/ChampionshipPanel';
 import { ControlsHelp } from '@/ui/ControlsHelp';
+import { icon } from '@/ui/icons';
 import type { ShellScreen } from '@/ui/MenuList';
 import { mainMenu, pauseMenu } from '@/ui/menuScreens';
 import { SessionMenu } from '@/ui/SessionMenu';
@@ -291,7 +292,10 @@ export class Shell {
     for (const a of raceEndActions(this.choice, watch !== undefined)) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.textContent = a.label;
+      // a way on ("MENYU ▸") gets the chevron icon instead of the text arrow
+      const onward = a.label.endsWith(' ▸');
+      b.textContent = onward ? a.label.slice(0, -2) : a.label;
+      if (onward) b.append(icon('chevronRight'));
       b.addEventListener('click', () => {
         if (a.target === 'replay') {
           void watch?.().then((ok) => {
@@ -332,7 +336,10 @@ export class Shell {
             if (top === 'sessions') this.flow.back();
             else this.flow.escape();
           }
-          for (const k of keys) this.screen?.key?.(k);
+          for (const k of keys) {
+            if (this.sessions) this.sessions.key(k);
+            else this.screen?.key?.(k);
+          }
         }
       }
       requestAnimationFrame(tick);

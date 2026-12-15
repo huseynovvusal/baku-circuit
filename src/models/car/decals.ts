@@ -1,64 +1,83 @@
 import { sponsorById, type Sponsor } from '@/brands/brands';
 import { EMBLEMS, PICTOGRAMS, rasterize } from '@/brands/emblems';
-import { glyphOf, glyphWidth, lineWidth } from '@/brands/glyphs';
+import { glyphOf, glyphWidth } from '@/brands/glyphs';
 import type { TeamSponsors } from '@/brands/placement';
 import type { Rgb } from '@/core/color';
 import { VoxKind, type Vox } from '@/voxel/Vox';
 import { MID } from './frame';
+import { CARBON, LOGO_DARK, LOGO_LIGHT } from './palette';
 
 /*
- * Sponsor decals on a car, painted onto the bodywork after it is built: each decal is a small flat picture
- * (a name in the 3 x 5 logo font on the sponsor's own colour, or a badge: its emblem, pictogram or initial)
- * laid onto the top surface or onto a side plate, one voxel per pixel. Real cars carry them the same way: the
- * title sponsor big on the engine cover and the rear wing, the second on the sidepods, the third on the nose
- * and the endplates. At 16 voxels per metre a name is 31 cm tall, as on a real sidepod.
+ * Sponsor marks on a car, painted onto the bodywork after it is built. At race zoom a car is about 1.5 screen
+ * pixels per voxel, so a name in a 3 x 5 font turns into noise and hides the team colour. Each mark is therefore
+ * one clean shape, never smaller than MIN_MARK voxels: the sponsor's emblem (or pictogram, or initial) as a
+ * one-colour silhouette straight on the team paint, the way real cars carry white or black logos, plus a solid
+ * bar for the wordmark. Only the rear wing carries a full sponsor panel, as on a real car.
+ *
+ *   title   both sidepod tops (emblem and wordmark bar) and the rear wing main plane (panel with emblem)
+ *   second  the engine cover in front of the airbox, both rear wing endplates
+ *   third   the halo, both front wing endplates (a sticker: field block with a wordmark stroke)
  */
 
-/** A flat picture, row-major, top row first. */
-interface Picture {
+/** Smallest emblem on a car, in voxels: below this an emblem stops reading as a shape at race zoom. */
+export const MIN_MARK = 7;
+
+/** A one-bit picture, row-major, top row first: true where the mark is. */
+interface Stencil {
   readonly w: number;
   readonly h: number;
-  readonly px: readonly Rgb[];
+  readonly on: readonly boolean[];
 }
 
-/** The sponsor's name in the small logo font, ink on field, no margin; accents left out (no room). */
-function namePicture(s: Sponsor): Picture {
-  const w = lineWidth(s.name, 'small');
-  const h = 5;
-  const px = new Array<Rgb>(w * h).fill(s.field);
-  let x = 0;
-  for (const ch of s.name) {
-    const glyph = glyphOf(ch, 'small');
-    glyph?.body.forEach((row, r) => {
-      for (let c = 0; c < row.length; c++) if (row[c] === '#') px[r * w + x + c] = s.ink;
-    });
-    x += glyphWidth(ch, 'small') + 1;
-  }
-  return { w, h, px };
-}
-
-/** An n x n badge: the sponsor's emblem, else its pictogram on the mark colour, else its initial. */
-function badgePicture(s: Sponsor, n: number): Picture {
-  const emblem = EMBLEMS[s.id];
-  const pictogram = PICTOGRAMS[s.id];
-  const spec = emblem ?? pictogram;
+/** The sponsor's emblem, else its pictogram, else its initial, as an n x n silhouette. */
+export function markStencil(s: Sponsor, n: number): Stencil {
+  const spec = EMBLEMS[s.id] ?? PICTOGRAMS[s.id];
   if (spec) {
-    const ground = emblem ? s.field : s.mark;
-    const px = rasterize(spec, n, n).map((p) =>
-      p === 'mark' ? s.mark : p === 'ink' ? s.ink : p === 'field' ? s.field : ground,
-    );
-    return { w: n, h: n, px };
+    const raster = rasterize(spec, n, n);
+    // a pictogram is drawn in field on a mark tile: its figure is the field paint
+    const figure = EMBLEMS[s.id]
+      ? (p: unknown): boolean => p === 'mark' || p === 'ink'
+      : (p: unknown): boolean => p === 'field';
+    return { w: n, h: n, on: raster.map(figure) };
   }
-  const px = new Array<Rgb>(n * n).fill(s.field);
-  const ch = [...s.name][0] ?? '';
+  return letterStencil([...s.name][0] ?? '', n);
+}
+
+/** A character of the small font, every font pixel doubled when there is room, centred in n x n. */
+function letterStencil(ch: string, n: number): Stencil {
+  const on = new Array<boolean>(n * n).fill(false);
   const glyph = glyphOf(ch, 'small');
   const gw = glyphWidth(ch, 'small');
-  const ox = Math.floor((n - gw) / 2);
-  const oy = Math.floor((n - 5) / 2);
+  const k = n >= 10 ? 2 : 1;
+  const ox = Math.floor((n - gw * k) / 2);
+  const oy = Math.floor((n - 5 * k) / 2);
   glyph?.body.forEach((row, r) => {
-    for (let c = 0; c < row.length; c++) if (row[c] === '#') px[(oy + r) * n + ox + c] = s.ink;
+    for (let c = 0; c < row.length; c++)
+      if (row[c] === '#')
+        for (let i = 0; i < k; i++)
+          for (let j = 0; j < k; j++) on[(oy + r * k + i) * n + ox + c * k + j] = true;
   });
-  return { w: n, h: n, px };
+  return { w: n, h: n, on };
+}
+
+/** Plain RGB distance. */
+function distance(a: Rgb, b: Rgb): number {
+  const ch = (c: Rgb, s: number): number => (c >> s) & 255;
+  return Math.hypot(ch(a, 16) - ch(b, 16), ch(a, 8) - ch(b, 8), ch(a, 0) - ch(b, 0));
+}
+
+function luma(c: Rgb): number {
+  return 0.299 * ((c >> 16) & 255) + 0.587 * ((c >> 8) & 255) + 0.114 * (c & 255);
+}
+
+/**
+ * The colour a mark is printed in on `paint`: one of the sponsor's own colours if it stands well clear of the
+ * paint in both hue and lightness, else plain white or black, whichever is further from the paint.
+ */
+export function inkOn(s: Sponsor, paint: Rgb): Rgb {
+  for (const c of [s.ink, s.mark, s.field])
+    if (distance(c, paint) > 170 && Math.abs(luma(c) - luma(paint)) > 70) return c;
+  return luma(paint) < 128 ? LOGO_LIGHT : LOGO_DARK;
 }
 
 /** The top voxel of column (x, y) at or above level `minZ`, or -1. */
@@ -74,112 +93,167 @@ function repaint(v: Vox, x: number, y: number, z: number, c: Rgb, keep: readonly
   v.set(x, y, z, c, kind);
 }
 
-/**
- * Lay a picture onto the top surface: its columns along x from `x0` (reading towards the nose), its rows
- * across the car from row `y0` towards +y. Only bodywork at or above `minZ` takes paint, so a decal never
- * spills onto the floor.
- */
-function onTopAlong(
-  v: Vox,
-  p: Picture,
-  x0: number,
-  y0: number,
-  minZ: number,
-  keep: readonly Rgb[],
-): void {
-  for (let r = 0; r < p.h; r++)
-    for (let c = 0; c < p.w; c++) {
-      const colour = p.px[r * p.w + c];
-      const x = x0 + c;
-      const y = y0 + r;
-      const z = topAt(v, x, y, minZ);
-      if (colour !== undefined && z >= 0) repaint(v, x, y, z, colour, keep);
+/** The colour most of the given voxels carry now (the paint a decal goes onto). */
+function groundOf(v: Vox, cells: readonly (readonly [number, number, number])[]): Rgb {
+  const votes = new Map<Rgb, number>();
+  for (const [x, y, z] of cells) {
+    if (z < 0 || v.kindAt(x, y, z) === VoxKind.Empty) continue;
+    const c = v.colourAt(x, y, z);
+    votes.set(c, (votes.get(c) ?? 0) + 1);
+  }
+  let best = CARBON;
+  let most = 0;
+  for (const [c, n] of votes)
+    if (n > most) {
+      most = n;
+      best = c;
     }
+  return best;
 }
 
 /**
- * Lay a badge onto the top surface so it reads from behind the car: its top row furthest forward, at x
- * `xTop`, its columns across the car from row `y0`.
+ * Print a mark on the top surface so it reads from behind the car (the chase camera): its top row furthest
+ * forward, at x `xTop`, its columns across the car from row `y0`. The square under it is first evened out to
+ * the paint most of it carries, so a fin line or a seam never shows through the gaps of the mark.
  */
-function onTopFacingBack(
+function markOnTop(
   v: Vox,
-  p: Picture,
+  s: Sponsor,
+  st: Stencil,
   xTop: number,
   y0: number,
   minZ: number,
   keep: readonly Rgb[],
 ): void {
-  for (let r = 0; r < p.h; r++)
-    for (let c = 0; c < p.w; c++) {
-      const colour = p.px[r * p.w + c];
+  const cells: [number, number, number, boolean][] = [];
+  for (let r = 0; r < st.h; r++)
+    for (let c = 0; c < st.w; c++) {
       const x = xTop - r;
       const y = y0 + c;
-      const z = topAt(v, x, y, minZ);
-      if (colour !== undefined && z >= 0) repaint(v, x, y, z, colour, keep);
+      cells.push([x, y, topAt(v, x, y, minZ), st.on[r * st.w + c] ?? false]);
     }
-}
-
-/** Paint a badge onto the plate in row `y`: columns along x from `x0` (or back from it), rows down from `zTop`. */
-function onPlate(v: Vox, p: Picture, x0: number, y: number, zTop: number, mirrored: boolean): void {
-  for (let r = 0; r < p.h; r++)
-    for (let c = 0; c < p.w; c++) {
-      const colour = p.px[r * p.w + c];
-      if (colour !== undefined)
-        repaint(v, mirrored ? x0 + p.w - 1 - c : x0 + c, y, zTop - r, colour, []);
-    }
-}
-
-/** Where the decals go, in the car's voxels (see body.ts for the shapes they sit on). */
-const SPOTS = {
-  /** engine cover spine, from the end of the narrow tail to the airbox intake; five rows wide */
-  cover: { x0: 20, x1: 49, y0: MID - 3, minZ: 6 },
-  /** sidepod tops, outside the engine cover, five rows: rows k 5..9 out from the centre line */
-  sidepod: { x0: 30, x1: 53, k: 5, minZ: 4 },
-  /** rear wing main plane: the part the flap does not cover */
-  wing: { xTop: 9, size: 6, minZ: 12 },
-  /** nose, just ahead of the front bulkhead */
-  nose: { xTop: 72, size: 6, minZ: 5 },
-  /** rear wing endplates, the panel above the carbon foot */
-  endplate: { x0: 2, zTop: 14, size: 7, k: 8 },
-} as const;
-
-/** Centre a name in a run of `room` voxels starting at `x0`, or null if it does not fit. */
-function fit(p: Picture, x0: number, x1: number): number | null {
-  const room = x1 - x0;
-  return p.w <= room ? x0 + Math.floor((room - p.w) / 2) : null;
+  const ground = groundOf(
+    v,
+    cells.map(([x, y, z]) => [x, y, z] as const),
+  );
+  const ink = inkOn(s, ground);
+  for (const [x, y, z, on] of cells) if (z >= 0) repaint(v, x, y, z, on ? ink : ground, keep);
 }
 
 /**
- * Paint a team's sponsors on a car: title on the engine cover and the rear wing main plane, second on both
- * sidepods, third on the nose and both endplates. A name too long for its spot becomes the sponsor's badge.
- * `keep` lists colours never painted over (the camera pod that tells a team's two cars apart).
+ * Print a mark on the side plate in row `y`: columns along x from `x0` (towards the tail when `mirrored`, so it
+ * reads the right way round from either side), rows down from `zTop`.
+ */
+function markOnPlate(
+  v: Vox,
+  s: Sponsor,
+  st: Stencil,
+  x0: number,
+  y: number,
+  zTop: number,
+  mirrored: boolean,
+): void {
+  const cells: [number, number, number, boolean][] = [];
+  for (let r = 0; r < st.h; r++)
+    for (let c = 0; c < st.w; c++)
+      cells.push([
+        mirrored ? x0 + st.w - 1 - c : x0 + c,
+        y,
+        zTop - r,
+        st.on[r * st.w + c] ?? false,
+      ]);
+  const ground = groundOf(
+    v,
+    cells.map(([x, yy, z]) => [x, yy, z] as const),
+  );
+  const ink = inkOn(s, ground);
+  for (const [x, yy, z, on] of cells) repaint(v, x, yy, z, on ? ink : ground, []);
+}
+
+/** A wordmark bar on the top surface: x0..x1 along the car, rows y0..y1, the four corners left off. */
+function barOnTop(
+  v: Vox,
+  s: Sponsor,
+  x0: number,
+  x1: number,
+  y0: number,
+  y1: number,
+  minZ: number,
+): void {
+  const cells: [number, number, number][] = [];
+  for (let x = x0; x < x1; x++)
+    for (let y = y0; y < y1; y++) {
+      const corner = (x === x0 || x === x1 - 1) && (y === y0 || y === y1 - 1);
+      if (!corner) cells.push([x, y, topAt(v, x, y, minZ)]);
+    }
+  const ink = inkOn(s, groundOf(v, cells));
+  for (const [x, y, z] of cells) if (z >= 0) repaint(v, x, y, z, ink, []);
+}
+
+/** Where the marks go, in the car's voxels (see body.ts and running.ts for the shapes they sit on). */
+export const SPOTS = {
+  /** sidepod tops where the pod is widest, rows k 5..11 out from the centre line, just behind the intake */
+  sidepod: { xTop: 49, k: 5, size: MIN_MARK, minZ: 4 },
+  /** the wordmark bar on the sloping rear of each sidepod, rows k 6..8 */
+  sidepodBar: { x0: 29, x1: 41, k0: 6, k1: 9, minZ: 4 },
+  /** engine cover in front of the airbox, the full width of the cover */
+  cover: { xTop: 39, size: 8, minZ: 6 },
+  /** rear wing main plane, the part the flap does not cover */
+  wing: { x0: 4, x1: 10, half: 8, size: 6, minZ: 12 },
+  /** rear wing endplates, the panel above the carbon foot */
+  endplate: { x0: 2, zTop: 14, size: MIN_MARK, k: 8 },
+  /** front wing endplates: the outer face above the foot */
+  frontPlate: { x0: 80, x1: 89, z0: 2, z1: 5 },
+  /** the halo's two arms from the headrest to the front pillar */
+  halo: { x0: 50, x1: 60, minZ: 11 },
+} as const;
+
+/**
+ * Paint a team's sponsors on a car (see the table at the top of the file). `keep` lists colours never painted
+ * over (the camera pod that tells a team's two cars apart).
  */
 export function paintSponsors(v: Vox, ids: TeamSponsors, keep: readonly Rgb[]): void {
   const [title, second, third] = ids.map((id) => sponsorById(id));
   if (title) {
-    const { x0, x1, y0, minZ } = SPOTS.cover;
-    const name = namePicture(title);
-    const at = fit(name, x0, x1);
-    if (at !== null) onTopAlong(v, name, at, y0, minZ, keep);
-    else onTopFacingBack(v, badgePicture(title, 5), x0 + 14, y0, minZ, keep);
+    const p = SPOTS.sidepod;
+    const st = markStencil(title, p.size);
+    const b = SPOTS.sidepodBar;
+    for (const side of [1, -1] as const) {
+      const y0 = side > 0 ? MID + p.k : MID - p.k - p.size;
+      markOnTop(v, title, st, p.xTop, y0, p.minZ, keep);
+      const [r0, r1] = side > 0 ? [MID + b.k0, MID + b.k1] : [MID - b.k1, MID - b.k0];
+      barOnTop(v, title, b.x0, b.x1, r0, r1, b.minZ);
+    }
+    // rear wing: a panel in the sponsor's field the width of the plane, the emblem in its own colours
     const w = SPOTS.wing;
-    onTopFacingBack(v, badgePicture(title, w.size), w.xTop, MID - w.size / 2, w.minZ, keep);
+    for (let x = w.x0; x < w.x1; x++)
+      for (let y = MID - w.half; y < MID + w.half; y++) {
+        const z = topAt(v, x, y, w.minZ);
+        if (z >= 0) repaint(v, x, y, z, title.field, keep);
+      }
+    markOnTop(v, title, markStencil(title, w.size), w.x1 - 1, MID - w.size / 2, w.minZ, keep);
   }
   if (second) {
-    const { x0, x1, k, minZ } = SPOTS.sidepod;
-    const name = namePicture(second);
-    const at = fit(name, x0, x1);
-    for (const y0 of [MID + k, MID - k - 5]) {
-      if (at !== null) onTopAlong(v, name, at, y0, minZ, keep);
-      else onTopFacingBack(v, badgePicture(second, 5), x0 + 14, y0, minZ, keep);
-    }
+    const c = SPOTS.cover;
+    markOnTop(v, second, markStencil(second, c.size), c.xTop, MID - c.size / 2, c.minZ, keep);
+    const e = SPOTS.endplate;
+    const st = markStencil(second, e.size);
+    markOnPlate(v, second, st, e.x0, MID + e.k, e.zTop, false);
+    markOnPlate(v, second, st, e.x0, MID - 1 - e.k, e.zTop, true);
   }
   if (third) {
-    const n = SPOTS.nose;
-    onTopFacingBack(v, badgePicture(third, n.size), n.xTop, MID - n.size / 2, n.minZ, keep);
-    const e = SPOTS.endplate;
-    const badge = badgePicture(third, e.size);
-    onPlate(v, badge, e.x0, MID + e.k, e.zTop, false);
-    onPlate(v, badge, e.x0, MID - 1 - e.k, e.zTop, true);
+    const h = SPOTS.halo;
+    for (let x = h.x0; x < h.x1; x++)
+      for (let y = 0; y < v.sy; y++)
+        for (let z = h.minZ; z < v.sz; z++)
+          if (v.kindAt(x, y, z) !== VoxKind.Empty && v.colourAt(x, y, z) === CARBON)
+            v.set(x, y, z, third.field, v.kindAt(x, y, z));
+    const f = SPOTS.frontPlate;
+    for (const y of [0, v.sy - 1])
+      for (let x = f.x0; x < f.x1; x++)
+        for (let z = f.z0; z < f.z1; z++) {
+          const stroke = z === f.z0 + 1 && x > f.x0 && x < f.x1 - 1;
+          repaint(v, x, y, z, stroke ? inkOn(third, third.field) : third.field, []);
+        }
   }
 }

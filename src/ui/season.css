@@ -1,6 +1,6 @@
 /*
  * Championship standings: the shell's card (shell.css) with a calendar strip, two tabs and a broadcast table
- * (team colour stripe, surname in bold, points in a white box).
+ * (slanted team colour stripe, surname in bold, the player's row white, the leader's points boxed).
  */
 .pg-card.sn-card {
   width: 46em;
@@ -13,7 +13,7 @@
   font-size: 0.8em;
   font-weight: 400;
   line-height: 1.45;
-  color: #d8d8de;
+  color: var(--menu-label);
 }
 
 /* the calendar */
@@ -21,49 +21,58 @@
   display: flex;
   align-items: stretch;
   gap: 0.3em;
-  padding: 0.6em 1em;
+  padding: 0.65em 1.1em;
   box-shadow: inset 0 -1px 0 var(--line);
 }
 .sn-round {
   position: relative;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 0.35em;
-  padding: 0.3em 0.55em;
+  padding: 0.32em 0.7em;
   background: var(--panel-2);
-  border-radius: 0.2em;
+  clip-path: polygon(0.3em 0, 100% 0, calc(100% - 0.3em) 100%, 0 100%);
   font-size: 0.66em;
-  letter-spacing: 0.1em;
+  font-weight: 700;
+  letter-spacing: 0.06em;
   color: var(--dim);
 }
 .sn-round b {
   font-weight: 900;
-  color: #fff;
+  color: var(--text);
 }
 .sn-round i {
   font-style: normal;
   font-weight: 900;
   padding: 0 0.3em;
-  border-radius: 0.15em;
-  background: #ffd21f;
+  border-radius: var(--radius-sm);
+  background: var(--yellow);
   color: #000;
 }
+.sn-round .sn-done {
+  font-size: 0.95em;
+  color: var(--green);
+}
 .sn-round.done {
-  background: #fff;
+  background: var(--row-focus);
   color: #50505a;
 }
 .sn-round.done b {
-  color: #000;
+  color: var(--row-focus-text);
+}
+.sn-round.done .sn-done {
+  color: #0a8f48;
 }
 .sn-round.next {
-  box-shadow: inset 0 0 0 2px var(--accent);
+  background: var(--menu-accent);
+  color: var(--text);
 }
 .sn-count {
   margin-left: auto;
   align-self: center;
   font-size: 0.66em;
   font-weight: 800;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.1em;
   color: var(--dim);
 }
 
@@ -71,21 +80,24 @@
 .sn-tabs {
   display: flex;
   gap: 0;
-  padding: 0.5em 1em 0;
+  padding: 0.5em 1.1em 0;
 }
-.sn-tabs button {
+.pg-layer .sn-tabs button {
   flex: 0 0 auto;
   font-size: 0.7em;
   padding: 0.45em 1.2em;
   background: transparent;
   border: none;
-  border-bottom: 2px solid transparent;
+  border-bottom: 0.2em solid transparent;
   border-radius: 0;
   color: var(--dim);
 }
-.sn-tabs button.on {
-  color: #fff;
-  border-bottom-color: var(--accent);
+.pg-layer .sn-tabs button:hover {
+  color: var(--text);
+}
+.pg-layer .sn-tabs button.on {
+  color: var(--text);
+  border-bottom-color: var(--menu-accent);
 }
 
 .sn-rows {
@@ -93,17 +105,20 @@
 }
 .sn-row {
   display: grid;
-  grid-template-columns: 1.7em 0.22em 1fr 9em 3.8em 3.8em 3em;
+  grid-template-columns: 1.7em 0.3em 1fr 9em 3.8em 3.8em 3em;
   column-gap: 0.55em;
   align-items: center;
   height: 1.62em;
-  padding: 0 1em 0 0.7em;
+  padding: 0 1.1em 0 0.7em;
   font-size: 0.8em;
   white-space: nowrap;
-  box-shadow: inset 0 -1px 0 var(--line);
+}
+.sn-row:nth-child(odd):not(.me) {
+  background: rgba(255, 255, 255, 0.025);
 }
 .sn-row.me {
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--row-focus);
+  color: var(--row-focus-text);
 }
 .sn-labels {
   height: 1.5em;
@@ -112,7 +127,7 @@
 .sn-labels span {
   font-size: 0.72em;
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.1em;
   color: var(--dim);
 }
 .sn-labels span:nth-child(n + 5) {
@@ -123,7 +138,8 @@
   font-weight: 700;
 }
 .sn-row .bar {
-  height: 1.1em;
+  height: 1.05em;
+  transform: skewX(-14deg);
 }
 .sn-row .name {
   overflow: hidden;
@@ -137,27 +153,40 @@
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 0.74em;
-  letter-spacing: 0.08em;
+  font-weight: 700;
+  letter-spacing: 0.06em;
   color: var(--dim);
 }
 .sn-row .num {
   text-align: right;
-  color: #d8d8de;
+  color: var(--menu-label);
 }
+.sn-row.me .team,
+.sn-row.me .num {
+  color: #50505a;
+}
+/* points: plain bold figures; the leader's in a white box */
 .sn-row .pts {
   justify-self: end;
   min-width: 2.4em;
   padding: 0.05em 0.3em;
-  text-align: center;
+  text-align: right;
   font-weight: 800;
-  background: #fff;
-  color: #000;
-  border-radius: 0.12em;
+}
+.sn-labels + .sn-row .pts {
+  text-align: center;
+  background: var(--row-focus);
+  color: var(--row-focus-text);
+  border-radius: var(--radius-sm);
+}
+.sn-labels + .sn-row.me .pts {
+  background: var(--menu-accent);
+  color: var(--text);
 }
 .sn-rows.teams .sn-row {
   height: 2em;
 }
-.pg-foot button.warn {
-  background: #6a1016;
-  border-color: var(--accent);
+.pg-layer .pg-foot button.warn {
+  background: #4a1030;
+  border-color: var(--menu-accent);
 }

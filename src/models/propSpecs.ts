@@ -1,4 +1,5 @@
 import { TEAMS } from './car/liveries';
+import { DRIVERS } from '@/race/drivers';
 import { PX_PER_M } from '@/core/units';
 import type { Vox } from '@/voxel/Vox';
 import type { OutlineStyle } from '@/voxel/VoxelModel';
@@ -38,6 +39,7 @@ import {
   PIT_DEPTH_M,
   PIT_HEIGHT_M,
   PIT_MODULE_M,
+  type ScreenRow,
   SCREEN_TOWER_DEPTH_M,
   SCREEN_TOWER_HEIGHT_M,
   SCREEN_WIDTH_M,
@@ -308,8 +310,37 @@ const concrete = (lengthM: number, fence: boolean, banner?: Sponsor): PropSpec =
     { ...FULL, tiles: true, outline: fence ? 'none' : 'hard' },
   );
 
-/** A fenced block with a sponsor's banner, by sponsor id (see BARRIER_SPONSORS). */
-const adBarrier = (id: string): PropSpec => concrete(4, true, sponsor(id));
+/** Wall board field colours, sampled from the Baku walls (docs/research/broadcast-style.md). */
+const WALL_RED = 0xc8202f;
+const WALL_BLUE = 0x0a3d8f;
+const WALL_BLACK = 0x111216;
+const WALL_NAVY = 0x1b2240;
+
+/**
+ * A perimeter sponsor's wall livery. At Baku one brand owns a long run of boards on its own strong field colour
+ * (red, royal blue, black or navy) with a light wordmark, whatever its colours elsewhere; the logo keeps its
+ * layout, only the three colours change. Two sponsors share each field, so neighbouring stretches still differ.
+ */
+export const WALL_LIVERIES: Readonly<Record<string, { field: number; ink: number; mark: number }>> =
+  {
+    qigilcim: { field: WALL_BLACK, ink: 0xffe14d, mark: 0x4ff0d0 },
+    mesel: { field: WALL_RED, ink: 0xffffff, mark: 0xffd9a0 },
+    leylek: { field: WALL_BLUE, ink: 0xffffff, mark: 0xe98a4e },
+    ulaq: { field: WALL_BLACK, ink: 0xffffff, mark: 0xfca311 },
+    arpali: { field: WALL_RED, ink: 0xffe08a, mark: 0xffffff },
+    qenaet: { field: WALL_NAVY, ink: 0xffffff, mark: 0xf4c95d },
+    korpu: { field: WALL_BLUE, ink: 0xffffff, mark: 0x7bdff2 },
+    izli: { field: WALL_NAVY, ink: 0xf4f1ea, mark: 0x5fd3a0 },
+  };
+
+/** The sponsor in its wall colours (unchanged if it has no wall livery). */
+export function onWall(s: Sponsor): Sponsor {
+  const l = WALL_LIVERIES[s.id];
+  return l ? { ...s, ...l } : s;
+}
+
+/** A fenced block with a sponsor's banner in its wall livery, by sponsor id (see BARRIER_SPONSORS). */
+const adBarrier = (id: string): PropSpec => concrete(4, true, onWall(sponsor(id)));
 
 /** A block of the pit wall: the title sponsor's name over its top, `half` of the name per block. */
 const pitWall = (half: number): PropSpec =>
@@ -414,7 +445,15 @@ const marshal = (pose: MarshalPose): PropSpec =>
 const spectators = (variant: number, length: number): PropSpec =>
   person(length, 16, PERSON_HEIGHT + 13, () => buildSpectators(variant));
 
-/** Every track-side prop: how to build it, how to bake it and how big it is. */
+/**
+ * The running order on the big screens: the first five drivers whose codes the coarse pixel font can write,
+ * each with the body colour of the car they race.
+ */
+const SCREEN_ROWS: readonly ScreenRow[] = DRIVERS.flatMap((d, i) => {
+  const team = TEAMS[i % TEAMS.length];
+  return team && /^[A-ZƏ]{3}$/.test(d.code) ? [{ code: d.code, colour: team.body }] : [];
+}).slice(0, 5);
+
 /** A pit building bay in a team's colours with its name on the fascia: the team's garage (two bays). */
 const teamGarage = (team: number): PropSpec => {
   const t = TEAMS[team % TEAMS.length];
@@ -425,7 +464,8 @@ const teamGarage = (team: number): PropSpec => {
     { length: PIT_MODULE_M, width: PIT_DEPTH_M, height: PIT_HEIGHT_M },
     'track',
     () => buildPitBuilding(brand, t?.body),
-    { tiles: true, angles: 32 },
+    // no outline: the bays join into one building without a dark line at every joint
+    { tiles: true, angles: 32, outline: 'none' },
   );
 };
 
@@ -561,7 +601,7 @@ export const PROP_SPECS: Readonly<Record<PropId, PropSpec>> = {
   bigScreen: aligned(
     { length: SCREEN_WIDTH_M + 1.25, width: SCREEN_TOWER_DEPTH_M, height: SCREEN_TOWER_HEIGHT_M },
     'track',
-    buildBigScreen,
+    () => buildBigScreen(SCREEN_ROWS),
     { angles: 32, outline: 'soft' },
   ),
   bannerGantryZogal: bannerGantry('zogal'),
@@ -571,7 +611,7 @@ export const PROP_SPECS: Readonly<Record<PropId, PropSpec>> = {
     { length: PIT_MODULE_M, width: PIT_DEPTH_M, height: PIT_HEIGHT_M },
     'track',
     () => buildPitBuilding(brandOf(sponsor(TITLE_SPONSOR))),
-    { tiles: true, angles: 32 },
+    { tiles: true, angles: 32, outline: 'none' },
   ),
   pitGarage0: teamGarage(0),
   pitGarage1: teamGarage(1),

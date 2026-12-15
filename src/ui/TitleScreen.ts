@@ -1,5 +1,5 @@
 import type { Pt } from '@/world/types';
-import { button, layer, type ShellScreen } from './MenuList';
+import { button, hintLine, layer, type ShellScreen } from './MenuList';
 
 export interface TitleInfo {
   /** centre line, metres (x east, y south) */
@@ -49,12 +49,16 @@ export class TitleScreen implements ShellScreen {
     hero.append(series, h1, venue, facts);
     const press = document.createElement('div');
     press.className = 'pg-press';
-    const hint = document.createElement('small');
-    hint.textContent = 'ENTER · İSTƏNİLƏN DÜYMƏ';
+    const hint = hintLine([[['ENTER', 'padA'], 'VƏ YA İSTƏNİLƏN DÜYMƏ']]);
     press.append(
-      button('BAŞLA ▸', () => {
-        this.onContinue();
-      }),
+      button(
+        'BAŞLA',
+        () => {
+          this.onContinue();
+        },
+        'go',
+        'chevronRight',
+      ),
       hint,
     );
     const load = document.createElement('div');
@@ -97,7 +101,7 @@ export class TitleScreen implements ShellScreen {
   }
 }
 
-/** The lap as a white line with the start/finish line in red, scaled into a square. */
+/** The lap as a white line with the start/finish line in the event accent, scaled into a square. */
 function trackOutline(points: readonly Pt[]): SVGSVGElement {
   let x0 = Infinity;
   let y0 = Infinity;
@@ -140,7 +144,7 @@ function trackOutline(points: readonly Pt[]): SVGSVGElement {
     dot.setAttribute('cx', start[0].toFixed(1));
     dot.setAttribute('cy', start[1].toFixed(1));
     dot.setAttribute('r', (size * 0.016).toFixed(1));
-    dot.setAttribute('fill', '#d81e28');
+    dot.style.fill = 'var(--event-2, #c2187a)';
     svg.append(dot);
   }
   return svg;

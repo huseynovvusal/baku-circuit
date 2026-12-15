@@ -40,6 +40,11 @@ export interface CarRig extends BandLook {
   readonly flap: readonly [shut: VoxelModel, open: VoxelModel];
   /** The models with the band of `compound` (soft red, medium yellow, hard white); made on first use. */
   withTyres(compound: Compound): BandLook;
+  /**
+   * Make one more model of the look `withTyres(compound)` gives (each takes some milliseconds), so it can be
+   * made ahead of time, a little at a time. True when the look is complete and nothing was made.
+   */
+  prepare(compound: Compound): boolean;
 }
 
 /** Sidewall band colour of a compound (the models' palette, softest first like the tyre model's list). */
@@ -48,25 +53,63 @@ export function bandOf(compound: Compound): Rgb {
 }
 
 const wheelSets = new Map<Rgb, WheelSet>();
+/** wheel models of a compound whose set is not finished yet, in the order of WHEEL_MAKERS, pattern by pattern */
+const wheelParts = new Map<Rgb, VoxelModel[]>();
 
-function patterns(make: (pattern: number) => Vox): Patterns {
-  const out: VoxelModel[] = [];
-  for (let p = 0; p <= WHEEL_BLUR; p++) out.push(VoxelModel.fromVox(make(p)));
-  return out;
+/** The three wheel pieces: rear axle, front left, front right. */
+const WHEEL_MAKERS: readonly ((band: Rgb, pattern: number) => Vox)[] = [
+  (band, p) => buildRearAxle(band, p),
+  (band, p) => buildWheel(FRONT_TYRE_W, -1, band, p),
+  (band, p) => buildWheel(FRONT_TYRE_W, 1, band, p),
+];
+/** Models per wheel piece: WHEEL_PHASES steps of a turning wheel, then the smeared one. */
+const PATTERNS = WHEEL_BLUR + 1;
+
+/**
+ * Make one more wheel model of `band` (the wheels are the same on every car with the same tyres: made once
+ * per compound). True when the set is complete and nothing was made.
+ */
+function wheelStep(band: Rgb): boolean {
+  if (wheelSets.has(band)) return true;
+  let parts = wheelParts.get(band);
+  if (!parts) {
+    parts = [];
+    wheelParts.set(band, parts);
+  }
+  const i = parts.length;
+  const make = WHEEL_MAKERS[Math.floor(i / PATTERNS)];
+  if (make) parts.push(VoxelModel.fromVox(make(band, i % PATTERNS)));
+  if (parts.length === WHEEL_MAKERS.length * PATTERNS) {
+    wheelSets.set(band, {
+      rear: parts.slice(0, PATTERNS),
+      frontLeft: parts.slice(PATTERNS, 2 * PATTERNS),
+      frontRight: parts.slice(2 * PATTERNS),
+    });
+    wheelParts.delete(band);
+  }
+  return false;
 }
 
-/** The wheels are the same on every car with the same tyres: made once per compound. */
-function wheelsFor(compound: Rgb): WheelSet {
-  let set = wheelSets.get(compound);
-  if (!set) {
-    set = {
-      rear: patterns((p) => buildRearAxle(compound, p)),
-      frontLeft: patterns((p) => buildWheel(FRONT_TYRE_W, -1, compound, p)),
-      frontRight: patterns((p) => buildWheel(FRONT_TYRE_W, 1, compound, p)),
-    };
-    wheelSets.set(compound, set);
-  }
+function wheelsFor(band: Rgb): WheelSet {
+  while (!wheelStep(band));
+  const set = wheelSets.get(band);
+  if (!set) throw new Error('wheel set missing');
   return set;
+}
+
+/** The whole-car models of a band look: still wheels, then smeared wheels with the flap shut and open. */
+const LOOK_MAKERS: readonly ((l: Livery, band: Rgb) => Vox)[] = [
+  (l, band) => assembleCar(l, null, false, band),
+  (l, band) => assembleCar(l, WHEEL_BLUR, false, band),
+  (l, band) => assembleCar(l, WHEEL_BLUR, true, band),
+];
+
+/** The rig built last for each livery, so the loader can prepare its tyre looks ahead of time. */
+const rigs = new WeakMap<Livery, CarRig>();
+
+/** The rig made last for this livery (buildCarRig), if any. */
+export function rigOf(l: Livery): CarRig | undefined {
+  return rigs.get(l);
 }
 
 export function buildCarRig(l: Livery): CarRig {
@@ -80,27 +123,43 @@ export function buildCarRig(l: Livery): CarRig {
     ],
   };
   const looks = new Map<Rgb, BandLook>([[own, base]]);
-  return {
+  /** models of looks not finished yet, in the order of LOOK_MAKERS */
+  const partial = new Map<Rgb, VoxelModel[]>();
+  /** One more model of the look with `band`; true when the look is complete and nothing was made. */
+  const step = (band: Rgb): boolean => {
+    if (looks.has(band)) return true;
+    if (!wheelStep(band)) return false;
+    let parts = partial.get(band);
+    if (!parts) {
+      parts = [];
+      partial.set(band, parts);
+    }
+    const make = LOOK_MAKERS[parts.length];
+    if (make) parts.push(VoxelModel.fromVox(make(l, band)));
+    const [whole, shut, open] = parts;
+    if (whole && shut && open) {
+      looks.set(band, { whole, wheels: wheelsFor(band), fast: [shut, open] });
+      partial.delete(band);
+    }
+    return false;
+  };
+  const rig: CarRig = {
     ...base,
     body: VoxelModel.fromVox(buildFormulaBody(l)),
     flap: [VoxelModel.fromVox(buildFlap(l, false)), VoxelModel.fromVox(buildFlap(l, true))],
     withTyres(compound: Compound): BandLook {
       const band = bandOf(compound);
-      let look = looks.get(band);
-      if (!look) {
-        look = {
-          whole: VoxelModel.fromVox(assembleCar(l, null, false, band)),
-          wheels: wheelsFor(band),
-          fast: [
-            VoxelModel.fromVox(assembleCar(l, WHEEL_BLUR, false, band)),
-            VoxelModel.fromVox(assembleCar(l, WHEEL_BLUR, true, band)),
-          ],
-        };
-        looks.set(band, look);
-      }
+      while (!step(band));
+      const look = looks.get(band);
+      if (!look) throw new Error('tyre look missing');
       return look;
     },
+    prepare(compound: Compound): boolean {
+      return step(bandOf(compound));
+    },
   };
+  rigs.set(l, rig);
+  return rig;
 }
 
 /**

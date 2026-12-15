@@ -1,4 +1,4 @@
-import { button, card, layer, MenuList, type MenuItem, type ShellScreen } from './MenuList';
+import { card, hintLine, layer, MenuList, type MenuItem, type ShellScreen } from './MenuList';
 
 /** A screen made of one list of choices in a card. */
 class ListScreen implements ShellScreen {
@@ -43,22 +43,44 @@ export interface MainMenuText {
 
 /** The main menu at the left, the race running behind it. */
 export function mainMenu(a: MainMenuActions, text: MainMenuText): ShellScreen {
-  const hint = document.createElement('span');
-  hint.textContent = '↑↓ SEÇ · ENTER TƏSDİQ';
+  const hint = hintLine([
+    [['UP', 'DOWN'], 'SEÇ'],
+    [['ENTER'], 'TƏSDİQ'],
+  ]);
   const credit = document.createElement('span');
+  credit.className = 'pg-osm';
   credit.textContent = '© OpenStreetMap contributors';
   return new ListScreen(
     'pg-side',
     'PIXEL GRAND PRIX',
     'BAKI',
     [
-      { label: 'HƏFTƏSONU', sub: 'MƏŞQ · KVALİFİKASİYA · YARIŞ', act: a.weekend },
-      { label: 'TEZ YARIŞ', sub: text.quickRace, act: a.quickRace },
-      { label: 'ÇEMPİONAT', sub: text.season, act: a.season },
-      { label: 'SESSİYA SEÇ', sub: 'İSTƏNİLƏN SESSİYA, SPRİNT DƏ', act: a.sessions },
-      ...(a.replay ? [{ label: 'TƏKRAR', sub: text.replay ?? 'SON YARIŞ', act: a.replay }] : []),
-      { label: 'AYARLAR', sub: 'SƏS · KAMERA · QRAFİKA', act: a.settings },
-      { label: 'İDARƏETMƏ', sub: 'KLAVİATURA VƏ GEYMPAD', act: a.controls },
+      {
+        label: 'HƏFTƏSONU',
+        sub: 'MƏŞQ · KVALİFİKASİYA · YARIŞ',
+        icon: 'flag',
+        act: a.weekend,
+      },
+      { label: 'TEZ YARIŞ', sub: text.quickRace, icon: 'play', act: a.quickRace },
+      { label: 'ÇEMPİONAT', sub: text.season, icon: 'trophy', act: a.season },
+      {
+        label: 'SESSİYA SEÇ',
+        sub: 'İSTƏNİLƏN SESSİYA, SPRİNT DƏ',
+        icon: 'calendar',
+        act: a.sessions,
+      },
+      ...(a.replay
+        ? [
+            {
+              label: 'TƏKRAR',
+              sub: text.replay ?? 'SON YARIŞ',
+              icon: 'rewind' as const,
+              act: a.replay,
+            },
+          ]
+        : []),
+      { label: 'AYARLAR', sub: 'SƏS · KAMERA · QRAFİKA', icon: 'settings', act: a.settings },
+      { label: 'İDARƏETMƏ', sub: 'KLAVİATURA VƏ GEYMPAD', icon: 'gamepad', act: a.controls },
     ],
     [hint, credit],
   );
@@ -74,19 +96,22 @@ export interface PauseActions {
 
 /** The pause menu over the stopped session. */
 export function pauseMenu(a: PauseActions, sessionName: string): ShellScreen {
-  const hint = document.createElement('span');
-  hint.textContent = 'ESC · DAVAM ET';
+  const hint = hintLine([
+    [['UP', 'DOWN'], 'SEÇ'],
+    [['ESC'], 'DAVAM ET'],
+  ]);
   return new ListScreen(
     'pg-shade',
     'FASİLƏ',
     sessionName,
     [
-      { label: 'DAVAM ET', act: a.resume },
-      { label: 'YENİDƏN BAŞLA', sub: 'SESSİYA ƏVVƏLDƏN', act: a.restart },
-      { label: 'AYARLAR', sub: 'SƏS · KAMERA · QRAFİKA', act: a.settings },
-      { label: 'İDARƏETMƏ', sub: 'KLAVİATURA VƏ GEYMPAD', act: a.controls },
-      { label: 'MENYUYA QAYIT', act: a.menu },
+      { label: 'DAVAM ET', icon: 'play', act: a.resume },
+      { label: 'YENİDƏN BAŞLA', sub: 'SESSİYA ƏVVƏLDƏN', icon: 'restart', act: a.restart },
+      { label: 'AYARLAR', sub: 'SƏS · KAMERA · QRAFİKA', icon: 'settings', act: a.settings },
+      { label: 'İDARƏETMƏ', sub: 'KLAVİATURA VƏ GEYMPAD', icon: 'gamepad', act: a.controls },
+      { label: 'MENYUYA QAYIT', icon: 'home', act: a.menu },
     ],
-    [hint, button('DAVAM ET ▸', a.resume, 'go')],
+    // the first row resumes, so the foot carries only the hints (no second DAVAM ET)
+    [hint],
   );
 }

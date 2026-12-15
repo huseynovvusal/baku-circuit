@@ -166,17 +166,18 @@ export function frontWing(v: Vox, l: Livery): void {
   pair(v, 84, 3, 2, 85, 15, 3, seam(l.body), F);
   pair(v, 82, 6, 3, 83, 15, 4, seam(l.trim), F);
   pair(v, 80, 9, 4, 81, 15, 5, seam(l.trim), F);
-  // endplates
-  pair(v, 78, 15, 1, 90, 16, 5, CARBON, F);
+  // endplates in the accent colour, a carbon foot under them
+  pair(v, 78, 15, 2, 90, 16, 5, l.accent, F);
+  pair(v, 78, 15, 1, 90, 16, 2, CARBON, F);
   pair(v, 78, 15, 5, 84, 16, 6, l.accent, F);
 }
 
 /** Rear wing: main plane and flap between tall endplates, beam wing, swan-neck pylon, rain lights. */
 export function rearWing(v: Vox, l: Livery, withFlap = true): void {
   const F = VoxKind.Flat;
-  // endplates, rounded at the top rear corner
-  pair(v, 0, 8, 6, 10, 9, 15, l.body, F);
-  pair(v, 1, 8, 15, 10, 9, 16, l.body, F);
+  // endplates in the trim colour, rounded at the top rear corner
+  pair(v, 0, 8, 6, 10, 9, 15, l.trim, F);
+  pair(v, 1, 8, 15, 10, 9, 16, l.trim, F);
   pair(v, 1, 8, 6, 10, 9, 8, CARBON, F);
   pair(v, 4, 8, 15, 10, 9, 16, l.accent, F);
   pair(v, 0, 8, 12, 1, 9, 14, TAIL_LIGHT, VoxKind.Emissive);

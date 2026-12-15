@@ -94,14 +94,17 @@ function standRun(ctx: DressingContext, z: SpectatorZone, avoid: Avoid): number 
     let groupFrom = -1;
     let groupTo = -1;
     let modules = 0;
+    // the modules of one group of stands fade together (render/PropLayer.ts)
+    let group = ctx.newGroup();
     const closeGroup = (): void => {
       if (groupFrom >= 0 && groupTo - groupFrom >= 30)
         placeScreen(ctx, (groupFrom + groupTo) / 2, -z.side as 1 | -1);
+      if (groupFrom >= 0) group = ctx.newGroup();
       groupFrom = -1;
     };
     for (let s = 0; s <= len;) {
       const d = track.wrap(z.from + s);
-      const placed = tryStand(ctx, d, z.side, z.roofed, modules, avoid);
+      const placed = tryStand(ctx, d, z.side, z.roofed, modules, avoid, group);
       if (placed > 0) {
         if (groupFrom < 0) groupFrom = z.from + s;
         groupTo = z.from + s + placed;
@@ -125,6 +128,7 @@ function tryStand(
   roofed: boolean,
   k: number,
   avoid: Avoid,
+  group: number,
 ): number {
   for (const [kind, size] of [
     [roofed && k % 3 !== 2 ? 'grandstandRoof' : 'grandstand', SIZE.grandstand],
@@ -142,7 +146,7 @@ function tryStand(
     const footprint = { x: centre[0], y: centre[1], angle, length: size.length, depth: size.depth };
     ctx.space.occupied.add(footprint);
     ctx.space.occupied.add(rect);
-    ctx.add(kind, centre[0], centre[1], angle, k);
+    ctx.add(kind, centre[0], centre[1], angle, k, group);
     return size.length + 0.4;
   }
   return 0;

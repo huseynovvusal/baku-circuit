@@ -9,11 +9,11 @@ export interface Livery {
   readonly team: string;
   /** race number, 1..99 */
   readonly number: number;
-  /** main colour: sidepods, nose, survival cell, wing main planes */
+  /** main colour: sidepods, survival cell, the back of the nose, the first front wing flap */
   readonly body: Rgb;
-  /** second colour: engine cover spine, rear wing flap, front wing flaps */
+  /** second colour: engine cover, front of the nose, rear wing flap and endplates, front wing flaps */
   readonly trim: Rgb;
-  /** small details: nose tip, fin line, endplate tops, the race number */
+  /** sharp details: fin line, front wing endplates, rear endplate tops, the race number on the nose */
   readonly accent: Rgb;
   /** the driver's helmet and the stripe over its crown */
   readonly helmet: Rgb;

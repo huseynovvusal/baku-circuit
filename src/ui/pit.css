@@ -15,7 +15,7 @@
   display: none;
   align-items: stretch;
   height: 2.6em;
-  border-radius: 0.25em;
+  border-radius: var(--radius);
   overflow: hidden;
   box-shadow: 0 0.3em 0.9em rgba(0, 0, 0, 0.45);
   white-space: nowrap;
@@ -41,7 +41,7 @@
   background: #000;
   font-weight: 700;
   font-size: 0.8em;
-  letter-spacing: 0.12em;
+  letter-spacing: var(--track-label);
 }
 #race-hud .pit-box.booked b {
   background: #fff;
@@ -55,10 +55,10 @@
 #race-hud .pit-stop {
   position: absolute;
   left: calc(var(--gap) + 16em);
-  bottom: 5.4em;
-  width: 15em;
+  bottom: calc(var(--gap) + 2.8em);
+  width: 17em;
   display: none;
-  border-radius: 0.25em;
+  border-radius: var(--radius);
   overflow: hidden;
   box-shadow: 0 0.3em 0.9em rgba(0, 0, 0, 0.45);
 }
@@ -76,7 +76,7 @@
 }
 #race-hud .ps-head span {
   font-weight: 700;
-  letter-spacing: 0.12em;
+  letter-spacing: var(--track-label);
 }
 #race-hud .ps-head b {
   font-size: 1.6em;
@@ -112,15 +112,15 @@
 #race-hud .pit-limiter {
   position: absolute;
   left: calc(var(--gap) + 16em);
-  bottom: 2.4em;
+  bottom: var(--gap);
   display: none;
   box-sizing: border-box;
-  min-width: 15em;
+  width: 17em;
   align-items: center;
   gap: 0.5em;
   height: 2.4em;
   padding: 0 0.9em 0 2.6em;
-  border-radius: 0.25em;
+  border-radius: var(--radius);
   background:
     repeating-linear-gradient(-45deg, var(--yellow) 0 0.35em, #111 0.35em 0.7em) left / 1.9em 100%
       no-repeat,
@@ -134,7 +134,7 @@
 #race-hud .pl-label {
   font-weight: 700;
   font-size: 0.85em;
-  letter-spacing: 0.12em;
+  letter-spacing: var(--track-label);
   color: var(--yellow);
   margin-right: 0.4em;
 }

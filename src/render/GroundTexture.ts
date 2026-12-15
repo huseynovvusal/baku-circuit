@@ -23,7 +23,8 @@ const PIT = 0x4b4f5c;
 const WHITE = 0xeeede6;
 const KERB_RED = 0xc8352c;
 const KERB_WHITE = 0xf0efe9;
-const RUN_BLUE = 0x74a9c9;
+/** run-off escape paint: Baku paints it green (docs/research/broadcast-style.md, painted surfaces) */
+const RUN_GREEN = 0x2f7d55;
 const RUN_RED = 0xbf3a31;
 const PAVING = 0xc7bfad;
 const PAVING_ACCENT = 0xdcd6c8;
@@ -163,8 +164,8 @@ function paint(px: GroundPixel, wx: number, wy: number, h: number): Rgb {
       // a cast iron lid with a raised grid
       return ((wx + wy) & 3) === 0 || ((wx - wy) & 3) === 0 ? 0x45464b : 0x595a5f;
     }
-    case Paint.RunBlue:
-      return lift(RUN_BLUE, (v < 30 ? -4 : 0) + dirt);
+    case Paint.RunGreen:
+      return lift(RUN_GREEN, (v < 30 ? -4 : 0) + dirt);
     case Paint.RunRed:
       return lift(RUN_RED, (v < 30 ? -5 : 0) + dirt);
     case Paint.RunWhite:

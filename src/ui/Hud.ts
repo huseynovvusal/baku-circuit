@@ -27,6 +27,8 @@ import { TimingTower, type TowerEntry, type TowerStanding, type TowerTyre } from
 import { tyreLetter } from './TyrePanel';
 import { tyreAge } from '@/sim/Tyres';
 import { raceTitles } from './titles';
+import { FlagCard, flagCard, restartCard } from './BroadcastCards';
+import type { TowerState } from './TimingTower';
 
 export { gearAt } from './format';
 
@@ -77,6 +79,7 @@ export class Hud {
   private readonly lights: StartGraphic;
   private readonly result: RaceResult;
   private readonly pit: PitHud;
+  private readonly flagCard: FlagCard;
   /** the player's pit wall state at the last frame, for the box call */
   private boxCall: BoxCallState = { advised: false, boxing: false, onTrack: true };
   private readonly totalLaps: number;
@@ -88,7 +91,8 @@ export class Hud {
 
   constructor(
     parent: HTMLElement,
-    hint: string,
+    /** the key hint of the old dev line; the controls help (Esc) lists the keys now */
+    _hint: string,
     private readonly track: { readonly points: readonly Pt[]; readonly length: number },
     entries: readonly HudEntry[],
     playerId: number,
@@ -152,10 +156,7 @@ export class Hud {
     );
     this.result = new RaceResult(root, tags, this.totalLaps, titles.result);
     this.pit = new PitHud(root);
-    const note = document.createElement('div');
-    note.className = 'note';
-    note.textContent = `${hint} · G: interval / liderə · Esc: fasilə`;
-    root.append(note);
+    this.flagCard = new FlagCard(root);
     parent.append(root);
   }
 
@@ -276,8 +277,6 @@ export class Hud {
         this.board.fastestId,
         time,
         final,
-        // the formation lap is not timed
-        forming ? undefined : (id) => this.board.sectorColours(id),
         this.tyres ? (id) => this.tyreOf(id) : undefined,
       );
       const flag: FlagState =
@@ -292,13 +291,16 @@ export class Hud {
                 : time < this.yellowUntil
                   ? 'yellow'
                   : 'green';
-      const lap = this.race?.leaderLap ?? this.board.leaderLap();
-      this.session.update(
-        lap,
-        this.totalLaps,
-        flag,
-        forming ? undefined : this.board.sectorColours(this.focusId),
-        race ? deltaText(race, player) : '',
+      this.session.update(flag, race ? deltaText(race, player) : '');
+      // racing resumed after a neutralisation, seconds ago (the green-flag moment)
+      const resumed = race?.lastRestart ?? null;
+      const restart = resumed ? { kind: resumed.kind, since: time - resumed.tick * SIM_DT } : null;
+      const greenNow =
+        flag === 'green' && restart !== null && restartCard(restart.kind, restart.since) !== null;
+      this.tower.setState(towerState(flag, greenNow));
+      const flags = race?.flags ?? null;
+      this.flagCard.update(
+        flags && !final ? flagCard(flags.state, flags.stateSeconds, restart) : null,
       );
     }
     const leader = this.standings[0]?.id ?? null;
@@ -312,6 +314,19 @@ export class Hud {
       const sinceOut = start && !holding ? (tick - start.lightsOutTick) * SIM_DT : null;
       this.lights.update(race.lamps(tick), sinceOut, forming);
     } else this.lights.update(null, null);
+  }
+}
+
+/** The tower's frame and band for the flag shown; `greenNow`: racing has just resumed. */
+function towerState(flag: FlagState, greenNow: boolean): TowerState {
+  switch (flag) {
+    case 'formation':
+    case 'start':
+      return 'none';
+    case 'green':
+      return greenNow ? 'green' : 'none';
+    default:
+      return flag;
   }
 }
 

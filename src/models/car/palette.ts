@@ -17,6 +17,9 @@ export const VISOR_GLINT = 0x6f86b4;
 export const MIRROR_GLASS = 0xb9c6d6;
 export const TAIL_LIGHT = 0xff3a40;
 export const STEEL = 0x8e909c;
+/** sponsor marks printed straight on the paint, when none of the sponsor's own colours stands out on it */
+export const LOGO_LIGHT = 0xf4f2ec;
+export const LOGO_DARK = 0x15151b;
 
 /** Tyre compounds, marked by the band on the sidewall: soft, medium, hard. */
 export const COMPOUNDS: readonly Rgb[] = [0xe8343a, 0xf2c62e, 0xf0eee6];

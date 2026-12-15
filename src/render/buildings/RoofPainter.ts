@@ -1,7 +1,7 @@
 import { css, mix, shade, type Rgb } from '@/core/color';
 import { hash3 } from '@/core/rng';
 import { VOX_PER_M } from '@/core/units';
-import { makeSurface } from '../canvas';
+import type { Surface } from '../canvas';
 import { OUTLINE_CSS } from '../projection';
 import { ringBox, type Ring } from './geometry';
 import { placeRoofDetails, type RoofDetail } from './roofDetails';
@@ -29,6 +29,20 @@ export class RoofTexture {
   }
 }
 
+/**
+ * An off-screen canvas like `makeSurface`, kept in main memory (`willReadFrequently`): reading the pixels of
+ * a GPU canvas back makes the page wait for the GPU, tens of milliseconds in the middle of a frame.
+ */
+function readableSurface(w: number, h: number): Surface {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.ceil(w));
+  canvas.height = Math.max(1, Math.ceil(h));
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) throw new Error('2D canvas is not available');
+  ctx.imageSmoothingEnabled = false;
+  return { canvas, ctx };
+}
+
 /** Paints roof textures: outline mask, parapet band, a speckled field and the things standing on it. */
 export class RoofPainter {
   /** Pixels a roof of this outline takes, for budgeting before painting. */
@@ -41,34 +55,21 @@ export class RoofPainter {
   }
 
   paint(ring: Ring, spec: RoofSpec, seed: number): RoofTexture {
-    const box = ringBox(ring);
-    const w = Math.ceil((box.x1 - box.x0) * ROOF_TEXELS_PER_M) + 2 * PAD;
-    const h = Math.ceil((box.y1 - box.y0) * ROOF_TEXELS_PER_M) + 2 * PAD;
-    const x0 = box.x0 * ROOF_TEXELS_PER_M - PAD;
-    const y0 = box.y0 * ROOF_TEXELS_PER_M - PAD;
-    const { canvas, ctx } = makeSurface(w, h);
-    this.mask(ctx, ring, x0, y0, spec.parapetPx);
-    const img = ctx.getImageData(0, 0, w, h);
-    RoofPainter.colour(img.data, w, h, spec, seed);
-    ctx.putImageData(img, 0, 0);
-    ctx.globalCompositeOperation = 'source-atop';
-    for (const d of placeRoofDetails(ring, spec.details, seed))
-      RoofPainter.detail(ctx, d, x0, y0, spec);
-    ctx.globalCompositeOperation = 'source-over';
-    return new RoofTexture(canvas, x0, y0);
+    const job = this.begin(ring, spec, seed);
+    while (!job.step(Infinity));
+    return job.texture;
+  }
+
+  /** Start painting a roof; `RoofJob.step` paints it a part at a time. */
+  begin(ring: Ring, spec: RoofSpec, seed: number): RoofJob {
+    return new RoofJob(this, ring, spec, seed);
   }
 
   /**
    * Red marks the roof, green the parapet band along its edge and blue one more pixel inside the band.
    * The three are drawn smooth and cut to hard pixels afterwards.
    */
-  private mask(
-    ctx: CanvasRenderingContext2D,
-    ring: Ring,
-    x0: number,
-    y0: number,
-    parapetPx: number,
-  ): void {
+  mask(ctx: CanvasRenderingContext2D, ring: Ring, x0: number, y0: number, parapetPx: number): void {
     ctx.beginPath();
     for (let i = 0; i < ring.length; i += 2) {
       const x = (ring[i] ?? 0) * ROOF_TEXELS_PER_M - x0;
@@ -94,17 +95,19 @@ export class RoofPainter {
     ctx.globalCompositeOperation = 'source-over';
   }
 
-  private static colour(
+  /** Turn rows `ya` up to `yb` of the mask into roof colours. */
+  static colour(
     d: Uint8ClampedArray,
     w: number,
-    h: number,
+    ya: number,
+    yb: number,
     spec: RoofSpec,
     seed: number,
   ): void {
     const parapet = spec.parapet;
     const parapetDark = shade(parapet, 0.93);
     const gutter = shade(spec.field[0], 0.8);
-    for (let y = 0; y < h; y++)
+    for (let y = ya; y < yb; y++)
       for (let x = 0; x < w; x++) {
         const p = (y * w + x) * 4;
         if ((d[p] ?? 0) < 128) {
@@ -142,7 +145,7 @@ export class RoofPainter {
     }
   }
 
-  private static detail(
+  static detail(
     ctx: CanvasRenderingContext2D,
     d: RoofDetail,
     x0: number,
@@ -184,5 +187,76 @@ export class RoofPainter {
         box(0x3a3632, x + 2, y + 2, w - 4, h - 4);
         break;
     }
+  }
+}
+
+/**
+ * A roof being painted a part at a time, so a big roof never takes a whole frame: the mask, then rows of
+ * colour, then the image goes back to the canvas with the things standing on the roof.
+ */
+export class RoofJob {
+  /** bytes of the image, counted when the job starts */
+  readonly bytes: number;
+  private readonly canvas: HTMLCanvasElement;
+  private readonly ctx: CanvasRenderingContext2D;
+  private readonly w: number;
+  private readonly h: number;
+  private readonly x0: number;
+  private readonly y0: number;
+  private img: ImageData | null = null;
+  private row = 0;
+  private finished: RoofTexture | null = null;
+
+  constructor(
+    private readonly painter: RoofPainter,
+    private readonly ring: Ring,
+    private readonly spec: RoofSpec,
+    private readonly seed: number,
+  ) {
+    const box = ringBox(ring);
+    this.w = Math.ceil((box.x1 - box.x0) * ROOF_TEXELS_PER_M) + 2 * PAD;
+    this.h = Math.ceil((box.y1 - box.y0) * ROOF_TEXELS_PER_M) + 2 * PAD;
+    this.x0 = box.x0 * ROOF_TEXELS_PER_M - PAD;
+    this.y0 = box.y0 * ROOF_TEXELS_PER_M - PAD;
+    // the mask is read back: a canvas kept in main memory spares a wait for the GPU
+    const { canvas, ctx } = readableSurface(this.w, this.h);
+    this.canvas = canvas;
+    this.ctx = ctx;
+    this.bytes = canvas.width * canvas.height * 4;
+  }
+
+  /** The finished roof; only after `step` returned true. */
+  get texture(): RoofTexture {
+    if (!this.finished) throw new Error('the roof is not painted yet');
+    return this.finished;
+  }
+
+  /**
+   * Paint about `pixels` more of the roof (the mask counts as one part, the details as another). True when the
+   * roof is finished.
+   */
+  step(pixels: number): boolean {
+    if (this.finished) return true;
+    const { ctx, w, h, spec } = this;
+    const all = pixels === Infinity;
+    if (!this.img) {
+      this.painter.mask(ctx, this.ring, this.x0, this.y0, spec.parapetPx);
+      this.img = ctx.getImageData(0, 0, w, h);
+      if (!all) return false;
+    }
+    if (this.row < h) {
+      const rows = all ? h - this.row : Math.max(1, Math.min(h - this.row, Math.floor(pixels / w)));
+      RoofPainter.colour(this.img.data, w, this.row, this.row + rows, spec, this.seed);
+      this.row += rows;
+      if (!all) return false;
+    }
+    ctx.putImageData(this.img, 0, 0);
+    ctx.globalCompositeOperation = 'source-atop';
+    for (const d of placeRoofDetails(this.ring, spec.details, this.seed))
+      RoofPainter.detail(ctx, d, this.x0, this.y0, spec);
+    ctx.globalCompositeOperation = 'source-over';
+    this.img = null;
+    this.finished = new RoofTexture(this.canvas, this.x0, this.y0);
+    return true;
   }
 }

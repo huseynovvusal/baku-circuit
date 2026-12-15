@@ -38,6 +38,8 @@ export function dressPit(ctx: DressingContext): void {
   // are that team's garage (variant 1 + team), the rest carry the title sponsor (variant 0)
   const geo = new PitLane(track);
   let garage = 0;
+  // the bays make one long building: they fade as one
+  const block = ctx.newGroup();
   for (let s = 0; s + building.length <= geo.length; s += building.length) {
     const mid = s + building.length / 2;
     if (s < geo.limitFrom || s + building.length > geo.limitTo) continue;
@@ -51,7 +53,7 @@ export function dressPit(ctx: DressingContext): void {
     const team = geo.boxes.find((b) => Math.abs(b.s - mid) < building.length);
     // a team garage stands even where the map is crowded: the boxes in front of it are where cars stop
     if (!space.claim(r, { roads: false }) && !team) continue;
-    ctx.add('pitBuilding', r.x, r.y, a, team ? 1 + team.team : 0);
+    ctx.add('pitBuilding', r.x, r.y, a, team ? 1 + team.team : 0, block);
     garage++;
     // two rows of team tents behind, with a parasol here and there
     for (const row of [0, 1]) {

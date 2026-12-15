@@ -26,6 +26,11 @@ export class VoxelModel {
     readonly n: number,
     readonly outline: OutlineStyle,
     readonly castsShadow: boolean,
+    /**
+     * Per slice, the box of its filled pixels inside the slice: x0, y0, x1, y1 (ends exclusive; 0, 0, 0, 0
+     * for an empty slice). Lets a baker know where a turned slice lands without reading pixels back.
+     */
+    readonly bounds: Int16Array,
     /** slices per row of the strip canvas; equal to n unless the model is too tall for one row */
     readonly cols: number = n,
   ) {}
@@ -47,6 +52,7 @@ export class VoxelModel {
       s.n,
       opts.outline ?? 'hard',
       opts.castsShadow ?? true,
+      sliceBounds(s.data, s.sw, s.sh, s.n),
       cols,
     );
   }
@@ -85,4 +91,31 @@ export class VoxelModel {
     }
     return this.silhouetteCanvas;
   }
+}
+
+/** The box of filled pixels of every slice of a strip (see VoxelModel.bounds). Pure. */
+export function sliceBounds(
+  data: ArrayLike<number>,
+  sw: number,
+  sh: number,
+  n: number,
+): Int16Array {
+  const out = new Int16Array(n * 4);
+  const W = sw * n;
+  for (let k = 0; k < n; k++) {
+    let x0 = sw;
+    let y0 = sh;
+    let x1 = 0;
+    let y1 = 0;
+    for (let y = 0; y < sh; y++)
+      for (let x = 0; x < sw; x++) {
+        if (!data[(y * W + k * sw + x) * 4 + 3]) continue;
+        if (x < x0) x0 = x;
+        if (x >= x1) x1 = x + 1;
+        if (y < y0) y0 = y;
+        y1 = y + 1;
+      }
+    if (x1 > 0) out.set([x0, y0, x1, y1], k * 4);
+  }
+  return out;
 }

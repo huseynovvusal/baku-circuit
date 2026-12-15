@@ -365,6 +365,7 @@ export class Building implements LocalMatrix {
     for (const p of this.prisms) {
       p.strip = p.roof = null;
       p.stripJob = null;
+      p.roofJob = null;
     }
     this.textureBytes = 0;
     return bytes;

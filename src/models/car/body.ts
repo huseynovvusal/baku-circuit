@@ -3,6 +3,7 @@ import { MID, mid, pair, pairLine, ramp } from './frame';
 import type { Livery } from './liveries';
 import { CARBON, DARK, FLOOR, MIRROR_GLASS, seam, TAIL_LIGHT, VISOR, VISOR_GLINT } from './palette';
 import { VoxKind } from '@/voxel/Vox';
+import { glyphOf } from '@/brands/glyphs';
 
 /*
  * Bodywork of the car. Model space: x from the rear wing (0) to the nose tip (89), y across, z up; 16 voxels
@@ -75,9 +76,37 @@ export function monocoque(v: Vox, l: Livery): void {
     const half = ramp(x, 66, 4, 80, 2);
     const top = ramp(x, 64, 10, 88, 4);
     const bottom = x < 80 ? 3 : 2;
-    mid(v, x, half, bottom, x + 1, top, x >= 86 ? CARBON : l.body); // bare carbon nose tip
+    // the front of the nose in the trim colour, so it stands apart from the front wing; bare carbon tip
+    mid(v, x, half, bottom, x + 1, top, x >= 86 ? CARBON : x >= NOSE_TRIM ? l.trim : l.body);
     if (half >= 3) pair(v, x, half - 1, top - 1, x + 1, half, top, null);
   }
+  raceNumber(v, l);
+}
+
+/** Where the trim colour starts on the nose. */
+const NOSE_TRIM = 76;
+
+/**
+ * The race number on top of the nose, just ahead of the halo, in the accent colour: digits of the small logo
+ * font, two voxels apart, upright for the chase camera (their tops point forward).
+ */
+function raceNumber(v: Vox, l: Livery): void {
+  const digits = [...String(l.number)];
+  const w = digits.length * 3 + (digits.length - 1) * 2;
+  const y0 = MID - Math.ceil(w / 2);
+  const xTop = 69;
+  digits.forEach((d, i) => {
+    glyphOf(d, 'small')?.body.forEach((row, r) => {
+      for (let c = 0; c < row.length; c++) {
+        if (row[c] !== '#') continue;
+        const x = xTop - r;
+        const y = y0 + i * 5 + c;
+        let z = v.sz - 1;
+        while (z > 0 && v.kindAt(x, y, z) === VoxKind.Empty) z--;
+        if (v.colourAt(x, y, z) === l.body) v.set(x, y, z, l.accent, v.kindAt(x, y, z));
+      }
+    });
+  });
 }
 
 /** Cockpit opening, the driver's helmet in a dark headrest, the halo, mirrors. */

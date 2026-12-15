@@ -1,18 +1,20 @@
 /*
- * Replay controls (ReplayViewer.ts): a black bar at the bottom centre in the shell's look, a thin progress
- * line on top, the end-state check under it. Below the shell's menus (z 60).
+ * Replay controls (ReplayViewer.ts): a dark glass bar at the bottom centre in the shell's look, a progress
+ * line with lap ticks on top, the end-state check under it. Icons from icons.ts. Below the shell's menus
+ * (z 60).
  */
 .rp-bar {
+  --rp-accent: var(--event-2);
   position: fixed;
   left: 50%;
   bottom: 1.2em;
   transform: translateX(-50%);
   z-index: 40;
-  font-family: 'Saira', 'Arial Narrow', Arial, sans-serif;
+  font-family: var(--font-ui);
   font-weight: 700;
-  font-size: clamp(10px, 1.45vh, 16px);
-  letter-spacing: 0.08em;
-  color: #fff;
+  font-size: clamp(10px, 1.45vh, 24px);
+  letter-spacing: var(--track-label);
+  color: var(--text);
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   user-select: none;
@@ -20,58 +22,121 @@
 html.pg-menus .rp-bar {
   visibility: hidden;
 }
+.rp-bar .ico {
+  flex: none;
+}
 .rp-progress {
-  height: 0.22em;
-  background: rgba(255, 255, 255, 0.15);
-  border-radius: 0.3em 0.3em 0 0;
+  position: relative;
+  height: 0.3em;
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: var(--radius) var(--radius) 0 0;
   overflow: hidden;
 }
-.rp-progress i {
+.rp-progress > i {
   display: block;
   height: 100%;
   width: 0;
-  background: #d81e28;
+  background: linear-gradient(90deg, var(--event), var(--rp-accent));
+  box-shadow: inset -0.25em 0 0 var(--text);
+}
+/* where each lap starts (the leader) */
+.rp-marks i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: rgba(0, 0, 0, 0.55);
 }
 .rp-row {
   display: flex;
   align-items: center;
-  gap: 0.7em;
+  gap: 0.55em;
   padding: 0.45em 0.7em;
-  background: rgba(10, 10, 15, 0.92);
-  border-radius: 0 0 0.3em 0.3em;
-  box-shadow: 0 0.4em 1.4em rgba(0, 0, 0, 0.5);
+  background: var(--panel-grad);
+  border-radius: 0 0 var(--radius) var(--radius);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.05),
+    0 0.4em 1.4em rgba(0, 0, 0, 0.5);
   white-space: nowrap;
 }
 .rp-bar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+  height: 2.1em;
   font: inherit;
-  color: #fff;
-  background: #1c1c24;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 0.2em;
-  padding: 0.3em 0.6em;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--radius-sm);
+  padding: 0 0.65em;
   cursor: pointer;
+  transition:
+    background 0.12s,
+    border-color 0.12s;
 }
 .rp-bar button:hover {
-  border-color: #fff;
+  border-color: var(--text);
+}
+.rp-bar button:focus-visible {
+  outline: none;
+  border-color: var(--text);
+  box-shadow: 0 0 0 0.15em var(--rp-accent);
 }
 .rp-bar button.on {
-  background: #fff;
-  color: #000;
-  border-color: #fff;
+  background: var(--row-focus);
+  color: var(--row-focus-text);
+  border-color: var(--row-focus);
 }
+/* icon-only buttons: square */
+.rp-bar button.rp-ico {
+  width: 2.1em;
+  padding: 0;
+}
+.rp-bar button.rp-ico .ico {
+  font-size: 1.05em;
+}
+/* the slanted event badge */
 .rp-badge {
-  padding: 0.3em 0.6em;
-  background: #d81e28;
-  border-radius: 0.2em;
-  letter-spacing: 0.16em;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  height: 2.1em;
+  padding: 0 1em 0 0.9em;
+  background: var(--rp-accent);
+  clip-path: polygon(0.4em 0, 100% 0, calc(100% - 0.4em) 100%, 0 100%);
+  font-style: italic;
+  font-weight: 800;
+  letter-spacing: var(--track-head);
 }
-.rp-play {
-  min-width: 2.4em;
+.rp-bar button.rp-play {
+  width: 2.6em;
+  background: var(--row-focus);
+  color: var(--row-focus-text);
+  border-color: var(--row-focus);
+}
+.rp-bar button.rp-play .ico {
+  font-size: 1.15em;
 }
 .rp-group {
   display: flex;
   align-items: center;
   gap: 0.25em;
+}
+.rp-label {
+  display: inline-flex;
+  margin: 0 0.25em 0 0.1em;
+  font-size: 1.1em;
+  color: var(--dim);
+}
+.rp-sep {
+  align-self: stretch;
+  width: 1px;
+  margin: 0.25em 0.1em;
+  background: var(--line);
+  box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.06);
 }
 .rp-val {
   min-width: 7.2em;
@@ -81,25 +146,38 @@ html.pg-menus .rp-bar {
 .rp-val.car {
   min-width: 4.6em;
 }
+.rp-time {
+  margin-left: 0.2em;
+}
 .rp-clock {
-  min-width: 4.2em;
+  min-width: 3.6em;
   text-align: right;
-  color: #d8d8de;
+  font-style: italic;
+  font-size: 1.05em;
+  color: var(--text);
 }
 .rp-status {
-  display: block;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.4em;
   margin-top: 0.35em;
-  text-align: center;
   font-size: 0.72em;
-  letter-spacing: 0.12em;
-  color: #9c9ca8;
+  letter-spacing: var(--track-label);
+  color: var(--dim);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
 }
+.rp-status:empty {
+  display: none;
+}
+.rp-status .ico {
+  font-size: 1.2em;
+}
 .rp-status.good {
-  color: #12d26b;
+  color: var(--green);
 }
 .rp-status.bad {
-  color: #ff2b2b;
+  color: var(--red);
 }
 
 /* while a replay plays the race graphics end above the bar (ReplayViewer sets --rp-h to the room it takes),

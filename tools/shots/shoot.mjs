@@ -56,7 +56,10 @@ if (wanted.length === 0) {
 const site = await serve();
 if (!site.url) throw new Error('Server did not report a local URL');
 await mkdir(outDir, { recursive: true });
-const browser = await chromium.launch();
+// PW_CHROMIUM: path to a local Chromium when the bundled build is not installed.
+const browser = await chromium.launch(
+  process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {},
+);
 let failed = 0;
 try {
   for (const shot of wanted) {

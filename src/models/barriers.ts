@@ -40,6 +40,8 @@ const RED: Rgb = 0xd2332b;
 const WHITE: Rgb = 0xefece3;
 const BLUE: Rgb = 0x2456c9;
 const STRAP: Rgb = 0x26262b;
+/** The thin event-purple band between two wall boards, as on the Baku walls. */
+export const BOARD_SEPARATOR: Rgb = 0x382c47;
 
 export interface ConcreteBarrierOptions {
   /** piece length, a multiple of 2 m */
@@ -90,7 +92,8 @@ export function buildConcreteBarrier(opts: ConcreteBarrierOptions = {}): Vox {
 /**
  * Print a banner on the track face (the outer voxel layer) and over the top of a block: the sponsor's 36 x 14
  * banner logo in the middle of every 4 m, one voxel per logo pixel, so it fills the face from just above the
- * ground to just under the top edge. Field colour runs through, so pieces join without a seam.
+ * ground to just under the top edge. Every 4 m is one board: a thin purple band (one voxel at each end, two
+ * where blocks meet) parts it from the next, face and top alike.
  */
 function banner(v: Vox, s: Sponsor, L: number, yFace: number, H: number): void {
   const unit = fx(BLOCK_LENGTH_M);
@@ -103,6 +106,14 @@ function banner(v: Vox, s: Sponsor, L: number, yFace: number, H: number): void {
       const z = v.kindAt(x, y, H - 1) ? H - 1 : H - 2;
       if (v.kindAt(x, y, z)) v.set(x, y, z, y === face - 6 ? s.mark : s.field, VoxKind.Flat);
     }
+  // the purple band at both ends of every board, over the face and the fabric on top
+  for (let x = 0; x < L; x++) {
+    const m = x % unit;
+    if (m !== 0 && m !== unit - 1) continue;
+    for (let y = face - 6; y <= face; y++)
+      for (let z = 1; z < H; z++)
+        if (v.kindAt(x, y, z) === VoxKind.Flat) v.set(x, y, z, BOARD_SEPARATOR, VoxKind.Flat);
+  }
   const logo = logoPixels(s, 'small');
   const pad = Math.floor((unit - LOGO_SIZES.small.width) / 2);
   // the logo's rows fill levels 1 .. H - 2: the face between the foot and the chamfer

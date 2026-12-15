@@ -1,41 +1,82 @@
 /*
- * Title, main menu, pause, settings and controls help: the same broadcast look as the race graphics
- * (near-black glass, white Saira, the flag mark, one red accent). Above the loading screen (z 50).
+ * Title, main menu, pause, settings, controls help and the session menu: the race graphics' broadcast look
+ * (dark glass panels, white Saira in condensed caps, the flag mark) with the invented event's magenta and
+ * purple as the accent. Colours, type and shape come from tokens.css; the few menu-only values are local
+ * variables on .pg-layer. Above the loading screen (z 50).
  */
 .pg-layer {
-  --panel: rgba(10, 10, 15, 0.92);
-  --panel-2: rgba(28, 28, 36, 0.95);
-  --line: rgba(255, 255, 255, 0.09);
-  --dim: #9c9ca8;
-  --accent: #d81e28;
-  --flag-az: linear-gradient(180deg, #00b5e2 0 33.3%, #ef3340 33.3% 66.6%, #509e2f 66.6%);
+  /* menu-only values (not in tokens.css) */
+  --menu-accent: var(--event-2);
+  --menu-accent-2: var(--event);
+  --menu-stripe: linear-gradient(90deg, var(--event-2), var(--event) 70%);
+  --menu-label: #d6d7df;
+  --cap-face: linear-gradient(180deg, #ffffff, #dcdde4);
+  --slant: 0.45em;
   position: fixed;
   inset: 0;
   z-index: 60;
-  font-family: 'Saira', 'Arial Narrow', Arial, sans-serif;
+  font-family: var(--font-ui);
   font-weight: 600;
-  font-size: clamp(12px, 1.8vh, 20px);
+  font-size: calc(var(--fs-root) * 1.125);
   line-height: 1.15;
-  color: #fff;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   user-select: none;
 }
+
+/* icons follow the text size (icons.ts draws them at 1em) */
+.pg-layer .ico {
+  flex: none;
+  vertical-align: -0.14em;
+}
+
+/* ---- buttons ---- */
 .pg-layer button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
   font: inherit;
   font-weight: 700;
-  letter-spacing: 0.12em;
-  color: #fff;
-  background: #000;
+  letter-spacing: var(--track-label);
+  color: var(--text);
+  background: var(--panel-head);
   border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 0.25em;
+  border-radius: var(--radius-sm);
   padding: 0.5em 1.1em;
   cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    box-shadow 0.15s;
 }
-.pg-layer button:hover,
+.pg-layer button:hover {
+  border-color: var(--text);
+}
 .pg-layer button:focus-visible {
-  border-color: #fff;
   outline: none;
+  border-color: var(--text);
+  box-shadow: 0 0 0 0.15em var(--menu-accent);
 }
+/* the way on: a slanted magenta block, the chevron at its end */
+.pg-layer button.go {
+  position: relative;
+  padding: 0.55em 1.5em 0.55em 1.6em;
+  border: none;
+  border-radius: 0;
+  background: var(--menu-accent);
+  clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%);
+}
+.pg-layer button.go:hover,
+.pg-layer button.go:focus-visible {
+  background: #d9298c;
+  box-shadow: none;
+}
+.pg-layer button.go .ico {
+  margin-right: -0.25em;
+}
+
 .pg-mark {
   display: inline-block;
   width: 1.6em;
@@ -67,18 +108,17 @@ html.pg-hud-off #race-hud > .ss-skip {
   align-items: center;
   background:
     repeating-linear-gradient(115deg, transparent 0 1.6em, rgba(255, 255, 255, 0.025) 1.6em 1.7em),
-    radial-gradient(ellipse at 70% 45%, #1c1c26, #050507 70%);
+    radial-gradient(ellipse at 70% 45%, #1d1a2a, #050507 70%);
   transition: background 0.6s;
 }
+/* once the race runs behind it: dark on the left for the type, a purple dusk over the rest */
 .pg-title.loaded {
-  background: linear-gradient(
-    90deg,
-    rgba(5, 5, 8, 0.96) 0 38%,
-    rgba(5, 5, 8, 0.55) 70%,
-    rgba(5, 5, 8, 0.25)
-  );
+  background:
+    linear-gradient(90deg, rgba(5, 5, 8, 0.96) 0 36%, rgba(5, 5, 8, 0.7) 62%, rgba(5, 5, 8, 0.45)),
+    linear-gradient(180deg, rgba(59, 42, 90, 0.25), rgba(5, 5, 8, 0.35));
 }
 .pg-title .pg-hero {
+  position: relative;
   padding-left: 9vw;
 }
 .pg-title .pg-series {
@@ -87,8 +127,8 @@ html.pg-hud-off #race-hud > .ss-skip {
   gap: 0.7em;
   font-size: 0.9em;
   font-weight: 800;
-  letter-spacing: 0.24em;
-  color: #d8d8de;
+  letter-spacing: 0.12em;
+  color: var(--menu-label);
 }
 .pg-title h1 {
   margin: 0.25em 0 0.15em;
@@ -96,28 +136,31 @@ html.pg-hud-off #race-hud > .ss-skip {
   font-weight: 900;
   font-style: italic;
   line-height: 0.92;
-  letter-spacing: 0.01em;
+  letter-spacing: -0.01em;
   text-transform: uppercase;
 }
 .pg-title h1 span {
   display: block;
-  color: var(--accent);
+  color: var(--menu-accent);
 }
+/* the venue on a white slanted tab with the accent edge */
 .pg-title .pg-venue {
   display: inline-block;
   margin-top: 0.6em;
-  padding: 0.35em 0.8em 0.35em 0.7em;
-  background: #fff;
-  color: #000;
+  padding: 0.4em 1.3em 0.4em 1.1em;
+  background:
+    linear-gradient(100deg, var(--menu-accent) 0 0.55em, transparent 0.55em), var(--row-focus);
+  color: var(--row-focus-text);
   font-size: 1.05em;
   font-weight: 800;
-  letter-spacing: 0.14em;
-  border-left: 0.35em solid var(--accent);
+  letter-spacing: var(--track-head);
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%);
 }
 .pg-title .pg-facts {
   margin-top: 0.9em;
   font-size: 0.72em;
-  letter-spacing: 0.2em;
+  font-weight: 700;
+  letter-spacing: 0.12em;
   color: var(--dim);
 }
 .pg-title .pg-map {
@@ -135,25 +178,20 @@ html.pg-hud-off #race-hud > .ss-skip {
   bottom: 14vh;
   display: flex;
   align-items: center;
-  gap: 0.8em;
-  font-size: 0.95em;
-  letter-spacing: 0.2em;
+  gap: 1.1em;
 }
 .pg-title .pg-press button {
-  background: var(--accent);
-  border-color: var(--accent);
-  padding: 0.6em 1.8em;
-  font-size: 1em;
+  padding: 0.6em 2em 0.6em 2.1em;
+  font-size: 1.05em;
   animation: pg-pulse 1.6s ease-in-out infinite;
-}
-.pg-title .pg-press small {
-  font-size: 0.65em;
-  color: var(--dim);
 }
 @keyframes pg-pulse {
   50% {
-    box-shadow: 0 0 0 0.35em rgba(216, 30, 40, 0.25);
+    filter: brightness(1.18);
   }
+}
+.pg-title .pg-press .pg-hints {
+  font-size: 0.7em;
 }
 .pg-title .pg-load {
   position: absolute;
@@ -161,7 +199,8 @@ html.pg-hud-off #race-hud > .ss-skip {
   bottom: 9vh;
   width: 18em;
   font-size: 0.6em;
-  letter-spacing: 0.18em;
+  font-weight: 700;
+  letter-spacing: 0.12em;
   color: var(--dim);
   text-transform: uppercase;
 }
@@ -169,7 +208,11 @@ html.pg-hud-off #race-hud > .ss-skip {
   display: block;
   height: 2px;
   margin-bottom: 0.6em;
-  background: linear-gradient(90deg, #fff var(--p, 0%), rgba(255, 255, 255, 0.14) var(--p, 0%));
+  background: linear-gradient(
+    90deg,
+    var(--menu-accent) var(--p, 0%),
+    rgba(255, 255, 255, 0.14) var(--p, 0%)
+  );
 }
 .pg-title.loaded .pg-load {
   visibility: hidden;
@@ -179,15 +222,15 @@ html.pg-hud-off #race-hud > .ss-skip {
   right: 1.2em;
   bottom: 0.9em;
   font-size: 0.58em;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   color: #c9c9d2;
 }
 
-/* ---- cards: main menu, pause, settings, controls ---- */
+/* ---- cards: main menu, pause, settings, controls, sessions, standings ---- */
 .pg-shade {
   display: grid;
   place-items: center;
-  background: radial-gradient(ellipse at center, rgba(8, 8, 12, 0.4), rgba(8, 8, 12, 0.82));
+  background: radial-gradient(ellipse at center, rgba(8, 8, 12, 0.45), rgba(8, 8, 12, 0.85));
 }
 .pg-side {
   display: flex;
@@ -195,140 +238,333 @@ html.pg-hud-off #race-hud > .ss-skip {
   background: linear-gradient(
     90deg,
     rgba(5, 5, 8, 0.92) 0 30em,
-    rgba(5, 5, 8, 0.35) 60%,
-    transparent
+    rgba(5, 5, 8, 0.4) 60%,
+    rgba(5, 5, 8, 0.1)
   );
   padding-left: 6vw;
 }
 .pg-card {
   width: 28em;
-  border-radius: 0.3em;
+  border-radius: var(--radius);
   overflow: hidden;
-  box-shadow: 0 0.5em 2em rgba(0, 0, 0, 0.6);
+  background: var(--panel-grad);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.06),
+    0 0.6em 2.2em rgba(0, 0, 0, 0.6);
 }
 .pg-card.wide {
-  width: 40em;
+  width: 42em;
 }
 .pg-head {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 0.6em;
-  height: 2.8em;
-  padding: 0 1em;
-  background: #000;
+  gap: 0.65em;
+  height: 2.7em;
+  padding: 0 1.1em;
+  background: var(--panel-head);
   font-size: 1.1em;
-  font-weight: 900;
-  letter-spacing: 0.16em;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: var(--track-head);
+}
+/* the event stripe under the head */
+.pg-head::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0.14em;
+  background: var(--menu-stripe);
 }
 .pg-head small {
   margin-left: auto;
   font-size: 0.55em;
-  font-weight: 600;
-  letter-spacing: 0.14em;
+  font-weight: 700;
+  font-style: normal;
+  letter-spacing: var(--track-label);
   color: var(--dim);
 }
 .pg-body {
-  background: var(--panel);
   padding: 0.5em 0;
 }
 .pg-foot {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
-  gap: 0.8em;
-  padding: 0.65em 1em;
+  gap: 0.6em;
+  min-height: 2.4em;
+  padding: 0.6em 1.1em;
   background: var(--panel-2);
+  box-shadow: inset 0 1px 0 var(--line);
   font-size: 0.62em;
-  letter-spacing: 0.14em;
+  font-weight: 700;
+  letter-spacing: var(--track-label);
   color: var(--dim);
 }
-.pg-foot button {
-  font-size: 1.45em;
+.pg-foot > :first-child:not(button) {
+  margin-right: auto;
 }
-.pg-foot button.go {
-  background: var(--accent);
-  border-color: var(--accent);
+.pg-foot button {
+  font-size: 1.4em;
+}
+.pg-foot .pg-osm {
+  font-weight: 600;
+  letter-spacing: 0.04em;
 }
 
-/* a list of choices: one is selected (keys, pad or mouse) */
+/* ---- key caps, pad buttons and the hint line ---- */
+kbd.pg-cap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3em;
+  box-sizing: border-box;
+  min-width: 1.85em;
+  height: 1.85em;
+  padding: 0 0.35em 0.1em;
+  border-radius: 0.22em;
+  background: var(--cap-face);
+  color: var(--row-focus-text);
+  box-shadow:
+    inset 0 -0.16em 0 rgba(0, 0, 0, 0.3),
+    0 0.06em 0 rgba(0, 0, 0, 0.5);
+  font: inherit;
+  font-size: 0.82em;
+  font-weight: 800;
+  letter-spacing: 0;
+  line-height: 1;
+}
+kbd.pg-cap.word {
+  padding: 0 0.5em 0.1em;
+  font-size: 0.72em;
+  height: 2.1em;
+  letter-spacing: var(--track-label);
+}
+kbd.pg-cap.wide {
+  min-width: 6em;
+  font-size: 0.72em;
+  height: 2.1em;
+  letter-spacing: 0.03em;
+}
+kbd.pg-cap.wide .ico {
+  font-size: 1.2em;
+}
+kbd.pg-cap.glyph .ico {
+  font-size: 1.05em;
+}
+.pg-pad {
+  --ico-knock: var(--panel-solid);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+  color: var(--text);
+}
+.pg-pad .ico {
+  font-size: 1.85em;
+}
+.pg-pad small {
+  font-size: 0.6em;
+  font-weight: 800;
+  letter-spacing: var(--track-label);
+  color: var(--dim);
+}
+.pg-hints {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4em 1.1em;
+}
+.pg-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+}
+.pg-hint > span:last-child {
+  margin-left: 0.15em;
+}
+.pg-hints kbd.pg-cap {
+  font-size: 1em;
+  min-width: 1.75em;
+  height: 1.75em;
+}
+.pg-hints kbd.pg-cap.word {
+  font-size: 0.9em;
+  height: 1.95em;
+}
+.pg-hints .pg-pad .ico {
+  font-size: 1.75em;
+}
+
+/* ---- a list of choices: one is selected (keys, pad or mouse) ---- */
 .pg-list {
   display: flex;
   flex-direction: column;
+  padding: 0 0.5em;
 }
 .pg-item {
   position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.85em;
+  padding: 0.6em 0.9em 0.6em 1.1em;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+.pg-item + .pg-item {
+  box-shadow: inset 0 1px 0 var(--line);
+}
+.pg-item-text {
   display: flex;
   flex-direction: column;
   gap: 0.2em;
-  padding: 0.7em 1.2em 0.7em 1.5em;
-  cursor: pointer;
-  box-shadow: inset 0 -1px 0 var(--line);
-}
-.pg-item:last-child {
-  box-shadow: none;
+  min-width: 0;
 }
 .pg-item b {
   font-size: 1.05em;
   font-weight: 800;
-  letter-spacing: 0.12em;
+  letter-spacing: var(--track-head);
 }
 .pg-item small {
-  font-size: 0.66em;
+  font-size: 0.64em;
   font-weight: 600;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.06em;
   color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* the glyph in a slanted tile */
+.pg-item-ico {
+  display: grid;
+  place-items: center;
+  width: 2.1em;
+  height: 1.9em;
+  font-size: 0.95em;
+  color: var(--menu-label);
+  background: rgba(255, 255, 255, 0.06);
+  clip-path: polygon(0.35em 0, 100% 0, calc(100% - 0.35em) 100%, 0 100%);
+}
+.pg-item .pg-item-go {
+  font-size: 0.95em;
+  opacity: 0;
+  transform: translateX(-0.3em);
+  transition:
+    opacity 0.12s,
+    transform 0.12s;
 }
 .pg-item.on {
-  background: #fff;
-  color: #000;
+  background: var(--row-focus);
+  color: var(--row-focus-text);
+  box-shadow: none;
+}
+.pg-item.on + .pg-item {
+  box-shadow: none;
 }
 .pg-item.on small {
   color: #50505a;
 }
+.pg-item.on .pg-item-ico {
+  color: var(--text);
+  background: var(--menu-accent);
+}
+.pg-item.on .pg-item-go {
+  opacity: 1;
+  transform: none;
+  color: var(--menu-accent);
+}
+/* the slanted accent bar on the selected row */
 .pg-item.on::before {
   content: '';
   position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 0.4em;
-  background: var(--accent);
+  left: -0.25em;
+  top: 0.25em;
+  bottom: 0.25em;
+  width: 0.32em;
+  background: var(--menu-accent);
+  transform: skewX(-12deg);
 }
 
-/* settings */
+/* ---- settings ---- */
 .pg-row {
+  position: relative;
   display: grid;
   grid-template-columns: 9em 1fr 3.2em;
   align-items: center;
   gap: 0.8em;
-  padding: 0.55em 1.2em;
+  padding: 0.6em 1.2em;
   box-shadow: inset 0 -1px 0 var(--line);
 }
 .pg-row.on {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.07);
+}
+.pg-row.on::before {
+  content: '';
+  position: absolute;
+  left: 0.3em;
+  top: 0.35em;
+  bottom: 0.35em;
+  width: 0.28em;
+  background: var(--menu-accent);
+  transform: skewX(-12deg);
 }
 .pg-row > span:first-child {
-  font-size: 0.7em;
+  font-size: 0.72em;
   font-weight: 700;
-  letter-spacing: 0.16em;
-  color: var(--dim);
+  letter-spacing: var(--track-label);
+  color: var(--menu-label);
 }
 .pg-row.on > span:first-child {
-  color: #fff;
+  color: var(--text);
 }
 .pg-row .val {
   text-align: right;
-  font-variant-numeric: tabular-nums;
   font-size: 0.85em;
+  font-weight: 700;
 }
+/* the volume slider: a thin track filled in the accent up to the value (--v, SettingsPanel), a slanted thumb */
 .pg-row input[type='range'] {
+  -webkit-appearance: none;
+  appearance: none;
   width: 100%;
-  accent-color: var(--accent);
+  height: 0.35em;
+  margin: 0;
+  border-radius: 0.1em;
+  background: linear-gradient(
+    90deg,
+    var(--menu-accent) var(--v, 0%),
+    rgba(255, 255, 255, 0.16) var(--v, 0%)
+  );
   cursor: pointer;
+}
+.pg-row input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 0.7em;
+  height: 1.2em;
+  border: none;
+  border-radius: 0.08em;
+  background: var(--text);
+  transform: skewX(-12deg);
+}
+.pg-row input[type='range']::-moz-range-thumb {
+  width: 0.7em;
+  height: 1.2em;
+  border: none;
+  border-radius: 0.08em;
+  background: var(--text);
+}
+.pg-row:not(.on) input[type='range']::-webkit-slider-thumb {
+  background: var(--menu-label);
 }
 .pg-opts {
   display: flex;
-  gap: 0.4em;
+  gap: 0.3em;
   grid-column: 2 / 4;
 }
 .pg-opts button {
@@ -338,78 +574,164 @@ html.pg-hud-off #race-hud > .ss-skip {
   background: var(--panel-2);
 }
 .pg-opts button.on {
-  background: #fff;
-  color: #000;
-  border-color: #fff;
+  background: var(--row-focus);
+  color: var(--row-focus-text);
+  border-color: var(--row-focus);
 }
 .pg-section {
-  padding: 0.8em 1.2em 0.3em;
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.9em 1.2em 0.35em;
   font-size: 0.6em;
   font-weight: 800;
-  letter-spacing: 0.22em;
-  color: var(--accent);
+  letter-spacing: 0.12em;
+  color: var(--menu-label);
+}
+/* section heads: a short slanted accent block before the caps */
+.pg-section::before,
+.pg-keys h3::before {
+  content: '';
+  width: 0.9em;
+  height: 0.75em;
+  background: var(--menu-accent);
+  transform: skewX(-20deg);
+  flex: none;
 }
 
-/* controls help */
+/* ---- controls help ---- */
 .pg-keys {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0 1.6em;
-  padding: 0.3em 1.2em 0.8em;
+  gap: 0 1.8em;
+  padding: 0.3em 1.3em 0.9em;
 }
-/* the replay keys under both columns, in two columns of their own */
+.pg-keys h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  margin: 0.7em 0 0.35em;
+  font-size: 0.64em;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--menu-label);
+}
+.pg-keys h3 .ico {
+  font-size: 1.45em;
+  color: var(--text);
+}
+/* the replay keys under both columns, after a line, in two columns of their own */
 .pg-keys .pg-keys-wide {
   grid-column: 1 / -1;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0 1.6em;
+  gap: 0 1.8em;
+  margin-top: 0.5em;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 .pg-keys .pg-keys-wide h3 {
   grid-column: 1 / -1;
-}
-.pg-keys h3 {
-  margin: 0.6em 0 0.4em;
-  font-size: 0.62em;
-  font-weight: 800;
-  letter-spacing: 0.22em;
-  color: var(--accent);
 }
 .pg-key {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 0.8em;
-  padding: 0.38em 0;
+  min-height: 1.95em;
+  padding: 0.22em 0;
   box-shadow: inset 0 -1px 0 var(--line);
   font-size: 0.8em;
+  font-weight: 700;
+  letter-spacing: 0.04em;
 }
-.pg-key span:last-child {
+.pg-caps {
   display: flex;
   gap: 0.3em;
   flex-wrap: wrap;
   justify-content: flex-end;
-}
-.pg-key kbd {
-  border: 1px solid #fff;
-  min-width: 1.4em;
-  padding: 0.15em 0.45em;
-  border-radius: 0.2em;
-  background: #fff;
-  color: #000;
-  font: inherit;
-  font-size: 0.85em;
-  font-weight: 800;
-  text-align: center;
-  letter-spacing: 0.04em;
-}
-.pg-key kbd.pad {
-  background: #2b2b36;
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  align-items: center;
 }
 
-/* the buttons under the race results */
+/* ---- the session menu (SessionMenu) ---- */
+.pg-sessions .ss-card {
+  width: 32em;
+}
+.pg-sessions .ss-body {
+  padding: 0.35em 0 0.5em;
+}
+.pg-sessions .ss-group {
+  position: relative;
+  padding: 0.5em 1.2em 0.55em 1.4em;
+  box-shadow: inset 0 -1px 0 var(--line);
+  transition: opacity 0.15s;
+}
+.pg-sessions .ss-group:last-child {
+  box-shadow: none;
+}
+.pg-sessions .ss-group.on {
+  background: rgba(255, 255, 255, 0.07);
+}
+.pg-sessions .ss-group.on::before {
+  content: '';
+  position: absolute;
+  left: 0.35em;
+  top: 0.4em;
+  bottom: 0.4em;
+  width: 0.28em;
+  background: var(--menu-accent);
+  transform: skewX(-12deg);
+}
+.pg-sessions .ss-label {
+  margin-bottom: 0.4em;
+  font-size: 0.6em;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--menu-label);
+}
+.pg-sessions .ss-group.on .ss-label {
+  color: var(--text);
+}
+.pg-sessions .ss-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3em;
+}
+.pg-sessions .ss-options button {
+  flex: 1 1 0;
+  font-size: 0.76em;
+  padding: 0.55em 0.6em;
+  background: var(--panel-2);
+  white-space: nowrap;
+}
+.pg-sessions .ss-options button.on {
+  background: var(--row-focus);
+  color: var(--row-focus-text);
+  border-color: var(--row-focus);
+}
+/* a choice that does not apply to this session: outlined, readable, not clickable */
+.pg-sessions .ss-options button:disabled {
+  cursor: default;
+  color: var(--mute);
+  background: transparent;
+  border-style: dashed;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+.pg-sessions .ss-options button.on:disabled {
+  color: var(--menu-label);
+  border-style: solid;
+  border-color: rgba(255, 255, 255, 0.45);
+}
+/* a whole row that does not apply (practice has no race distance): its stored value stays visible */
+.pg-sessions .ss-group.off .ss-label {
+  color: var(--mute);
+}
+
+/* the buttons under the race results (shell.ts): the chevron after the label */
 #race-hud .pg-race-end button:first-child {
   background: #fff;
   color: #000;
+}
+#race-hud .pg-race-end button .ico {
+  margin-left: 0.4em;
+  vertical-align: -0.14em;
 }

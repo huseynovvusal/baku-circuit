@@ -12,6 +12,11 @@ import { pieces, TrackFrame } from './trackGeometry';
 
 /** Baku's big stops with painted run-off on the outside: T1, T3, T15, T16. */
 export const DEFAULT_RUNOFF_CORNERS: readonly number[] = [1, 3, 15, 16];
+/**
+ * Run-off painted red and white all the way, braking zone included: the big square at T15/T16 in front of
+ * the Azneft stand (photos: docs/research/refs-ui/baku-2026-azneft-grandstand-runoff-paint.jpg).
+ */
+export const HATCHED_RUNOFF_CORNERS: readonly number[] = [15, 16];
 /** Lap metres of the front line of the pole position box (the start line is at 0). */
 export const GRID_FIRST_LINE = -6;
 export const GRID_SLOTS = 20;
@@ -150,8 +155,9 @@ function addKerb(sink: GroundSink, f: TrackFrame, iv: Interval, k: -1 | 1): void
 }
 
 /**
- * Painted run-off on the outside of a big stop: light blue with white chevrons where a car that misses its
- * braking point goes straight on, red and white stripes from the apex out of the corner.
+ * Painted run-off on the outside of a big stop: green with white chevrons where a car that misses its
+ * braking point goes straight on, red and white stripes from the apex out of the corner. At the corners in
+ * HATCHED_RUNOFF_CORNERS the stripes run the whole zone.
  */
 function addRunoff(
   sink: GroundSink,
@@ -163,8 +169,38 @@ function addRunoff(
   const z = runoffZone(c);
   const inner = (d: number): number => k * (f.width(d) / 2 - inset(d, k) - 0.1);
   const outer = (d: number): number => k * (f.width(d) / 2 + BARRIER_SETBACK);
+  const hatched = HATCHED_RUNOFF_CORNERS.includes(c.number);
+  const stripesFrom = hatched ? z.from : c.at;
+  if (!hatched) paintEscape(sink, f, c, inset, inner, outer);
+  pieces(stripesFrom, z.to, 12, (a, b) => {
+    sink.fill(Paint.RunWhite, f.band(a, b, inner, outer, 0.5));
+  });
+  const skew = 1.3;
+  for (let s = Math.ceil(stripesFrom / 2) * 2; s + 1 + skew <= z.to; s += 2)
+    sink.fill(Paint.RunRed, [
+      f.beside(s, inner(s)),
+      f.beside(s + 1, inner(s + 1)),
+      f.beside(s + 1 + skew, outer(s + 1 + skew)),
+      f.beside(s + skew, outer(s + skew)),
+    ]);
+}
+
+/**
+ * The green escape before the apex, with white chevrons pointing the way out. Baku paints its escape strips
+ * beside the kerbs green (docs/research/refs-ui/baku-2018-kerb-with-green-runoff-paint.jpg).
+ */
+function paintEscape(
+  sink: GroundSink,
+  f: TrackFrame,
+  c: CornerSpan,
+  inset: (d: number, k: -1 | 1) => number,
+  inner: (d: number) => number,
+  outer: (d: number) => number,
+): void {
+  const k = -c.side as -1 | 1;
+  const z = runoffZone(c);
   pieces(z.from, c.at, 12, (a, b) => {
-    sink.fill(Paint.RunBlue, f.band(a, b, inner, outer, 0.5));
+    sink.fill(Paint.RunGreen, f.band(a, b, inner, outer, 0.5));
   });
   for (let d = z.from + 7; d < c.at - 2; d += 3.5) {
     const ins = inset(d, k);
@@ -177,17 +213,6 @@ function addRunoff(
       0.22,
     );
   }
-  pieces(c.at, z.to, 12, (a, b) => {
-    sink.fill(Paint.RunWhite, f.band(a, b, inner, outer, 0.5));
-  });
-  const skew = 1.3;
-  for (let s = Math.ceil(c.at / 2) * 2; s + 1 + skew <= z.to; s += 2)
-    sink.fill(Paint.RunRed, [
-      f.beside(s, inner(s)),
-      f.beside(s + 1, inner(s + 1)),
-      f.beside(s + 1 + skew, outer(s + 1 + skew)),
-      f.beside(s + skew, outer(s + skew)),
-    ]);
 }
 
 /** White start line, a chequered finish band and twenty numbered grid boxes behind it. */

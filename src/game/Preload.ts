@@ -1,4 +1,6 @@
 import type { PropId } from '@/models/PropCatalog';
+import { rigOf } from '@/render/car/CarRig';
+import { COMPOUNDS, type Compound } from '@/sim/Tyres';
 import type { Track } from '@/world/track';
 import { LoadingScreen } from '@/ui/LoadingScreen';
 import type { Game } from './Game';
@@ -36,6 +38,10 @@ const BUILDING_REACH = 60;
 const BUILDING_MS = 1;
 /** Work per slice of the loading phase before the page gets a frame to show progress, milliseconds. */
 const SLICE_MS = 40;
+/** A tyre look model (some milliseconds each) is made in idle time only while more than this is left, ms. */
+const IDLE_MIN_MS = 12;
+/** Frames between two checks for tyre looks to make, while the last check found nothing. */
+const LOOKS_EVERY = 30;
 
 /** What loading took, for the page and the tools. */
 export interface LoadReport {
@@ -62,6 +68,61 @@ export function lapRoute(track: Track, from: number, to: number, out: number[] =
 /** How far ahead of the player the ground is painted at this speed, metres. */
 export function aheadMetres(speed: number): number {
   return AHEAD_MIN + Math.max(0, speed) * AHEAD_SECONDS;
+}
+
+/**
+ * Tyre looks made ahead of time (CarRig.withTyres builds three car models the first time a car shows a new
+ * sidewall band, tens of milliseconds): the set on every car while loading, then in idle time the set each car
+ * gets at its next stop, and every compound for the player, who picks one at the stop.
+ */
+class TyreLooks {
+  /** the car to look at first next time: the one that still had work */
+  private from = 0;
+
+  constructor(private readonly game: Game) {}
+
+  /** Make one model of a look a car needs (`next`: the set after the next stop too). False when none is left. */
+  step(next: boolean): boolean {
+    const entries = this.game.entries;
+    const n = entries.length;
+    for (let k = 0; k < n; k++) {
+      const i = (this.from + k) % n;
+      const entry = entries[i];
+      const rig = entry ? rigOf(entry.livery) : undefined;
+      if (!entry || !rig || entry.car.tyres.sets === 0) continue;
+      for (const c of this.wanted(entry.car.id, entry.car.tyres.compound, i === 0, next))
+        if (!rig.prepare(c)) {
+          this.from = i;
+          return true;
+        }
+    }
+    return false;
+  }
+
+  private wanted(id: number, now: Compound, player: boolean, next: boolean): readonly Compound[] {
+    if (!next) return [now];
+    if (player) return [now, ...COMPOUNDS];
+    // a plain read of the strategy's plan: the simulation does not notice
+    return [now, this.game.strategy.nextCompound(id)];
+  }
+}
+
+/** Run `work` in the page's idle time; where the browser has no idle callbacks, at the next frame. */
+function whenIdle(work: (msLeft: () => number) => void): void {
+  if (typeof requestIdleCallback === 'function')
+    requestIdleCallback((deadline) => {
+      work(() => deadline.timeRemaining());
+    });
+  else
+    requestAnimationFrame(() => {
+      // no clock to ask: room for one model
+      let room = true;
+      work(() => {
+        const ms = room ? IDLE_MIN_MS + 1 : 0;
+        room = false;
+        return ms;
+      });
+    });
 }
 
 const nextSlice = (): Promise<void> =>
@@ -98,7 +159,21 @@ export function startWhenLoaded(
     /** metres of ground prepared round the route: wider for the far view */
     let reach = GROUND_REACH;
     const baseCapacity = game.ground.capacity;
+    const looks = new TyreLooks(game);
+    /** an idle callback is waiting; `looksBusy`: the last one still found work */
+    let looksPending = false;
+    let looksBusy = true;
     game.start(() => {
+      if (!looksPending && (looksBusy || frames % LOOKS_EVERY === 0)) {
+        looksPending = true;
+        whenIdle((msLeft) => {
+          looksPending = false;
+          while (msLeft() > IDLE_MIN_MS) {
+            looksBusy = looks.step(true);
+            if (!looksBusy) break;
+          }
+        });
+      }
       if (player) {
         const d = player.lapDistance;
         topSpeed = Math.max(topSpeed, player.speed);
@@ -157,7 +232,15 @@ async function preload(
     await nextSlice();
   }
   const buildingsMs = performance.now() - tb;
-  // 3. ground tiles along the same stretch (workers help)
+  // 3. the tyre look of the set on every car (its sidewall band), drawn from the first frame
+  const looks = new TyreLooks(game);
+  for (let t = performance.now(); looks.step(false);)
+    if (performance.now() - t > SLICE_MS) {
+      screen.set(0.7, 'maşınlar');
+      await nextSlice();
+      t = performance.now();
+    }
+  // 4. ground tiles along the same stretch (workers help)
   const ground = game.ground;
   ground.want(route, GROUND_REACH);
   const total = Math.max(1, ground.routeMissing);

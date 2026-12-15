@@ -19,7 +19,7 @@ export interface BuildingRendererOptions {
   readonly skipIds?: readonly string[];
   /** Most memory the wall and roof images may take, bytes. */
   readonly textureBudget?: number;
-  /** How see-through a building in front of a car gets: 0 gone, 1 solid. */
+  /** How see-through the upper part of a building in front of the followed car gets: 0 gone, 1 solid. */
   readonly revealAlpha?: number;
 }
 
@@ -42,6 +42,75 @@ const PREFETCH_TEXELS = 256;
 /** A building keeps its textures at least this many frames after it was last seen. */
 const KEEP_FRAMES = 240;
 
+/** Above this the building is drawn solid, in its normal depth-sorted pieces. */
+const SOLID_ALPHA = 0.995;
+/**
+ * A building in front of the followed car fades only from this far below the car's ground point (screen
+ * metres) upwards, so the whole car shows: a car pointing straight down the screen reaches 2.8 m below it.
+ */
+const FADE_FROM_M = 3.2;
+/** Below the faded part it turns solid again over this many screen metres, in FADE_STEPS bands. */
+const FADE_BLEND_M = 2.4;
+const FADE_STEPS = 4;
+
+/**
+ * One piece of a building that stands in front of the followed car: drawn see-through above a screen line
+ * just below the car, solid below it with a short soft band in between, so only the upper part (the walls
+ * and roof that hide the car) fades and the foot of the block stays on the ground.
+ */
+class FadedPiece implements SceneItem {
+  piece: SceneItem = { depth: 0, draw: () => undefined };
+  /** screen y where the solid part starts to fade, and the band height, pixels */
+  cutY = 0;
+  blend = 0;
+  alpha = 1;
+
+  get depth(): number {
+    return this.piece.depth;
+  }
+
+  get box(): SceneItem['box'] {
+    return this.piece.box;
+  }
+
+  draw(ctx: CanvasRenderingContext2D, cam: FollowCamera): void {
+    const h = ctx.canvas.height;
+    const step = this.blend / FADE_STEPS;
+    // from the bottom up: solid, the soft band, then the faded rest
+    this.band(ctx, cam, this.cutY, h, 1);
+    for (let k = 0; k < FADE_STEPS; k++) {
+      const y1 = this.cutY - k * step;
+      const t = (k + 1) / (FADE_STEPS + 1);
+      this.band(ctx, cam, y1 - step, y1, 1 + (this.alpha - 1) * t);
+    }
+    this.band(ctx, cam, -1, this.cutY - this.blend, this.alpha);
+  }
+
+  private band(
+    ctx: CanvasRenderingContext2D,
+    cam: FollowCamera,
+    y0: number,
+    y1: number,
+    alpha: number,
+  ): void {
+    if (y1 <= y0) return;
+    const box = this.piece.box;
+    if (box && (box.y1 < y0 || box.y0 > y1)) return;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.beginPath();
+    ctx.rect(0, y0, ctx.canvas.width, y1 - y0);
+    ctx.clip();
+    ctx.globalAlpha = alpha;
+    this.piece.draw(ctx, cam);
+    ctx.restore();
+  }
+
+  drawShadow(ctx: CanvasRenderingContext2D, cam: FollowCamera): void {
+    this.piece.drawShadow?.(ctx, cam);
+  }
+}
+
 /** A clock for the paint-ahead budget; render code only, never the simulation. */
 const now = (): number => performance.now();
 
@@ -60,6 +129,14 @@ export class BuildingRenderer implements SceneLayer {
   private readonly budget: number;
   private readonly revealAlpha: number;
   private reveal: readonly RevealPoint[] = [];
+  /** opacity of the faded part of the buildings that stand, or stood a moment ago, in front of the car */
+  private readonly faded = new Map<Building, number>();
+  /** pieces handed out this frame for faded buildings, reused frame to frame */
+  private readonly fadedPieces: FadedPiece[] = [];
+  private fadedUsed = 0;
+  /** screen y of the followed car's ground point this frame, and screen pixels per metre */
+  private revealY = 0;
+  private pxPerM = PX_PER_M;
   private bytes = 0;
   private frame = 0;
   private readonly ahead: Building[] = [];
@@ -88,9 +165,11 @@ export class BuildingRenderer implements SceneLayer {
   }
 
   /**
-   * World positions (metres) that must stay visible, usually the cars. A building that stands between one
-   * of them and the viewer fades until the point shows through. Call it every frame before the scene is
-   * drawn; the list is read during `collect` and is not kept beyond the next call.
+   * World positions (metres) of the cars, the followed car first. Only the first one fades buildings: a
+   * building that stands between it and the viewer turns see-through from just below the car upwards, and
+   * stays solid below. The other cars are shown through buildings by their own ghost outline (CarLayer).
+   * Call it every frame before the scene is drawn; the list is read during `collect` and is not kept beyond
+   * the next call.
    */
   setReveal(points: readonly RevealPoint[]): void {
     this.reveal = points;
@@ -101,6 +180,10 @@ export class BuildingRenderer implements SceneLayer {
     view.update(cam, width, height);
     const frame = ++this.frame;
     this.visible = 0;
+    this.fadedUsed = 0;
+    const car = this.reveal[0];
+    if (car) this.revealY = view.screenY(car.x, car.y);
+    this.pxPerM = Math.hypot(view.a, view.b);
     // world bounding box of the screen
     let x0 = Infinity;
     let y0 = Infinity;
@@ -243,23 +326,42 @@ export class BuildingRenderer implements SceneLayer {
       this.bytes += b.bake();
       this.lateBakes++;
     }
-    this.fade(b);
+    const alpha = this.fade(b);
     b.usedFrame = this.frame;
     this.visible++;
+    const first = out.length;
     b.collect(view, out);
+    if (alpha < SOLID_ALPHA)
+      for (let i = first; i < out.length; i++) out[i] = this.fadedPiece(out[i], alpha);
   }
 
-  /** Move the building's opacity towards solid or see-through; jump there when it has just come into view. */
-  private fade(b: Building): void {
-    let target = 1;
-    for (const p of this.reveal)
-      if (b.covers(p.x, p.y, this.view)) {
-        target = this.revealAlpha;
-        break;
-      }
-    if (b.usedFrame !== this.frame - 1) b.alpha = target;
-    else if (Math.abs(target - b.alpha) < 0.02) b.alpha = target;
-    else b.alpha += (target - b.alpha) * 0.25;
+  /**
+   * Opacity of the building's upper part this frame: eased towards see-through while it stands in front of
+   * the followed car and back to solid after; it jumps there when the building has just come into view.
+   * Only buildings that are not solid are kept in the map, so the test costs one `covers` per building.
+   */
+  private fade(b: Building): number {
+    const car = this.reveal[0];
+    const target = car && b.covers(car.x, car.y, this.view) ? this.revealAlpha : 1;
+    const was = this.faded.get(b);
+    if (was === undefined && target === 1) return 1;
+    let alpha = target;
+    if (was !== undefined && b.usedFrame === this.frame - 1 && Math.abs(target - was) >= 0.02)
+      alpha = was + (target - was) * 0.25;
+    if (alpha >= SOLID_ALPHA) this.faded.delete(b);
+    else this.faded.set(b, alpha);
+    return alpha;
+  }
+
+  private fadedPiece(piece: SceneItem | undefined, alpha: number): FadedPiece {
+    let f = this.fadedPieces[this.fadedUsed];
+    if (!f) this.fadedPieces.push((f = new FadedPiece()));
+    this.fadedUsed++;
+    if (piece) f.piece = piece;
+    f.alpha = alpha;
+    f.blend = FADE_BLEND_M * this.pxPerM;
+    f.cutY = this.revealY + FADE_FROM_M * this.pxPerM + f.blend;
+    return f;
   }
 
   /** Drop the textures of the buildings that have been out of view the longest. */
