@@ -138,7 +138,7 @@ progress elsewhere. No lap count, no finish.
 - Rules: two-compound rule enforced at the finish (+30 s if broken, game choice). Allocation tracked as set
   list per car; used sets keep their wear. Inters/wets: no weather yet, so hidden until rain exists (L, art
   and physics).
-- Short races scale wear by `51 / laps` so a 10 % race still needs a stop; toggle "tyre wear x1/x2/x3/off".
+- Wear follows the real distance in any race length (no `51 / laps` scaling since 2026-12-15); toggle "tyre wear x1/x2/x3/off".
 
 **Effort.** M (model + tuning + HUD icon). **Depends on** nothing for wear; pit stops (4) to change sets.
 **Deterministic:** wear, temperature, grip factor, allocation, compound rule. **UI only:** tyre icon and age in
@@ -536,7 +536,7 @@ touch; no HUD text for the limiter, the box call or the stop countdown yet.
 | Grip hook | `Simulation` | `surfaceGrip` = `car.tyres.grip` when `sim.tyres.enabled` (grip of the previous tick), then `stepCarTyres` after the walls. Off by default: tests and tools that do not ask for tyres are unchanged. **`CarPhysics.ts` not changed.** |
 | AI feels the grip | `RaceDriver` | Brake model from `BRAKE_SHARE x grip`; corner speeds x sqrt(grip), fading out above 70-90 m/s (worn tyres do not lower top speed). With grip 1 the numbers are bit-identical to before. |
 | Sets | `fitTyres` | New set from the blankets (70 C), `used` bit per compound, `sets` count, age = laps on the set (`distance` / lap length). Pit stops call `fitTyres(car.tyres, strategy.nextCompound(id))`. |
-| Settings | `race/TyreSetup.ts` | Race wear scale = 51 / laps x the wear option (`?wear=`), so a 10 % race needs a stop like the full one; sessions 1x. |
+| Settings | `race/TyreSetup.ts` | Wear scale = the wear option (`?wear=`, default 1) in every session and race length: wear follows the real distance (changed 2026-12-15, it was 51 / laps in races, so a 1-lap race ended on 0-40 % tyres). A short race stops for the two-compound rule, not for wear. |
 | Start sets | `Strategy.startingCompound`, `Game` | Most of the grid on mediums, every fifth car from P3 on softs, the back quarter on hards; player `?tyre=s|m|h`. Practice/quali: a new set of softs every run (`SessionRules.toTrack`). |
 | Strategy | `src/ai/Strategy.ts` (`PitStrategy`) | Plans stints by brute force over stop laps with a lap-cost model (base pace + fade x age per compound) and 21 s pit loss; a stint must end before 70 % wear. One stop unless none fits or two are 8 s quicker. Fixed per-driver offset of -2..+2 laps on the first stop. Boxes early when the next lap would pass 78 % wear; replans after every stop; forces the second compound before the last lap. |
 | Two-compound rule | `race/TyreRule.ts` | `CompoundRule` judged at the chequered flag: one compound only = +30 s (`addPenalty`, reason `stewards`). `?tyrerule=1`; off by default until pit stops are in. |
@@ -578,8 +578,9 @@ hits either way; the field is ~1 s/lap slower on tyres, mostly cold first laps a
 **Open.**
 - The voxel car's wheel band still shows a compound by livery number (baked sprite); it should follow
   `car.tyres.compound`.
-- Short races without pit stops: wear is scaled 51/laps, so until stops are wired a short race ends on the
-  cliff. The strategy is built but nothing calls it yet (`Game.strategy` for the pit system).
+- Fixed 2026-12-15: races no longer scale wear by 51/laps. Probe (`tools/ai/fullRace.ts`, 10 cars, wear x1),
+  tyre life left at the flag: 1 lap 97-99 %, 3 laps 92-98 %, 6 laps 80-98 % (one stop each for the
+  two-compound rule). The 51-lap stint table above is unchanged (it always ran at x1).
 - Last-lap stops do not count for the compound rule (judged at the flag). No DSQ option; no tyre allocation
   (sets per weekend) or parc fermé; no blanket rule changes for 2026 checked.
 - One grip number per car: no front/rear balance change from wear (no understeer from worn fronts).

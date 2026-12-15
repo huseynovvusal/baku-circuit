@@ -96,7 +96,7 @@ export interface GameOptions {
   readonly boxLaps?: readonly number[];
   /** the player's starting compound; left out: the strategy's choice for the grid place (soft in sessions) */
   readonly startTyre?: Compound;
-  /** tyre wear multiplier on top of the race-distance scaling; 0 = no wear; left out: 1 */
+  /** tyre wear multiplier (1 = the real rate per lap, any race length); 0 = no wear; left out: 1 */
   readonly tyreWear?: number;
   /** two dry compounds or +30 s at the flag, in a race with pit stops; left out: on (`?tyrerule=0` off) */
   readonly compoundRule?: boolean;
@@ -339,12 +339,10 @@ export class Game {
       addEventListener('keydown', (e) => {
         if (e.code === FORMATION_SKIP_KEY && !this.paused) this.skipFormation();
       });
-    // tyres: wear scaled to the race distance, every car on its starting set (fresh softs in a session)
+    // tyres: wear at the real rate per lap, every car on its starting set (fresh softs in a session)
     const laps = options.laps ?? FULL_RACE_LAPS;
     const tyresOn = options.tyres !== false;
-    this.sim.tyres = tyresOn
-      ? tyreSettings(options.rules ? null : laps, options.tyreWear ?? 1)
-      : TYRES_OFF;
+    this.sim.tyres = tyresOn ? tyreSettings(options.tyreWear ?? 1) : TYRES_OFF;
     // 2026 aids: Straight Mode and the battery for everyone; Overtake Mode only in the race
     this.sim.aids = aidsFor(track, overtakeLines(track), !options.rules);
     if (tyresOn)

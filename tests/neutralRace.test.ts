@@ -45,7 +45,8 @@ describe('neutralisation with a full field', () => {
           { at: 2600, time: 200, type: 'sc' },
           { at: 1200, time: 420, type: 'red' },
         ],
-        maxTime: 525,
+        // the session is suspended at about 525 s (the field queued in the lane): a little margin after it
+        maxTime: 560,
         minImpact: 2,
       });
       const states = out.states.map((s) => s.state);

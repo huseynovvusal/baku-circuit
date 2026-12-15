@@ -85,6 +85,18 @@ export const shots = [
     query: '?session=race&cars=20&dist=10&demo=1&incident=2600@30&type=vsc&t=70',
     viewport: HD,
   },
+  {
+    // the standing restart after the red flag: the grid card lists the race order, as the tower does
+    name: 'p3-restart-grid',
+    query: '?session=race&cars=20&dist=10&demo=1&seed=3&incident=2600@30&type=red&t=452',
+    viewport: HD,
+  },
+  {
+    // the demo car a second behind at the detection line: Overtake Mode in use on the run to T1 (ÖTMƏ lit)
+    name: 'p3-overtake',
+    query: '?session=race&cars=20&dist=10&demo=1&t=282.5',
+    viewport: HD,
+  },
   { name: 'p3-podium', query: `${SHORT_RACE}&t=150`, viewport: HD },
   {
     name: 'p3-replay',

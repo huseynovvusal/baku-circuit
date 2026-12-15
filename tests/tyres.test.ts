@@ -200,11 +200,12 @@ describe('tyres in the simulation', () => {
 });
 
 describe('rules and settings', () => {
-  it('scales wear with the race distance', () => {
-    expect(tyreSettings(51).wearScale).toBe(1);
-    expect(tyreSettings(17).wearScale).toBeCloseTo(3);
-    expect(tyreSettings(null, 2).wearScale).toBe(2);
-    expect(tyreSettings(51, 0).wearScale).toBe(0);
+  it('wears at the real rate per lap whatever the race length, times the wear option', () => {
+    // a 1-lap race used to wear 51 times faster (scaled to the full distance) and ended on 0-40 % tyres
+    expect(tyreSettings().wearScale).toBe(1);
+    expect(tyreSettings(2).wearScale).toBe(2);
+    expect(tyreSettings(0).wearScale).toBe(0);
+    expect(tyreSettings(-1).wearScale).toBe(0);
     expect(compoundParam('S')).toBe('soft');
     expect(compoundParam('hard')).toBe('hard');
     expect(compoundParam('x')).toBeNull();

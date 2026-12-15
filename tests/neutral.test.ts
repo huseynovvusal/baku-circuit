@@ -10,7 +10,7 @@ import { RaceControl, type RaceEvent } from '@/race/RaceControl';
 import { incidentOption } from '@/scenes/gameScene';
 import { Car } from '@/sim/Car';
 import { FORMULA_SPEC } from '@/sim/CarSpec';
-import { restartCard } from '@/ui/BroadcastCards';
+import { gridCardDue, gridCardOrder, restartCard, type GridSource } from '@/ui/BroadcastCards';
 import { radioLines } from '@/ui/radio';
 import { bakuTrack } from '@/world/baku';
 
@@ -268,6 +268,35 @@ describe('race control radio', () => {
     expect(restartCard('vsc', 3.9)).toBe('VSC BİTDİ');
     expect(restartCard('sc', 4.1)).toBeNull();
     expect(restartCard('sc', -1)).toBeNull();
+  });
+
+  it('the grid card lists the restart grid after a red flag, not the start grid', () => {
+    // the card used to be filled once, at the start: a standing restart showed the original grid
+    expect(gridCardDue('grid', null, 0)).toBe(true);
+    expect(gridCardDue('lights', 0, 0)).toBe(false);
+    expect(gridCardDue('grid', 0, 1)).toBe(true);
+    expect(gridCardDue('lights', 1, 1)).toBe(false);
+    expect(gridCardDue('racing', 0, 1)).toBe(false);
+    // the start grid: running order; the restart grid: race order by box, a retired car left out
+    const start: GridSource = {
+      standings: () => [3, 1, 2].map((carId) => ({ carId, status: 'running' })),
+      restartPlace: () => null,
+      restarting: false,
+      restartCount: 0,
+    };
+    expect(gridCardOrder(start)).toEqual([3, 1, 2]);
+    const boxes = new Map([
+      [2, 0],
+      [3, 1],
+    ]);
+    const restart: GridSource = {
+      standings: () =>
+        [3, 2, 1].map((carId) => ({ carId, status: carId === 1 ? 'dnf' : 'running' })),
+      restartPlace: (id) => boxes.get(id) ?? null,
+      restarting: true,
+      restartCount: 1,
+    };
+    expect(gridCardOrder(restart)).toEqual([2, 3]);
   });
 
   it('announces a sector yellow', () => {

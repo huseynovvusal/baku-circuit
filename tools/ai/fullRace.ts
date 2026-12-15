@@ -54,6 +54,8 @@ export interface FullRaceSetup {
   readonly posts?: readonly number[];
   /** stop after this many race seconds (left out: the end of the race) */
   readonly maxTime?: number;
+  /** called after every simulation step with the cars' inputs of that step (probes) */
+  readonly onStep?: (sim: Simulation, race: RaceControl, inputs: readonly CarInput[]) => void;
 }
 
 export interface FullRaceLog {
@@ -169,7 +171,7 @@ export function runFullRace(track: Track, setup: FullRaceSetup): FullRaceLog {
           ),
       )
     : null;
-  sim.tyres = tyreSettings(setup.laps, setup.wear ?? 1);
+  sim.tyres = tyreSettings(setup.wear ?? 1);
   sim.aids = aidsFor(track, overtakeLines(track), true);
   sim.cars.forEach((car, i) => {
     fitTyres(car.tyres, startingCompound(places[i] ?? i, n));
@@ -252,6 +254,7 @@ export function runFullRace(track: Track, setup: FullRaceSetup): FullRaceLog {
       inputs[i] = hold ? held : race.limit(car, pitted);
     });
     const simEvents = sim.step(inputs);
+    setup.onStep?.(sim, race, inputs);
     const trace = Number(process.env.TRACE_CAR ?? -1);
     const tc = sim.cars[trace];
     if (

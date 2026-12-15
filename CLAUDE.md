@@ -73,27 +73,31 @@ tests         Vitest
 
 A bare `/` opens the title screen, then the main menu (the autopilot races behind it).
 
-| Param                                | Meaning                                                                                                                                                                                   |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scene=`                             | `game` (default), `replay`, `map` (`x`, `y`, `zoom`), `gallery` (`model=<id>[,<id>]`, `angles=`, `zoom=`), `city` (`x`, `y`, `angle`, `reveal=x,y;x,y`, `perf=<frames>`), `fx` (`fx=crash | scrape                                  | spin                                                                     | ...`, `d`, `offset`, `angle`, `v`, `livery`, `fps`, `debug=1`), `brands` |
-| `session=`                           | `menu`, `practice` (`fp`), `quali` (`q`), `race`. With it: `quali=short                                                                                                                   | ko`, `dist=10                           | 25                                                                       | 50                                                                       | 100`, `cars=1..20`, `demo=1`, `grid=quali | <seats>`, `wk=1`(part of a weekend),`fmt=sprint`(sprint weekend),`sprint=1`(the sprint race),`round=<n>`(championship round),`panel=season | sessions`(menu page),`skip=end | all | <seconds>`(time skip in a timed session),`scale=` (session length factor) |
-| `demo=1`                             | the autopilot drives the player's car                                                                                                                                                     |
-| `at=<lap m>`                         | start point; `at=0` is the real grid with start lights, anything else a rolling start                                                                                                     |
-| `t=<s>`                              | simulate that long and freeze (repeatable screenshots; no sound, no first-run help)                                                                                                       |
-| `h=<px>`                             | view height in game pixels                                                                                                                                                                |
-| `px`, `py`, `pa`                     | fixed camera: metres, and the world direction (degrees) up the screen                                                                                                                     |
-| `cars=<n>`                           | cars on track, 1..20 (plain game 10, sessions 20 by default)                                                                                                                              |
-| `laps=<n>`, `dist=<%>`               | race distance (`laps` wins; 51 laps when neither is given)                                                                                                                                |
-| `seed=<n>`, `lights=0`               | start-lights hold seed; no start sequence                                                                                                                                                 |
-| `formation=1`, `ff=1` or `ff=<n>`    | formation lap before the lights (grid at 0), 8x or n x faster; F skips it in the game                                                                                                     |
-| `tyre=s                              | m                                                                                                                                                                                         | h`, `wear=<x>`, `tyres=0`, `tyrerule=0` | player's start set, wear multiplier, no tyre model, no two-compound rule |
-| `box=<lap>[,<lap>]`                  | every car boxes at the end of those laps                                                                                                                                                  |
-| `incident=<lap m>@<s>`, `type=yellow | vsc                                                                                                                                                                                       | sc                                      | red`                                                                     | forced incident (default sc)                                             |
-| `wide=1`                             | with `demo=1`: the autopilot runs wide at the marked corners (track-limits test)                                                                                                          |
-| `season=demo`                        | demo championship standings                                                                                                                                                               |
-| `savereplay=1`                       | keep the replay at the first picture (screenshots)                                                                                                                                        |
-| replay page                          | `seek=<tick>`, `follow=<car id>`, `speed=0.5                                                                                                                                              | 1                                       | 2                                                                        | 4`, `free=1`                                                             |
-| `rec=<s>`, `warm=<m>`                | A/V recording mode (`tools/perf/recordAv.mjs`), ground prefetch distance                                                                                                                  |
+- `scene=`: `game` (default), `replay`, `map` (`x`, `y`, `zoom`), `gallery` (`model=<id>[,<id>]`, `angles=`, `zoom=`),
+  `city` (`x`, `y`, `angle`, `reveal=x,y;x,y`, `perf=<frames>`), `fx` (`fx=crash/scrape/spin/...`, `d`, `offset`,
+  `angle`, `v`, `livery`, `fps`, `debug=1`), `brands`.
+- `session=`: `menu`, `practice` (`fp`), `quali` (`q`), `race`. With it: `quali=short/ko`, `dist=10/25/50/100`,
+  `cars=1..20`, `demo=1`, `grid=quali` or `grid=<seats>`, `wk=1` (part of a weekend), `fmt=sprint` (sprint weekend),
+  `sprint=1` (the sprint race), `round=<n>` (championship round), `panel=season/sessions` (menu page),
+  `skip=end/all/<seconds>` (time skip in a timed session), `scale=` (session length factor).
+- `demo=1`: the autopilot drives the player's car.
+- `at=<lap m>`: start point; `at=0` is the real grid with start lights, anything else a rolling start.
+- `t=<s>`: simulate that long and freeze (repeatable screenshots; no sound, no first-run help).
+- `h=<px>`: view height in game pixels.
+- `px`, `py`, `pa`: fixed camera: metres, and the world direction (degrees) up the screen.
+- `cars=<n>`: cars on track, 1..20 (plain game 10, sessions 20 by default).
+- `laps=<n>`, `dist=<%>`: race distance (`laps` wins; 51 laps when neither is given).
+- `seed=<n>`, `lights=0`: start-lights hold seed; no start sequence.
+- `formation=1`, `ff=1` or `ff=<n>`: formation lap before the lights (grid at 0), 8x or n x faster; F skips it in the game.
+- `tyre=s/m/h`, `wear=<x>`, `tyres=0`, `tyrerule=0`: player's start set, wear multiplier, no tyre model, no
+  two-compound rule.
+- `box=<lap>[,<lap>]`: every car boxes at the end of those laps.
+- `incident=<lap m>@<s>`, `type=yellow/vsc/sc/red`: forced incident (default sc).
+- `wide=1`: with `demo=1`, the autopilot runs wide at the marked corners (track-limits test).
+- `season=demo`: demo championship standings.
+- `savereplay=1`: keep the replay at the first picture (screenshots).
+- Replay page: `seek=<tick>`, `follow=<car id>`, `speed=0.5/1/2/4`, `free=1`.
+- `rec=<s>`, `warm=<m>`: A/V recording mode (`tools/perf/recordAv.mjs`), ground prefetch distance.
 
 - One-off screenshot: `node tools/shots/shoot.mjs --dev --url='?demo=1&t=5' --out=/path/x.png` (`--port=` if 4179 is busy).
 

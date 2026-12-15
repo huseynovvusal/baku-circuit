@@ -1,7 +1,7 @@
 import { LIVERIES } from '@/models/car/liveries';
 import type { ResultRow } from '@/race/classification';
 import { DRIVERS, driverFor, type DriverInfo } from '@/race/drivers';
-import type { RaceControl } from '@/race/RaceControl';
+import type { RaceControl, RacePhase } from '@/race/RaceControl';
 import { formatLapTime } from '@/race/LapTimer';
 import type { RestartKind } from '@/race/Neutralisation';
 import { SIM_DT } from '@/sim/Simulation';
@@ -73,6 +73,37 @@ export function cardTags(entries: readonly CardEntry[]): Map<number, CardTag> {
   return tags;
 }
 
+/** What the starting-grid card reads from race control. */
+export interface GridSource {
+  standings(): readonly { readonly carId: number; readonly status: string }[];
+  /** a car's box on the restart grid, 0 = pole; null when it has none */
+  restartPlace(carId: number): number | null;
+  /** a red flag's standing restart is under way */
+  readonly restarting: boolean;
+  /** standing restarts begun so far */
+  readonly restartCount: number;
+}
+
+/**
+ * The cars on the starting-grid card, pole first: the race order of the standing restart's grid while one is
+ * under way (a car without a box there is left out), else the running order (the start grid before the
+ * lights). Pure.
+ */
+export function gridCardOrder(race: GridSource): number[] {
+  const ids = race.standings().map((s) => s.carId);
+  if (!race.restarting) return ids;
+  const boxed = ids.filter((id) => race.restartPlace(id) !== null);
+  return boxed.sort((a, b) => (race.restartPlace(a) ?? 0) - (race.restartPlace(b) ?? 0));
+}
+
+/**
+ * Must the grid card be (re)filled now? On the grid (or under the lights) when it was last filled for another
+ * start: the race's own (restart count 0) or an earlier standing restart. Pure.
+ */
+export function gridCardDue(phase: RacePhase, filledFor: number | null, restarts: number): boolean {
+  return (phase === 'grid' || phase === 'lights') && filledFor !== restarts;
+}
+
 /** Laps to go that get a card when the leader starts a lap, or null. Pure. */
 export function lapCard(laps: number, lap: number): string | null {
   const left = laps - lap + 1;
@@ -93,7 +124,8 @@ export class BroadcastCards {
   private readonly lap = document.createElement('div');
   private readonly restart = document.createElement('div');
   private readonly podium = document.createElement('div');
-  private gridShown = false;
+  /** the start the grid card was filled for: race control's restart count then; null before the first */
+  private gridFor: number | null = null;
   private introUntil = -Infinity;
   private lapText = '';
   private restartText = '';
@@ -146,7 +178,7 @@ export class BroadcastCards {
   rewound(): void {
     this.introUntil = -Infinity;
     this.introId = null;
-    this.gridShown = false;
+    this.gridFor = null;
     this.podiumFrom = null;
     this.podiumClosed = false;
     toggle(this.intro, false);
@@ -159,9 +191,9 @@ export class BroadcastCards {
   update(time: number): void {
     const race = this.race;
     const phase = race.phase;
-    // the grid, while the cars wait in their boxes for the red lights
+    // the grid, while the cars wait in their boxes for the red lights: the start's, then each restart's
     const onGrid = phase === 'grid' || phase === 'lights';
-    if (onGrid && !this.gridShown) this.fillGrid();
+    if (gridCardDue(phase, this.gridFor, race.restartCount)) this.fillGrid();
     toggle(this.grid, onGrid);
     const introOn = time < this.introUntil;
     toggle(this.intro, introOn);
@@ -215,22 +247,23 @@ export class BroadcastCards {
   }
 
   private fillGrid(): void {
-    this.gridShown = true;
+    this.gridFor = this.race.restartCount;
     const head = el('div', 'bc-head');
     head.append(el('i', 'bc-mark'), el('span', '', 'START SIRASI'), el('small', '', this.venue));
     const rows = el('div', 'bc-grid-rows');
-    for (const s of this.race.standings()) {
-      const tag = this.tags.get(s.carId);
-      const slot = el('div', `bc-slot ${s.position % 2 === 1 ? 'left' : 'right'}`);
+    gridCardOrder(this.race).forEach((carId, i) => {
+      const position = i + 1;
+      const tag = this.tags.get(carId);
+      const slot = el('div', `bc-slot ${position % 2 === 1 ? 'left' : 'right'}`);
       const bar = el('span', 'bc-bar');
       bar.style.background = tag?.colour ?? '#888';
       const name = el('span', 'bc-name');
-      name.append(el('b', '', tag?.last ?? `#${String(s.carId)}`));
-      slot.append(el('span', 'bc-p', String(s.position)), bar, name);
+      name.append(el('b', '', tag?.last ?? `#${String(carId)}`));
+      slot.append(el('span', 'bc-p', String(position)), bar, name);
       // the staggered grid: odd places on the left, each even one half a row lower on the right
-      slot.style.gridRow = `${String(s.position)} / span 2`;
+      slot.style.gridRow = `${String(position)} / span 2`;
       rows.append(slot);
-    }
+    });
     this.grid.replaceChildren(head, rows);
   }
 

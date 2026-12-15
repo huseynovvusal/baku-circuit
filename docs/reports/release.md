@@ -55,18 +55,18 @@ Run it: `npm install`, `npm run dev`, open the printed URL. Debug and screenshot
 
 ## Checks and numbers
 
-| Check                                                                                                         | Result                                                                                                                                   |
-| ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run typecheck`, `npm run lint`, `npm run build`                                                          | green                                                                                                                                    |
-| `npm test` (Vitest, 43 files)                                                                                 | 495 tests pass                                                                                                                           |
-| Replay determinism (`tests/replay.test.ts`)                                                                   | same end-state hash on playback; a tampered input changes it                                                                             |
-| Session batching (`tests/sessionSim.test.ts`)                                                                 | same qualifying stepped 1 or 997 ticks per frame                                                                                         |
-| Full race probe (`tools/ai/fullRace.test.ts`, 10 cars, 5 laps, formation lap, SC at 200 s, red flag at 420 s) | classified at 1046 s; grid ready at 150 s, 8 stops, standing-restart grid boxes within 0.7 m, 0 penalties, order kept; 1 contact (below) |
-| VSC / SC / red probe (`tools/ai/neutral.test.ts`, 10 cars, 5 laps, incident at 150 s)                         | VSC 157 to 187 s, SC 157 to 494 s, red 157 to 579 s (standing restart); 0 hits over 2 m/s, order kept, 0 penalties                       |
-| Red flag with a lapped car in the queue (same probe, `SLOW=9:0.6`, red at 540 s)                              | the car two laps down makes way, the restart grid is the race order, 0 penalties                                                         |
-| Pit stop loss (`tools/ai/racePits.test.ts`)                                                                   | 19.4 s mean (18.4 to 20.6), real Baku 19.3 s                                                                                             |
-| Lone flying lap, aids on (`tools/ai/aids.test.ts`)                                                            | 122.65 s, seafront top speed 330.6 km/h                                                                                                  |
-| Frame rate (`docs/reports/perf-1.md`, headless, no GPU)                                                       | 31 to 44 fps worst case (20 cars, 1280x720 at 2x); desktop GPUs do better                                                                |
+| Check                                                                                                         | Result                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `npm run typecheck`, `npm run lint`, `npm run build`                                                          | green                                                                                                              |
+| `npm test` (Vitest, 44 files)                                                                                 | 502 tests pass                                                                                                     |
+| Replay determinism (`tests/replay.test.ts`)                                                                   | same end-state hash on playback; a tampered input changes it                                                       |
+| Session batching (`tests/sessionSim.test.ts`)                                                                 | same qualifying stepped 1 or 997 ticks per frame                                                                   |
+| Full race probe (`tools/ai/fullRace.test.ts`, 10 cars, 5 laps, formation lap, SC at 200 s, red flag at 420 s) | classified at 1038 s; grid ready at 150 s, 8 stops, 0 penalties, order kept; 2 light contacts (below)              |
+| VSC / SC / red probe (`tools/ai/neutral.test.ts`, 10 cars, 5 laps, incident at 150 s)                         | VSC 157 to 187 s, SC 157 to 494 s, red 157 to 579 s (standing restart); 0 hits over 2 m/s, order kept, 0 penalties |
+| Red flag with a lapped car in the queue (same probe, `SLOW=9:0.6`, red at 540 s)                              | the car two laps down makes way, the restart grid is the race order, 0 penalties                                   |
+| Pit stop loss (`tools/ai/racePits.test.ts`)                                                                   | 19.4 s mean (18.4 to 20.6), real Baku 19.3 s                                                                       |
+| Lone flying lap, aids on (`tools/ai/aids.test.ts`)                                                            | 122.65 s, seafront top speed 330.6 km/h                                                                            |
+| Frame rate (`docs/reports/perf-1.md`, headless, no GPU)                                                       | 31 to 44 fps worst case (20 cars, 1280x720 at 2x); desktop GPUs do better                                          |
 
 ## Known gaps
 
@@ -76,8 +76,8 @@ Run it: `npm install`, `npm run dev`, open the printed URL. Debug and screenshot
 - The FIA 2026 sporting regulations could not be opened; several rules rest on secondary sources (marked
   `[verify]` in `docs/reports/race-format.md`). Straight Mode drag, tyre and energy numbers are tuned.
 - No weather, no damage (a car retires only by the black flag), no tyre allocation or parc fermé.
-- Under the red flag of the full race probe, the last car touches the safety car at 15.7 m/s (653 s) and then a
-  wall (6.3 m/s). The same happens on the code before this release.
+- In the full race probe, the last car touches the safety car at 2.9 m/s under the red flag (640 s), and two
+  cars touch at 2.0 m/s on lap 2.
 - In a 20-car race, a safety car called on lap 1 (`incident=2600@30&type=sc`) turns into a red flag about
   20 s later while the field is still bunched. Same before this release; not investigated.
 - The formation lap takes about 3 minutes (F skips it); after a red flag the field needs about 3 minutes to reach

@@ -66,7 +66,7 @@ it('race with tyres and pit stops', () => {
     sim.cars,
     0,
   );
-  sim.tyres = tyreSettings(laps, env('WEAR', 1));
+  sim.tyres = tyreSettings(env('WEAR', 1));
   sim.cars.forEach((car, i) => {
     fitTyres(car.tyres, startingCompound(places[i] ?? i, n));
   });

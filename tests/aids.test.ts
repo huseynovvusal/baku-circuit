@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AutoDriver } from '@/ai/AutoDriver';
+import { RaceDriver } from '@/ai/RaceDriver';
 import { SpeedProfile } from '@/ai/SpeedProfile';
 import { FORMULA_SPEC } from '@/sim/CarSpec';
 import { AIDS_OFF, aidsFor, type AidSettings } from '@/sim/DriverAids';
@@ -271,6 +272,43 @@ describe('aids in the simulation', () => {
         c.aids.flaps.flap,
       ]);
     expect(state(a)).toEqual(state(b));
+  });
+
+  it('the demo autopilot presses Overtake Mode when it has it, as the computer drivers do', () => {
+    // the game's demo car is a RaceDriver at full pace on the centre line (Game.playerDriver); it earns the
+    // mode a second behind a slower car at the detection line and uses it on the Straight Mode run to T1
+    const sim = new Simulation(
+      bakuTrack,
+      new WallCollider(walls),
+      undefined,
+      aidsFor(bakuTrack, overtakeLines(bakuTrack)),
+    );
+    const lead = sim.addCar(FORMULA_SPEC, 3700);
+    const demo = sim.addCar(FORMULA_SPEC, 3680);
+    for (const car of sim.cars) {
+      car.aids.overtake.passes = 1;
+      const v = 0.8 * profile.at(car.lapDistance);
+      car.vx = Math.cos(car.heading) * v;
+      car.vy = Math.sin(car.heading) * v;
+      car.forwardSpeed = v;
+    }
+    const drivers = [
+      new RaceDriver(bakuTrack, profile, sim.cars, { pace: 0.9, line: 0 }, SIM_DT),
+      new RaceDriver(bakuTrack, profile, sim.cars, { pace: 1, line: 0 }, SIM_DT),
+    ];
+    let pressed = 0;
+    let used = 0;
+    for (let i = 0; i < Math.round(40 / SIM_DT); i++) {
+      const inputs = sim.cars.map((c, k) => drivers[k]?.control(c) ?? NO_INPUT);
+      if (inputs[1]?.overtake === true) pressed++;
+      sim.step(inputs);
+      if (demo.aids.overtake.active) used++;
+    }
+    expect(lead.aids.overtake.phase).toBe('none');
+    expect(pressed).toBeGreaterThan(0);
+    expect(used).toBeGreaterThan(0);
+    // the grant's energy went into the move
+    expect(demo.aids.overtake.energy).toBeLessThan(500_000);
   });
 
   it('changes nothing while off', () => {
