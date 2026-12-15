@@ -4,9 +4,9 @@
 
 **Voxel pixel-art formula racing on the real Baku City Circuit.**
 
-[![Gameplay: start lights and getaway](docs/media/start.gif)](docs/media/gameplay.mp4)
+[![Gameplay highlights](docs/media/gameplay.gif)](docs/media/gameplay.mp4)
 
-[▶ Watch the 2 min gameplay video (with sound)](docs/media/gameplay.mp4)
+**[▶ Full gameplay video, 2 min with sound](docs/media/gameplay.mp4)**
 
 </div>
 
