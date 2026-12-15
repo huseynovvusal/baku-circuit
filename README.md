@@ -1,16 +1,75 @@
+<div align="center">
+
 # Pixel Grand Prix
 
-Pixel-art formula racing game. First track: Baku City Circuit, built from OpenStreetMap data.
+**Voxel pixel-art formula racing on the real Baku City Circuit.**
+
+[![Gameplay: start lights and getaway](docs/media/start.gif)](docs/media/gameplay.mp4)
+
+[▶ Watch the 2 min gameplay video (with sound)](docs/media/gameplay.mp4)
+
+</div>
+
+## What's in it
+
+|                  |                                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------------------------ |
+| **Track**        | Baku City Circuit from OpenStreetMap and SRTM: 5.96 km, Old City walls, Government House, Flame Towers |
+| **Field**        | 20 cars, 10 invented teams with original liveries and sponsors                                         |
+| **Weekend**      | practice, qualifying (short or knockout), sprint, Grand Prix, 6-round championship                     |
+| **Race**         | formation lap, start lights, track limits, penalties, timing tower, team radio                         |
+| **Strategy**     | soft, medium and hard tyres with wear and temperature, pit stops, two-compound rule                    |
+| **2026 rules**   | Straight Mode (active aero), battery energy, Overtake Mode                                             |
+| **Race control** | yellow flags, VSC, Safety Car, red flag with standing restart                                          |
+| **Replays**      | deterministic, 0.5x to 4x, follow any car, free camera                                                 |
+
+Everything is drawn from voxel models built in code: no photos, no real teams, drivers or brands.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/p3-title.png" alt="Title screen"></td>
+    <td><img src="docs/screenshots/p3-race-pack.png" alt="20 cars into turn 1"></td>
+    <td><img src="docs/screenshots/p3-pit-stop.png" alt="Pit stop"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/p3-safety-car.png" alt="Safety Car"></td>
+    <td><img src="docs/screenshots/p3-replay.png" alt="Replay viewer"></td>
+    <td><img src="docs/screenshots/p3-standings.png" alt="Championship standings"></td>
+  </tr>
+</table>
+
+## Play
 
 ```bash
 npm install
-npm run dev        # title screen, then the main menu (?scene=map for the flat debug map)
-npm test
-npm run shots      # headless screenshots into docs/screenshots (first time: npx playwright install chromium)
+npm run dev
 ```
 
-Current state: the full Baku lap with practice, qualifying and race sessions, AI opponents, pit stops,
-tyres and race control (flags, safety car, red flag). See `docs/reports/release.md`; how to work on it: `CLAUDE.md`.
+Open the printed URL. Keyboard and gamepad both work.
 
-Map data © OpenStreetMap contributors (ODbL). Base racing line from
-[bacinger/f1-circuits](https://github.com/bacinger/f1-circuits) (MIT).
+| Action                 | Keyboard        | Gamepad    |
+| ---------------------- | --------------- | ---------- |
+| Throttle / brake       | ↑ W / ↓ S Space | RT / LT    |
+| Steer                  | ← → A D         | left stick |
+| Overtake Mode (hold)   | O               | B          |
+| Box this lap / limiter | P / L           |            |
+| Skip formation lap     | F               |            |
+| Pause / sound          | Esc / M         | Start      |
+
+## Develop
+
+```bash
+npm run typecheck && npm run lint && npm test && npm run build
+npm run shots      # headless screenshots into docs/screenshots
+```
+
+Vite, TypeScript (strict), Canvas 2D, Vitest. The simulation is deterministic at 120 Hz and input-driven, ready
+for multiplayer later. How to work on it: [`CLAUDE.md`](CLAUDE.md). Release notes and known gaps:
+[`docs/reports/release.md`](docs/reports/release.md).
+
+## Credits
+
+Map data © OpenStreetMap contributors (ODbL). Elevation: NASA SRTM (public domain).
+Racing line cross-check: [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits) (MIT).
