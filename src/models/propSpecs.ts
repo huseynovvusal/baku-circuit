@@ -328,13 +328,21 @@ const plastic = (lengthM: number): PropSpec =>
     { ...FULL, tiles: true },
   );
 
+/**
+ * View angles for the big things that turn with the view (stands, the fortress wall, its towers and gates):
+ * the most a sprite bakes. Left to the atlas budget, a 20 m stand got 32 to 34 and a wall tower 64, so their
+ * ends jumped about 35 and 12 game pixels at every step: while the camera turned they seemed to turn on their
+ * own, against the ground and the map buildings, which turn smoothly. 128 makes that about 9 and 6 pixels.
+ */
+const SMOOTH_TURN = 128;
+
 const wall = (lengthM: number): PropSpec =>
   aligned(
     { length: lengthM, width: WALL_THICKNESS_M + 0.25, height: 9.625 },
     'track',
     () => buildCityWall(lengthM),
     // no outline: pieces laid end to end would show a dark line at every joint
-    { tiles: true, grain: 0.04, outline: 'none' },
+    { tiles: true, grain: 0.04, outline: 'none', angles: SMOOTH_TURN },
   );
 
 const brakeBoard = (distance: BrakeDistance): PropSpec =>
@@ -383,7 +391,7 @@ const grandstand = (lengthM: number, depthM: number, more: GrandstandOptions = {
     { length: lengthM, width: depthM, height: grandstandHeight(opts) },
     'track',
     () => buildGrandstand(opts),
-    { tiles: true, angles: 32, outline: 'soft' },
+    { tiles: true, angles: SMOOTH_TURN, outline: 'soft' },
   );
 };
 
@@ -455,14 +463,14 @@ export const PROP_SPECS: Readonly<Record<PropId, PropSpec>> = {
     },
     'track',
     buildBastion,
-    { tiles: true, grain: 0.04 },
+    { tiles: true, grain: 0.04, angles: SMOOTH_TURN },
   ),
   // one bay of the Double Gates (Qoşa Qala): two side by side make the gate
   cityGate: aligned(
     { length: GATE_BAY_M, width: GATE_THICKNESS_M, height: GATE_HEIGHT_M },
     'track',
     buildCityGate,
-    { tiles: true, grain: 0.04 },
+    { tiles: true, grain: 0.04, angles: SMOOTH_TURN },
   ),
   palm0: round(9.5, 6.5, () => buildDatePalm(0)),
   palm1: round(9.25, 7, () => buildDatePalm(1)),

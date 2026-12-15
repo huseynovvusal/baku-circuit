@@ -124,6 +124,11 @@ const FAST_STEPS = 120;
 export const FORMATION_SKIP_KEY = 'KeyF';
 /** Simulation steps per frame while a skipped formation lap runs (20 s of race time a frame). */
 const SKIP_FORMATION_STEPS = 2400;
+/**
+ * How many times faster the race runs while the player's car stands in the red-flag queue (the field still
+ * on its way to the pit lane can take minutes; the player could only watch a car that does not move).
+ */
+const RED_WAIT_SPEED = 8;
 
 /** A car in the race with the colours it wears. */
 export interface Entry {
@@ -424,6 +429,12 @@ export class Game {
     return this.formationSkip && this.race.forming;
   }
 
+  /** The player's car stands in the red-flag queue and the wait runs faster (for the HUD). */
+  get skippingRedFlag(): boolean {
+    if (this.options.demo || this.options.inputs?.replaying === true) return false;
+    return this.neutral?.waitingInLane(this.player) ?? false;
+  }
+
   /** The red lights as scheduled now (null during a formation lap and without a start sequence), for sound. */
   get startLights(): StartLights | null {
     return this.race.lights;
@@ -534,6 +545,8 @@ export class Game {
         this.advance(SKIP_FORMATION_STEPS, elapsed, 1);
       else if (ff > 1 && this.race.forming && !this.race.holding(this.sim.tick))
         this.advance(Math.min(FAST_STEPS, Math.round((elapsed * ff) / SIM_DT)), elapsed, 1);
+      else if (this.skippingRedFlag)
+        this.advance(Math.round((elapsed * RED_WAIT_SPEED) / SIM_DT), elapsed, 1);
       else this.advance(this.loop.advance(elapsed * this.timeScale), elapsed, this.loop.alpha);
       const t0 = performance.now();
       this.render();

@@ -8,6 +8,12 @@ import { SQUASH } from './projection';
 const DEAD_ZONE = 0.24;
 const MAX_TURN = 1.25;
 const MAX_OFF = 1.4;
+/**
+ * A car pointing (stopped) or going (moving) further than this from the road ahead, radians, is turned round:
+ * the view looks where the car points or goes. Normal driving stays under about 1.45 (82 degrees at the
+ * castle hairpins plus the car's slip), and a car parked in its garage, nose to the lane, is at 1.57.
+ */
+const AGAINST_ROAD = 2;
 const LEAD_SECONDS = 0.24;
 /** The lead stops growing here, metres, so a fast car does not slide off the bottom of the screen. */
 const LEAD_MAX = 6.5;
@@ -96,26 +102,27 @@ export class FollowCamera {
    * at most, never looks more than 1.4 rad away from the direction of travel, and leads the car by 0.24 s.
    * On top of that the director picks the zoom from the road ahead, and the lead bends toward where the road
    * goes. The lead is divided by the zoom, so the car stays at the same place on screen while the view zooms.
+   * Unlike the original, a stopped or crawling car is still followed (it used to freeze the view at whatever
+   * angle it had, e.g. side-on after a spin), and a car turned against the road is followed from behind.
    */
   follow(car: CameraSubject, track: Track, dt: number, snap = false): void {
     const v = car.speed;
     const moving = v > 4 && car.forwardSpeed > 0;
     const travel = moving ? Math.atan2(car.vy, car.vx) : car.heading;
-    let target = this.angle;
-    let rate = 1.5;
-    if (moving || snap) {
-      // a formula car covers a screen in under a second, so the stretch looked at grows with speed
-      const span = Math.max(70, v);
-      let sx = 0;
-      let sy = 0;
-      for (let s = 3; s <= span; s += 5) {
-        const h = track.headingAt(car.lapDistance + s);
-        sx += Math.cos(h);
-        sy += Math.sin(h);
-      }
-      target = Math.atan2(sy, sx);
-      rate = 1.15 + clamp(v / 40, 0, 0.6);
+    // a formula car covers a screen in under a second, so the stretch looked at grows with speed
+    const span = Math.max(70, v);
+    let sx = 0;
+    let sy = 0;
+    for (let s = 3; s <= span; s += 5) {
+      const h = track.headingAt(car.lapDistance + s);
+      sx += Math.cos(h);
+      sy += Math.sin(h);
     }
+    // the road ahead, also for a stopped or crawling car: a view left sideways (after a spin) comes back
+    let target = Math.atan2(sy, sx);
+    // a car turned round (a spin, the wrong way) is followed from behind, not held side-on to the road
+    if (Math.abs(angDiff(target, travel)) > AGAINST_ROAD) target = travel;
+    const rate = 1.15 + clamp(v / 40, 0, 0.6);
     if (snap) this.angle = target;
     else {
       let err = angDiff(target, this.angle);

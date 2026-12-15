@@ -24,6 +24,8 @@ const SAFETY_CAR_SPEC: CarSpec = { ...FORMULA_SPEC, length: 4.7, width: 1.95 };
 const LANE_BESIDE = 140;
 /** Lining up for a standing restart, the person drives until this close to the box, metres (then parked). */
 const LINE_UP_HAND_OVER = 60;
+/** A car below this speed in the pit lane under a red flag stands in the queue (or waits to join it), m/s. */
+const QUEUE_STANDING = 0.5;
 
 export interface RaceNeutralOptions {
   readonly race: RaceControl;
@@ -103,6 +105,19 @@ export class RaceNeutral {
       strategy ? (car) => tyreCode(strategy.nextCompound(car.id)) : null,
       (car) => this.lineUpInput(car),
     );
+  }
+
+  /**
+   * The car stands in the pit lane while the red flag holds the field there: its driver (the person's too)
+   * has nothing to do until race control lets the queue go. That waits for every running car to come in, and
+   * a car that was just past the lane entry when the flag came needs a whole lap at the red-flag pace, so
+   * the wait can be minutes (the game runs it faster for the person, see Game).
+   */
+  waitingInLane(car: Car): boolean {
+    const flags = this.o.race.flags;
+    const pits = this.o.pits;
+    if (!flags || !pits || flags.holdAt === null) return false;
+    return pits.control.positionOf(car.id) !== null && car.speed < QUEUE_STANDING;
   }
 
   /**

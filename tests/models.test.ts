@@ -17,6 +17,8 @@ import {
   buildStonePine,
 } from '@/models/trees';
 import { Vox, VoxKind } from '@/voxel/Vox';
+import { angleCount } from '@/render/BakedSprite';
+import { SQUASH } from '@/render/projection';
 
 const VOXEL_M = 0.125;
 
@@ -258,5 +260,30 @@ describe('signs', () => {
     expect(lit(0)).toBe(0);
     expect(lit(1)).toBeGreaterThan(0);
     expect(lit(5)).toBe(5 * lit(1));
+  });
+});
+
+describe('big props turn smoothly with the view', () => {
+  /** Game pixels the far end of a prop jumps when the view turns by one baked angle (as BakedSprite bakes). */
+  const rimStep = (id: (typeof PROP_IDS)[number]): number => {
+    const spec = PROP_SPECS[id];
+    const vox = spec.build();
+    // the radius and cell of the shaded slices (one voxel of padding each side), see VoxelModel
+    const R = Math.ceil(Math.hypot(vox.sx + 2, vox.sy + 2) / 2) + 1;
+    const cell = (2 * R + 2) * (Math.ceil(2 * R * SQUASH) + vox.filledHeight() + 3);
+    return (2 * Math.PI * R * spec.scale) / angleCount(spec.angles, R * spec.scale, cell);
+  };
+
+  it('stands and the fortress wall do not jump more than about 10 game pixels per baked angle', () => {
+    for (const id of [
+      'grandstand',
+      'grandstandRoof',
+      'grandstandCrowd',
+      'cityWall',
+      'cityWallShort',
+      'cityWallTower',
+      'cityGate',
+    ] as const)
+      expect(rimStep(id), id).toBeLessThanOrEqual(10);
   });
 });

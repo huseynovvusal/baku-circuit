@@ -10,7 +10,9 @@ import {
   type TrackReading,
 } from '@/render/camera/Director';
 import { GForce, Sway } from '@/render/camera/GForce';
+import { FollowCamera, type CameraSubject } from '@/render/FollowCamera';
 import { farZoomFor } from '@/render/GameView';
+import type { Track } from '@/world/track';
 import { parseView } from '@/render/viewQuery';
 
 describe('boundsOf', () => {
@@ -362,5 +364,51 @@ describe('Sway', () => {
     }
     expect(max).toBeLessThanOrEqual(3.9);
     expect(Math.abs(s.x)).toBeLessThan(0.05);
+  });
+});
+
+describe('FollowCamera turning', () => {
+  /** A straight road along +x (heading 0), 12 m wide. */
+  const straight = {
+    headingAt: () => 0,
+    pointAt: (d: number) => [d, 0],
+    widthAt: () => 12,
+    curvatureAt: () => 0,
+  } as unknown as Track;
+  const car = (heading: number, speed: number): CameraSubject => ({
+    x: 100,
+    y: 0,
+    vx: Math.cos(heading) * speed,
+    vy: Math.sin(heading) * speed,
+    heading,
+    speed,
+    forwardSpeed: speed,
+    lapDistance: 100,
+  });
+  const run = (cam: FollowCamera, subject: CameraSubject, seconds: number): void => {
+    for (let i = 0; i < seconds * 60; i++) cam.follow(subject, straight, 1 / 60);
+  };
+
+  it('a stopped car left side-on to the road gets the road view back', () => {
+    const cam = new FollowCamera();
+    cam.follow(car(0, 0), straight, 0, true);
+    // the view was left looking across the road (as after a spin), then the car stood still
+    cam.angle = Math.PI / 2;
+    run(cam, car(0, 0), 4);
+    expect(Math.abs(cam.angle)).toBeLessThanOrEqual(0.3);
+  });
+
+  it('a car going the wrong way is followed from behind, not side-on', () => {
+    const cam = new FollowCamera();
+    cam.follow(car(0, 30), straight, 0, true);
+    run(cam, car(Math.PI, 15), 5);
+    expect(Math.abs(Math.abs(cam.angle % (2 * Math.PI)) - Math.PI)).toBeLessThanOrEqual(0.3);
+  });
+
+  it('a car parked nose to the lane keeps the view along the road', () => {
+    const cam = new FollowCamera();
+    cam.follow(car(Math.PI / 2, 0), straight, 0, true);
+    run(cam, car(Math.PI / 2, 0), 3);
+    expect(cam.angle).toBeCloseTo(0, 6);
   });
 });
