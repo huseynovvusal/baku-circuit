@@ -1,4 +1,4 @@
-# Pixel Grand Prix: release summary
+# Baku Circuit: release summary
 
 Date: 2026-12-14. Build: Vite + TypeScript, Canvas 2D, runs in a desktop browser. Personal project, not for app
 stores.

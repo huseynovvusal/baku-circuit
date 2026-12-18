@@ -38,8 +38,8 @@ export class TitleScreen implements ShellScreen {
     // an English name: no Azerbaijani dotted capital I
     h1.lang = 'en';
     const accent = document.createElement('span');
-    accent.textContent = 'Grand Prix';
-    h1.append('Pixel', accent);
+    accent.textContent = 'Circuit';
+    h1.append('Baku', accent);
     const venue = document.createElement('div');
     venue.className = 'pg-venue';
     venue.textContent = 'BAKI ŞƏHƏR HALQASI';
@@ -144,7 +144,7 @@ function trackOutline(points: readonly Pt[]): SVGSVGElement {
     dot.setAttribute('cx', start[0].toFixed(1));
     dot.setAttribute('cy', start[1].toFixed(1));
     dot.setAttribute('r', (size * 0.016).toFixed(1));
-    dot.style.fill = 'var(--event-2, #c2187a)';
+    dot.style.fill = 'var(--event-2, #d81e28)';
     svg.append(dot);
   }
   return svg;

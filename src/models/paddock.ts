@@ -41,7 +41,7 @@ const DEFAULT_ROWS: readonly ScreenRow[] = [
   { code: 'OCA', colour: 0x6a3fb8 },
 ];
 
-const SCREEN_HEADER: Rgb = 0x3b2a5a;
+const SCREEN_HEADER: Rgb = 0x5c1218;
 const SCREEN_LIST: Rgb = 0x0b0d12;
 const SCREEN_TEXT: Rgb = 0xf2f0e6;
 const LIST_WIDTH = 23;

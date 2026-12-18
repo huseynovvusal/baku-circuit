@@ -1,8 +1,12 @@
 <div align="center">
 
-# Pixel Grand Prix
+<img src="public/favicon.svg" width="72" alt="">
+
+# Baku Circuit
 
 **Voxel pixel-art formula racing on the real Baku City Circuit.**
+
+### [🏁 Play in the browser: bakucircuit.vercel.app](https://bakucircuit.vercel.app)
 
 [![Gameplay highlights](docs/media/gameplay.gif)](docs/media/gameplay.mp4)
 

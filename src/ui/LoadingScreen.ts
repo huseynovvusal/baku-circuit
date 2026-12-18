@@ -72,7 +72,7 @@ export class LoadingScreen {
       width: '0%',
       height: '100%',
       background:
-        'linear-gradient(90deg, var(--event, #3b2a5a), var(--event-2, #c2187a) 80%, #ffffff)',
+        'linear-gradient(90deg, var(--event, #5c1218), var(--event-2, #d81e28) 80%, #ffffff)',
     });
     track.append(this.bar);
     this.label = el('div', {

@@ -52,8 +52,8 @@ export function mainMenu(a: MainMenuActions, text: MainMenuText): ShellScreen {
   credit.textContent = '© OpenStreetMap contributors';
   return new ListScreen(
     'pg-side',
-    'PIXEL GRAND PRIX',
-    'BAKI',
+    'BAKU CIRCUIT',
+    'QRAN PRİ 2026',
     [
       {
         label: 'HƏFTƏSONU',

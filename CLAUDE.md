@@ -1,4 +1,4 @@
-# Pixel Grand Prix
+# Baku Circuit
 
 Pixel-art (voxel sprite-stack) formula racing game. First track: Baku City Circuit, built from real
 geographic data. Personal project of Vusal Huseynov. Not for app stores.
